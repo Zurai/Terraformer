@@ -37,6 +37,7 @@
 #include "beam_frame_driver.h"
 #include "terra_chest.h"
 #include "terra_cop_trace.h"
+#include "terra_gift.h"
 #include "terra_region.h"
 
 static void GameInitialize(void)
@@ -47,6 +48,7 @@ static void GameInitialize(void)
     TerraCopTraceInstall();
     /* Chest hook: logging / test override, off unless configured. */
     TerraChestInstall();
+    TerraGiftInstall();
 }
 
 void GameRunOneFrame(void)

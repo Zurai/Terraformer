@@ -44,6 +44,8 @@ add_executable(TerranigmaSNESRecomp
     src/terra_region.c
     src/terra_cop_trace.c
     src/terra_chest.c
+    src/terra_gift.c
+    src/terra_seed.c
     src/gen_stubs.c
 )
 

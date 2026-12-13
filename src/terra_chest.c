@@ -19,8 +19,7 @@
  *
  * Sources for the replacement item, first match wins:
  *   TERRA_CHEST_ITEM=<hex>   test override: every chest gives this item
- *   seed file                "chest <flag> <item>" lines, both hex
- *                            (path from TERRA_SEED, default seed.txt)
+ *   seed file                "chest <flag> <item>" (see terra_seed.h)
  *   otherwise the vanilla item
  *
  *   TERRA_CHEST_LOG=1        append every opened chest to chest_log.txt
@@ -28,24 +27,18 @@
 
 #include "terra_chest.h"
 
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "common_rtl.h"
 #include "mod_hook.h"
+#include "terra_seed.h"
 
 #define TERRA_CHEST_STORE_PC  0x8793F1u
 #define TERRA_CHEST_TABLE     0x99D859u
 #define TERRA_MAP_ADDR        0x0480u
-#define TERRA_CHEST_FLAGS     0x1000u    /* chest flags are 12-bit */
 
-static FILE *s_log;
 static int s_override = -1;
-static uint16 s_seed_item[TERRA_CHEST_FLAGS];
-static uint8 s_seed_has[TERRA_CHEST_FLAGS];
-static int s_seed_count;
 
 static uint8 ChestRomByte(uint32 addr24)
 {
@@ -65,8 +58,7 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
     if (s_override >= 0 && !(original & 0x8000)) {
         given = (uint16)s_override;
         source = "override";
-    } else if (flag < TERRA_CHEST_FLAGS && s_seed_has[flag]) {
-        given = s_seed_item[flag];
+    } else if (TerraSeedChest(flag, &given)) {
         source = "seed";
     }
 
@@ -74,57 +66,21 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
     cpu->_flag_N = (given & 0x8000) ? 1 : 0;
     cpu->_flag_Z = (given == 0) ? 1 : 0;
 
-    if (s_log) {
-        fprintf(s_log, "map=%d entry=$99:%04X item=%04X flag=%04X given=%04X (%s)\n",
+    FILE *log = TerraItemLog();
+    if (log) {
+        fprintf(log, "chest map=%d entry=$99:%04X item=%04X flag=%04X given=%04X (%s)\n",
                 map / 2, (unsigned)(0xD859u + cpu->X), original, flag, given, source);
-        fflush(s_log);
+        fflush(log);
     }
     return 0; /* run STA $09C7 with the (possibly replaced) A */
-}
-
-/* Seed format: one "chest <flag> <item>" per line, hex, '#' starts a
- * comment; other keywords are ignored so the file can grow. */
-static void LoadSeed(const char *path)
-{
-    FILE *f = fopen(path, "r");
-    if (!f)
-        return;
-    char line[256];
-    int lineno = 0;
-    while (fgets(line, sizeof line, f)) {
-        lineno++;
-        char *hash = strchr(line, '#');
-        if (hash)
-            *hash = 0;
-        char *p = line;
-        while (isspace((unsigned char)*p))
-            p++;
-        if (strncmp(p, "chest", 5) != 0 || !isspace((unsigned char)p[5]))
-            continue;
-        unsigned flag, item;
-        if (sscanf(p + 5, "%x %x", &flag, &item) != 2 || flag >= TERRA_CHEST_FLAGS) {
-            fprintf(stderr, "terra: %s:%d: bad chest line\n", path, lineno);
-            continue;
-        }
-        if (!s_seed_has[flag])
-            s_seed_count++;
-        s_seed_has[flag] = 1;
-        s_seed_item[flag] = (uint16)item;
-    }
-    fclose(f);
-    fprintf(stderr, "terra: seed %s: %d chests\n", path, s_seed_count);
 }
 
 void TerraChestInstall(void)
 {
     const char *item = getenv("TERRA_CHEST_ITEM");
-    const char *log = getenv("TERRA_CHEST_LOG");
-    const char *seed = getenv("TERRA_SEED");
     if (item && item[0])
         s_override = (int)(strtol(item, NULL, 16) & 0x7FFF);
-    if (log && log[0] && !s_log)
-        s_log = fopen("chest_log.txt", "a");
-    LoadSeed(seed && seed[0] ? seed : "seed.txt");
-    if (s_override >= 0 || s_log || s_seed_count > 0)
+    TerraSeedLoad();
+    if (s_override >= 0 || TerraItemLog() || TerraSeedChestCount() > 0)
         snes_mod_hook_arm(TERRA_CHEST_STORE_PC, true);
 }
