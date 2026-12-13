@@ -41,6 +41,7 @@ add_executable(TerranigmaSNESRecomp
     src/main.c
     src/host_contract.c
     src/game_rtl.c
+    src/terra_region.c
     src/gen_stubs.c
 )
 

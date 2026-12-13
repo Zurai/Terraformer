@@ -35,6 +35,13 @@
 #include "game_rtl.h"
 
 #include "beam_frame_driver.h"
+#include "terra_region.h"
+
+static void GameInitialize(void)
+{
+    /* EU ROM on an NTSC-only runtime: skip the boot-time PAL check. */
+    TerraRegionInstall();
+}
 
 void GameRunOneFrame(void)
 {
@@ -57,7 +64,7 @@ void GameSessionReset(void)
 
 const RtlGameInfo kGameInfo = {
     .title = "terranigma",
-    .initialize = NULL,
+    .initialize = &GameInitialize,
     .run_frame = &GameRunOneFrame,
     .draw_ppu_frame = &GameDrawPpuFrame,
     .save_name_prefix = "save",
