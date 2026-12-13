@@ -1,0 +1,13 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Terranigma",
+  "system": "SNES",
+  "type": "recomp",
+  "toolchain": "snesrecomp",
+  "status": "exploring",
+  "project": "TerranigmaSNESRecomp",
+  "original": {
+    "region": "EUR",
+    "sha1": "911239b4b21106ae4a284454d345c55554985525"
+  }
+}
