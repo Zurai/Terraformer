@@ -35,6 +35,7 @@
 #include "game_rtl.h"
 
 #include "beam_frame_driver.h"
+#include "terra_chest.h"
 #include "terra_cop_trace.h"
 #include "terra_region.h"
 
@@ -44,6 +45,8 @@ static void GameInitialize(void)
     TerraRegionInstall();
     /* Reverse-engineering aid, off unless TERRA_COP_TRACE is set. */
     TerraCopTraceInstall();
+    /* Chest hook: logging / test override, off unless configured. */
+    TerraChestInstall();
 }
 
 void GameRunOneFrame(void)
