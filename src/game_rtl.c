@@ -35,12 +35,15 @@
 #include "game_rtl.h"
 
 #include "beam_frame_driver.h"
+#include "terra_cop_trace.h"
 #include "terra_region.h"
 
 static void GameInitialize(void)
 {
     /* EU ROM on an NTSC-only runtime: skip the boot-time PAL check. */
     TerraRegionInstall();
+    /* Reverse-engineering aid, off unless TERRA_COP_TRACE is set. */
+    TerraCopTraceInstall();
 }
 
 void GameRunOneFrame(void)
