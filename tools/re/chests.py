@@ -44,34 +44,52 @@ class Rom:
         return self.d[o] | (self.d[o + 1] << 8)
 
 
-def decode_name(rom, item):
-    """Item name from the table at $D2:81A4 (letters stored as ASCII - 32)."""
-    if item & 0x8000 or item >= 0x200:
-        return ""
-    o = rom_off(0xD20000 | rom.w(NAME_TABLE + 2 * item))
-    out = []
+# Text encoding: letters and digits are ASCII - 32, $20 is a space, plus a
+# few punctuation codes; $63-$6C are the digits 0-9. E5 xx / E6 xx insert
+# word xx from one of two dictionaries (word pointers into bank $D2, each
+# word ends with $D4): $D2:C793 and $D2:D2BB.
+DICT_TABLES = {0xE5: 0xD2C793, 0xE6: 0xD2D2BB}
+PUNCT = {0x20: " ", 0x6D: "!", 0x6E: ",", 0x76: "'", 0x7C: "-", 0x7F: "."}
+
+
+def decode_text(rom, addr24, limit=60, depth=0):
+    """Decode a $D4-terminated text string (item names, dictionary words)."""
     d = rom.d
-    while len(out) < 40:
+    o = rom_off(addr24)
+    out = []
+    while len(out) < limit:
         c = d[o]
         if c in (0xD4, 0x00):
             break
         if c == 0xC9:           # formatting code + one argument byte
             o += 2
             continue
-        if c >= 0xC0:           # dictionary / control code + argument
+        if c in DICT_TABLES and depth == 0:
+            word = rom.w(DICT_TABLES[c] + 2 * d[o + 1])
+            out.append(decode_text(rom, 0xD20000 | word, limit, depth + 1))
+            o += 2
+            continue
+        if c >= 0xC0:           # other control code + argument
             out.append("?")
             o += 2
             continue
-        if c == 0x7F:
-            out.append(".")
-        elif c == 0x20:
-            out.append(" ")
+        if c in PUNCT:
+            out.append(PUNCT[c])
+        elif 0x63 <= c <= 0x6C:
+            out.append(chr(ord("0") + c - 0x63))
         elif 0x20 < c + 32 < 0x7F:
             out.append(chr(c + 32))
         else:
             out.append("?")
         o += 1
-    return "".join(out).strip()
+    return "".join(out)
+
+
+def decode_name(rom, item):
+    """Item name from the pointer table at $D2:81A4."""
+    if item & 0x8000 or item >= 0x200:
+        return ""
+    return " ".join(decode_text(rom, 0xD20000 | rom.w(NAME_TABLE + 2 * item)).split())
 
 
 def map_count(rom):
