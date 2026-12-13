@@ -27,6 +27,7 @@
 
 #include "host_main.h"
 #include "game_rtl.h"
+#include "terra_menu.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
 
 #ifndef __ANDROID__
@@ -56,6 +57,14 @@ static const SnesDesktopHostGame kGameHost = {
     /* Battery-backed SRAM shows the launcher's SAVES panel. Leave NULL for a
      * title without one. The path is exe-relative. */
     .sram_path           = "saves/save.srm",
+
+    /* In-game randomizer menu (src/terra_menu.c): hotkey, pause while it is
+     * open, and the overlay drawn into the frame. */
+    .handle_event        = TerraMenuHandleEvent,
+    .poll_pause          = TerraMenuPollPause,
+    .draw_frame          = TerraMenuDrawFrame,
+    .draw_hires_frame    = TerraMenuDrawHiresFrame,
+    .on_machine_ready    = TerraMenuMachineReady,
 };
 
 #ifndef __ANDROID__

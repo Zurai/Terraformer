@@ -21,6 +21,8 @@ static int s_gift_count;
 
 static bool s_loaded;
 static FILE *s_log;
+static char s_path[260];
+static char s_name[64];
 
 static bool Keyword(char **p, const char *kw)
 {
@@ -31,18 +33,16 @@ static bool Keyword(char **p, const char *kw)
     return true;
 }
 
-void TerraSeedLoad(void)
+static void ReadSeedFile(void)
 {
-    if (s_loaded)
-        return;
-    s_loaded = true;
-
-    const char *log = getenv("TERRA_CHEST_LOG");
-    if (log && log[0])
-        s_log = fopen("chest_log.txt", "a");
+    memset(s_chest_has, 0, sizeof s_chest_has);
+    s_chest_count = 0;
+    s_gift_count = 0;
+    s_name[0] = 0;
 
     const char *env = getenv("TERRA_SEED");
-    const char *path = env && env[0] ? env : "seed.txt";
+    snprintf(s_path, sizeof s_path, "%s", env && env[0] ? env : "seed.txt");
+    const char *path = s_path;
     FILE *f = fopen(path, "r");
     if (!f)
         return;
@@ -51,6 +51,11 @@ void TerraSeedLoad(void)
     int lineno = 0;
     while (fgets(line, sizeof line, f)) {
         lineno++;
+        /* "# seed <name>" in the header names the seed for the menu. */
+        if (strncmp(line, "# seed ", 7) == 0 && !s_name[0]) {
+            snprintf(s_name, sizeof s_name, "%s", line + 7);
+            s_name[strcspn(s_name, "\r\n")] = 0;
+        }
         char *hash = strchr(line, '#');
         if (hash)
             *hash = 0;
@@ -79,6 +84,52 @@ void TerraSeedLoad(void)
     }
     fclose(f);
     fprintf(stderr, "terra: seed %s: %d chests, %d gifts\n", path, s_chest_count, s_gift_count);
+}
+
+void TerraSeedLoad(void)
+{
+    if (s_loaded)
+        return;
+    s_loaded = true;
+    const char *log = getenv("TERRA_CHEST_LOG");
+    if (log && log[0])
+        TerraItemLogSetEnabled(true);
+    ReadSeedFile();
+}
+
+void TerraSeedReload(void)
+{
+    s_loaded = true;
+    ReadSeedFile();
+}
+
+bool TerraSeedFileExists(void)
+{
+    FILE *f = fopen(s_path, "r");
+    if (!f)
+        return false;
+    fclose(f);
+    return true;
+}
+
+const char *TerraSeedPath(void)
+{
+    return s_path;
+}
+
+const char *TerraSeedName(void)
+{
+    return s_name;
+}
+
+void TerraItemLogSetEnabled(bool on)
+{
+    if (on && !s_log)
+        s_log = fopen("chest_log.txt", "a");
+    else if (!on && s_log) {
+        fclose(s_log);
+        s_log = NULL;
+    }
 }
 
 bool TerraSeedChest(uint16 flag, uint16 *item)

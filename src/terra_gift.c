@@ -27,6 +27,7 @@
 
 #include "terra_gift.h"
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -37,6 +38,7 @@
 #define TERRA_GIFT_TEXT_PC    0x809A0Cu
 
 static int s_override = -1;
+static bool s_enabled = true;   /* menu: Randomizer > on/off */
 
 static uint32 GiftSite(const CpuState *cpu)
 {
@@ -60,7 +62,7 @@ static uint32 GiftHook(CpuState *cpu, const char *kind)
     if (s_override >= 0) {
         given = (uint16)s_override;
         source = "override";
-    } else if (TerraSeedGift(site, &seeded) && !(seeded & 0x8000)) {
+    } else if (s_enabled && TerraSeedGift(site, &seeded) && !(seeded & 0x8000)) {
         given = (uint16)(seeded & 0xFF);
         source = "seed";
     }
@@ -96,8 +98,17 @@ void TerraGiftInstall(void)
     if (item && item[0])
         s_override = (int)(strtol(item, NULL, 16) & 0xFF);
     TerraSeedLoad();
-    if (s_override >= 0 || TerraItemLog() || TerraSeedGiftCount() > 0) {
-        snes_mod_hook_arm(TERRA_GIFT_SILENT_PC, true);
-        snes_mod_hook_arm(TERRA_GIFT_TEXT_PC, true);
-    }
+    /* Always armed, like the chest hook: the menu toggles seed and log. */
+    snes_mod_hook_arm(TERRA_GIFT_SILENT_PC, true);
+    snes_mod_hook_arm(TERRA_GIFT_TEXT_PC, true);
+}
+
+void TerraGiftSetEnabled(bool on)
+{
+    s_enabled = on;
+}
+
+bool TerraGiftEnabled(void)
+{
+    return s_enabled;
 }

@@ -9,7 +9,8 @@
  *
  *   S+1 = P, S+2/S+3 = return PC (byte after the command byte), S+4 = PB
  *
- * Enabled only when the environment variable TERRA_COP_TRACE is set:
+ * Enabled from the in-game menu (Debug > COP tracer, "new" mode; a new
+ * cop_trace.log each time) or at startup with TERRA_COP_TRACE:
  *   TERRA_COP_TRACE=new  log each COP call site the first time it runs
  *                        (default for any other value; per-frame loops
  *                        show up once, new events stand out)
@@ -82,12 +83,13 @@ uint32 TerraCopTrace(CpuState *cpu, uint32 pc24)
     return 0; /* always run the real dispatcher */
 }
 
-void TerraCopTraceInstall(void)
+static void TraceOpen(int log_all)
 {
-    const char *mode = getenv("TERRA_COP_TRACE");
-    if (!mode || !mode[0] || s_log)
+    if (s_log)
         return;
-    s_log_all = strcmp(mode, "all") == 0;
+    s_log_all = log_all;
+    memset(s_seen, 0, sizeof s_seen);
+    s_calls = 0;
     s_log = fopen("cop_trace.log", "w");
     if (!s_log)
         return;
@@ -96,4 +98,27 @@ void TerraCopTraceInstall(void)
     fprintf(s_log, "#       ms    calls     cmd   COP at    actor  Y      args (bytes after the command)\n");
     fflush(s_log);
     snes_mod_hook_arm(TERRA_COP_DISPATCH_PC, true);
+}
+
+void TerraCopTraceInstall(void)
+{
+    const char *mode = getenv("TERRA_COP_TRACE");
+    if (mode && mode[0])
+        TraceOpen(strcmp(mode, "all") == 0);
+}
+
+void TerraCopTraceSetEnabled(bool on)
+{
+    if (on) {
+        TraceOpen(0);
+    } else if (s_log) {
+        snes_mod_hook_arm(TERRA_COP_DISPATCH_PC, false);
+        fclose(s_log);
+        s_log = NULL;
+    }
+}
+
+bool TerraCopTraceEnabled(void)
+{
+    return s_log != NULL;
 }

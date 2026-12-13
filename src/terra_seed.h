@@ -17,14 +17,22 @@
  * Path from TERRA_SEED, default seed.txt in the working directory.
  */
 
+/* First call reads the seed file (and TERRA_CHEST_LOG); later calls do nothing. */
 void TerraSeedLoad(void);
+/* Reads the seed file again, e.g. after a new seed was generated. */
+void TerraSeedReload(void);
+bool TerraSeedFileExists(void);
+const char *TerraSeedPath(void);
+/* Name from the "# seed <name>" header line, "" if there is none. */
+const char *TerraSeedName(void);
 
 bool TerraSeedChest(uint16 flag, uint16 *item);
 bool TerraSeedGift(uint32 site, uint16 *item);
 int TerraSeedChestCount(void);
 int TerraSeedGiftCount(void);
 
-/* Shared item log (chest_log.txt) when TERRA_CHEST_LOG is set, else NULL. */
+/* Shared item log (chest_log.txt): on with TERRA_CHEST_LOG or from the menu. */
 FILE *TerraItemLog(void);
+void TerraItemLogSetEnabled(bool on);
 
 #endif

@@ -27,6 +27,7 @@
 
 #include "terra_chest.h"
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -39,6 +40,7 @@
 #define TERRA_MAP_ADDR        0x0480u
 
 static int s_override = -1;
+static bool s_enabled = true;   /* menu: Randomizer > on/off */
 
 static uint8 ChestRomByte(uint32 addr24)
 {
@@ -58,7 +60,7 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
     if (s_override >= 0 && !(original & 0x8000)) {
         given = (uint16)s_override;
         source = "override";
-    } else if (TerraSeedChest(flag, &given)) {
+    } else if (s_enabled && TerraSeedChest(flag, &given)) {
         source = "seed";
     }
 
@@ -81,6 +83,17 @@ void TerraChestInstall(void)
     if (item && item[0])
         s_override = (int)(strtol(item, NULL, 16) & 0x7FFF);
     TerraSeedLoad();
-    if (s_override >= 0 || TerraItemLog() || TerraSeedChestCount() > 0)
-        snes_mod_hook_arm(TERRA_CHEST_STORE_PC, true);
+    /* Always armed: the hook is cheap (one call per opened chest) and the
+     * menu can switch the seed and the log on and off at any time. */
+    snes_mod_hook_arm(TERRA_CHEST_STORE_PC, true);
+}
+
+void TerraChestSetEnabled(bool on)
+{
+    s_enabled = on;
+}
+
+bool TerraChestEnabled(void)
+{
+    return s_enabled;
 }
