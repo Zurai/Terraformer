@@ -47,6 +47,8 @@ add_executable(TerranigmaSNESRecomp
     src/terra_gift.c
     src/terra_ui.cpp
     src/terra_maps.c
+    src/terra_state.c
+    src/terra_editor.cpp
     src/terra_seed.c
     src/gen_stubs.c
 )
@@ -103,6 +105,14 @@ add_custom_command(TARGET TerranigmaSNESRecomp POST_BUILD
     COMMAND ${CMAKE_COMMAND}
         -DSRC=${CMAKE_SOURCE_DIR}/data/maps.txt
         -DDST=$<TARGET_FILE_DIR:TerranigmaSNESRecomp>/maps.txt
+        -P ${SNESRECOMP_ROOT}/runner/stage_if_missing.cmake
+    VERBATIM)
+# Flag names (src/terra_state.c), same rule as maps.txt: the game rewrites
+# flags.txt when a flag is named in the Save Editor.
+add_custom_command(TARGET TerranigmaSNESRecomp POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+        -DSRC=${CMAKE_SOURCE_DIR}/data/flags.txt
+        -DDST=$<TARGET_FILE_DIR:TerranigmaSNESRecomp>/flags.txt
         -P ${SNESRECOMP_ROOT}/runner/stage_if_missing.cmake
     VERBATIM)
 

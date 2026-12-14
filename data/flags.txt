@@ -1,0 +1,5 @@
+# Terranigma story flags: <flag hex><TAB><group><TAB><name>. Edited in
+# game (Save Editor > Flags) or by hand. Flag n = bit n&7 of $7E:06C0 + n/8.
+025	Crysta	Elder's chests appear (chest condition, map 11)
+0F2	Engine	Map 2 entered via COP 18
+0F3	Engine	World map entered via COP 17

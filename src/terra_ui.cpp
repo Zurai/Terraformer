@@ -30,8 +30,9 @@
  * Hit test: the host turns the window's outer 20 px into a resize border,
  * which would swallow every click on the menu bar; see HitTest below.
  *
- * Developer switches: TERRA_UI_OPEN=1 opens the menu with the first frame
- * (testing, automation); TERRA_UI_METRICS=1 adds ImGui's Metrics/Debugger
+ * Developer switches: TERRA_UI_OPEN=1 opens the menu with the first frame,
+ * TERRA_UI_OPEN=map once a game map (not 0 or 1, the intro) is loaded for a second,
+ * e.g. after loading a save state (testing, automation); TERRA_UI_METRICS=1 adds ImGui's Metrics/Debugger
  * window (window list, popups, input and debug log).
  */
 
@@ -50,6 +51,7 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_internal.h" /* ClosePopupsExceptModals: a closed bar drops its menus */
+#include "terra_editor.h"
 
 extern "C" {
 #include "snes_osd.h"
@@ -58,6 +60,7 @@ extern "C" {
 #include "terra_gift.h"
 #include "terra_maps.h"
 #include "terra_seed.h"
+#include "terra_state.h"
 }
 
 namespace {
@@ -83,7 +86,9 @@ bool s_renderer_ready;
 bool s_open;
 bool s_we_paused;
 bool s_open_on_first_frame;    /* TERRA_UI_OPEN=1: open as soon as a frame is drawn */
+bool s_open_on_map;           /* TERRA_UI_OPEN=map: open once a real map is loaded */
 bool s_hit_test_installed;
+bool s_editor_open;           /* Debug > Save Editor */
 unsigned long s_gl_frames;     /* swaps of the game window seen so far */
 float s_font_scale;            /* scale the font atlas was built for, 0 = none */
 
@@ -479,6 +484,10 @@ void DebugMenu()
         TerraMapsLogSetEnabled(map_log);
     ImGui::TextDisabled("Debug switches reset on restart");
 
+    ImGui::Separator();
+    ImGui::MenuItem("Save Editor", nullptr, &s_editor_open);
+    ImGui::SetItemTooltip("Items, gems and story flags, with a log of flag changes.");
+
     MapSection();
     WarpSection();
     ImGui::EndMenu();
@@ -681,10 +690,12 @@ extern "C" void TerraUiMachineReady(void)
 {
     TerraSeedLoad();
     TerraMapsLoad();
+    TerraStateLoad();
     LoadSettings();
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
     s_open_on_first_frame = open && open[0] == '1';
+    s_open_on_map = open && std::strcmp(open, "map") == 0;
     char msg[96];
     if (TerraSeedFileExists())
         std::snprintf(msg, sizeof msg, "Randomizer: %d chests, %d gifts - ^ for menu",
@@ -709,6 +720,16 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         SDL_SetWindowHitTest(window, HitTest, nullptr);
         s_hit_test_installed = true;
     }
+    if (s_open_on_map) {
+        static int last_map = -1, stable;
+        const int map = TerraMapsCurrent();
+        stable = map == last_map ? stable + 1 : 0;
+        last_map = map;
+        if (map > 1 && stable >= 60) {  /* map 1 is the intro and title screen */
+            s_open_on_map = false;
+            SetOpen(true);
+        }
+    }
     if (s_open_on_first_frame) {
         s_open_on_first_frame = false;
         SetOpen(true);
@@ -731,8 +752,11 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    if (s_open)
+    if (s_open) {
         DrawMenuBar();
+        if (s_editor_open)
+            TerraEditorDraw(&s_editor_open);
+    }
     if (s_settings.show_map)
         DrawMapBadge();
     static const bool metrics = std::getenv("TERRA_UI_METRICS") != nullptr;
