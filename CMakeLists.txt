@@ -45,10 +45,20 @@ add_executable(TerranigmaSNESRecomp
     src/terra_cop_trace.c
     src/terra_chest.c
     src/terra_gift.c
-    src/terra_menu.c
+    src/terra_ui.cpp
     src/terra_seed.c
     src/gen_stubs.c
 )
+
+# The in-game overlay (src/terra_ui.cpp) draws itself right before each buffer
+# swap: the framework's OpenGL presenter has no hook between drawing the game
+# and SDL_GL_SwapWindow, so the link wraps that one call
+# (src/terra_gl_swap.c) instead of patching the snesrecomp submodule.
+# GNU ld / lld only; without the wrap the menu reports that it cannot draw.
+if(NOT MSVC)
+    target_sources(TerranigmaSNESRecomp PRIVATE src/terra_gl_swap.c)
+    target_link_options(TerranigmaSNESRecomp PRIVATE "-Wl,--wrap=SDL_GL_SwapWindow")
+endif()
 
 # ROM identity. rom_identity.txt is the one place the digests live: the build
 # turns it into snesrecomp_rom_identity.h (SNESRECOMP_ROM_EXPECTED_SHA256 and

@@ -27,7 +27,7 @@
 
 #include "host_main.h"
 #include "game_rtl.h"
-#include "terra_menu.h"
+#include "terra_ui.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
 
 #ifndef __ANDROID__
@@ -58,13 +58,15 @@ static const SnesDesktopHostGame kGameHost = {
      * title without one. The path is exe-relative. */
     .sram_path           = "saves/save.srm",
 
-    /* In-game randomizer menu (src/terra_menu.c): hotkey, pause while it is
-     * open, and the overlay drawn into the frame. */
-    .handle_event        = TerraMenuHandleEvent,
-    .poll_pause          = TerraMenuPollPause,
-    .draw_frame          = TerraMenuDrawFrame,
-    .draw_hires_frame    = TerraMenuDrawHiresFrame,
-    .on_machine_ready    = TerraMenuMachineReady,
+    /* In-game overlay (src/terra_ui.cpp): an ImGui menu bar like Ship of
+     * Harkinian's. These hooks give it the window, its input and the pause;
+     * it draws itself through the SDL_GL_SwapWindow wrapper
+     * (src/terra_gl_swap.c), so the host's picture path stays untouched. */
+    .attach_window       = TerraUiAttachWindow,
+    .handle_event        = TerraUiHandleEvent,
+    .poll_pause          = TerraUiPollPause,
+    .on_machine_ready    = TerraUiMachineReady,
+    .on_shutdown         = TerraUiShutdown,
 };
 
 #ifndef __ANDROID__
