@@ -56,6 +56,7 @@ extern "C" {
 #include "terra_chest.h"
 #include "terra_cop_trace.h"
 #include "terra_gift.h"
+#include "terra_maps.h"
 #include "terra_seed.h"
 }
 
@@ -69,6 +70,7 @@ struct Settings {
     bool chests = true;
     bool gifts = true;
     bool pause = true;
+    bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
 };
 
@@ -107,10 +109,11 @@ void SaveSettings()
         "\n"
         "[Menu]\n"
         "PauseWhileOpen = %d\n"
+        "ShowMapNumber = %d\n"
         "# UI scale in percent, 0 = follow the window size\n"
         "Scale = %d\n",
         s_settings.chests ? 1 : 0, s_settings.gifts ? 1 : 0,
-        s_settings.pause ? 1 : 0, s_settings.scale_pct);
+        s_settings.pause ? 1 : 0, s_settings.show_map ? 1 : 0, s_settings.scale_pct);
     std::fclose(f);
 }
 
@@ -129,6 +132,7 @@ void LoadSettings()
             if (!std::strcmp(key, "ShuffleChests"))       s_settings.chests = value != 0;
             else if (!std::strcmp(key, "ShuffleGifts"))   s_settings.gifts = value != 0;
             else if (!std::strcmp(key, "PauseWhileOpen")) s_settings.pause = value != 0;
+            else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
             else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
         }
         std::fclose(f);
@@ -360,6 +364,51 @@ void SettingsMenu()
     ImGui::EndMenu();
 }
 
+/* The current map and a field to name it (maps.txt). The engine has no place
+ * names, so the map -> place list is built by playing and typing them in. */
+void MapSection()
+{
+    ImGui::SeparatorText("Map");
+    const int map = TerraMapsCurrent();
+    if (map < 0) {
+        ImGui::TextDisabled("No map loaded yet");
+        return;
+    }
+    const char *name = TerraMapsName(map);
+    ImGui::Text("Current map: %d", map);
+    if (name[0]) {
+        ImGui::SameLine();
+        ImGui::TextColored(Rgb(0xF2, 0x8C, 0x28), "%s", name);
+    }
+    const int prev = TerraMapsPrevious();
+    const char *prev_name = TerraMapsName(prev);
+    ImGui::TextDisabled("Came from %d%s%s", prev, prev_name[0] ? "  " : "", prev_name);
+
+    /* The field follows the map: it refills when the player has moved on. */
+    static char buf[64];
+    static int buf_map = -1;
+    if (buf_map != map) {
+        std::snprintf(buf, sizeof buf, "%s", name);
+        buf_map = map;
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
+    const bool enter = ImGui::InputTextWithHint("##map_name", "Name, e.g. Crysta - Elder's house",
+                                                buf, sizeof buf,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine();
+    if (ImGui::Button("Save") || enter) {
+        TerraMapsSetName(map, buf);
+        char msg[96];
+        std::snprintf(msg, sizeof msg, "Map %d: %s", map, buf[0] ? buf : "name cleared");
+        snes_osd_push(msg, 2500);
+    }
+    ImGui::TextDisabled("%d maps named, %d visited this session",
+                        TerraMapsNamedCount(), TerraMapsVisitedCount());
+    if (Toggle("Show map number", &s_settings.show_map,
+               "Small badge with the map number in the corner, also with the menu closed."))
+        SaveSettings();
+}
+
 void DebugMenu()
 {
     if (!ImGui::BeginMenu("Debug"))
@@ -370,8 +419,12 @@ void DebugMenu()
     bool trace = TerraCopTraceEnabled();
     if (Toggle("COP script tracer", &trace, "Log each new script command to cop_trace.log."))
         TerraCopTraceSetEnabled(trace);
-    ImGui::Separator();
+    bool map_log = TerraMapsLogEnabled();
+    if (Toggle("Map log", &map_log, "Append every map change to map_log.txt."))
+        TerraMapsLogSetEnabled(map_log);
     ImGui::TextDisabled("Debug switches reset on restart");
+
+    MapSection();
     ImGui::EndMenu();
 }
 
@@ -428,6 +481,31 @@ SDL_HitTestResult SDLCALL HitTest(SDL_Window *win, const SDL_Point *pt, void *)
     if (right)
         return SDL_HITTEST_RESIZE_RIGHT;
     return SDL_HITTEST_NORMAL;
+}
+
+/* Map number (and name) in the top-left corner; below the bar while it is
+ * open. Never takes input. */
+void DrawMapBadge()
+{
+    const int map = TerraMapsCurrent();
+    if (map < 0)
+        return;
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float pad = ImGui::GetStyle().WindowPadding.x;
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + pad, vp->WorkPos.y + pad));
+    ImGui::SetNextWindowBgAlpha(0.70f);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+    if (ImGui::Begin("##map_badge", nullptr, flags)) {
+        ImGui::Text("Map %d", map);
+        const char *name = TerraMapsName(map);
+        if (name[0]) {
+            ImGui::SameLine();
+            ImGui::TextColored(Rgb(0xF2, 0x8C, 0x28), "%s", name);
+        }
+    }
+    ImGui::End();
 }
 
 /* ── Open / close ──────────────────────────────────────────────────────── */
@@ -546,6 +624,7 @@ extern "C" int TerraUiPollPause(int paused)
 extern "C" void TerraUiMachineReady(void)
 {
     TerraSeedLoad();
+    TerraMapsLoad();
     LoadSettings();
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
@@ -578,7 +657,7 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         s_open_on_first_frame = false;
         SetOpen(true);
     }
-    if (!s_open)
+    if (!s_open && !s_settings.show_map)
         return;
     EnsureContext();
     ContextScope scope;
@@ -596,7 +675,10 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    DrawMenuBar();
+    if (s_open)
+        DrawMenuBar();
+    if (s_settings.show_map)
+        DrawMapBadge();
     static const bool metrics = std::getenv("TERRA_UI_METRICS") != nullptr;
     if (metrics)
         ImGui::ShowMetricsWindow();

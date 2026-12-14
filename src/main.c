@@ -27,6 +27,7 @@
 
 #include "host_main.h"
 #include "game_rtl.h"
+#include "terra_maps.h"
 #include "terra_ui.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
 
@@ -42,6 +43,13 @@
 #ifndef SNES_GAME_VERSION
 #define SNES_GAME_VERSION "dev"
 #endif
+
+/* Map tracker (src/terra_maps.c): notices map changes once per frame. */
+static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
+{
+    (void)stats;
+    TerraMapsPoll();
+}
 
 static const SnesDesktopHostGame kGameHost = {
     .display_name        = "Terranigma",
@@ -67,6 +75,7 @@ static const SnesDesktopHostGame kGameHost = {
     .poll_pause          = TerraUiPollPause,
     .on_machine_ready    = TerraUiMachineReady,
     .on_shutdown         = TerraUiShutdown,
+    .after_run_frame     = AfterRunFrame,
 };
 
 #ifndef __ANDROID__
