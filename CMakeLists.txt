@@ -94,6 +94,18 @@ snesrecomp_target_mod_catalog(TerranigmaSNESRecomp ${CMAKE_SOURCE_DIR}/mods/prel
 # Any other directory the game reads exe-relative (a translations/ table, ...)
 # is staged with snesrecomp_target_stage_dir, never with a separate ALL target.
 
+# Map names (src/terra_maps.c). data/maps.txt is the tracked list; it seeds
+# maps.txt beside the executable only when none is there yet, because the game
+# rewrites that copy whenever a map is named in the overlay (Debug > Map) and a
+# build must not throw those names away. Names added in game go back into the
+# repo by copying the file over data/maps.txt.
+add_custom_command(TARGET TerranigmaSNESRecomp POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+        -DSRC=${CMAKE_SOURCE_DIR}/data/maps.txt
+        -DDST=$<TARGET_FILE_DIR:TerranigmaSNESRecomp>/maps.txt
+        -P ${SNESRECOMP_ROOT}/runner/stage_if_missing.cmake
+    VERBATIM)
+
 target_include_directories(TerranigmaSNESRecomp PRIVATE
     ${SNESRECOMP_RUNNER_INCLUDE_DIRS}
     # common_rtl.c includes "config.h": the desktop key-map / Config contract

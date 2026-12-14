@@ -1,0 +1,94 @@
+# Terranigma map names: <map number><TAB><name>. Edited in game
+# (Debug menu) or by hand. Map number = $7E:047E.
+# Chest maps named from walkthroughs 2026-12-14; '(?)' = not confirmed in game.
+11	Crysta - Elder's house
+72	Evergreen - east side (?)
+185	Loire Castle - King's room
+259	Tower 1 - 3F
+264	Tower 2 - 1F
+265	Tower 2 - 2F
+271	Tower 3 - 1F
+274	Tower 3 - 4F
+279	Tower 4 - B1
+281	Tower 4 - 2F
+282	Tower 4 - 3F
+293	Astarica - temple
+301	Ra Tree - husk room (42 G)
+302	Ra Tree - room with 2 husks
+306	Ra Tree - poison water hall
+308	Ra Tree - room with 3 husks
+315	Ra Tree - flower room
+319	Ra Tree - east of the Ra Dewdrop
+325	GreCliff - M.Bulb chest (?)
+328	GreCliff - after the 1st shaft
+330	GreCliff - cliff after the cave
+331	GreCliff - climbing wall (?)
+335	GreCliff - behind the golem rocks
+337	GreCliff - after the 2nd shaft
+343	GreCliff - south room
+350	Zue - entrance
+352	Zue - first chests
+354	Zue - south of the 1st Rainfall Altar
+356	Zue - behind the crawlway
+358	Zue - north exit
+359	Zue - river area
+373	Eklemata - after the yeti crossing (?)
+374	Eklemata - after the avalanche
+381	Eklemata - cave after the avalanche
+383	Eklemata - ice cave
+386	Eklemata - ice cave, behind vine
+404	Norfest - early forest
+407	Norfest - after the broken bridge
+408	Norfest - dark area
+410	Norfest - east side path
+414	Norfest - before Storkolm (?)
+424	Louran - north side house (?)
+426	Louran - inn room
+437	Louran - Mei Ling's room
+446	Louran - square, box puzzle house
+452	Louran - east side, south house
+455	Louran - east side, narrow path house
+460	Louran - north side, NE house
+461	Louran - north side, first house
+471	Sylvain Castle - outside the Royalty Room
+477	Sylvain Castle - storage room
+482	Sylvain Castle - chandelier room
+483	Sylvain Castle - Royalty Room area (?)
+487	Sylvain Castle - Royalty Room area (?)
+491	Sylvain Castle - 1F dead end
+493	Sylvain Castle
+501	Storkolm
+541	Mermaid Tower - entrance
+552	Lab - under the machines
+558	Lab
+571	Great Lakes Cavern - first room
+573	Great Lakes Cavern - 2nd waterfall
+578	Great Lakes Cavern - before the flood room
+583	Great Lakes Cavern - underwater room
+594	Neotokio Sewers - behind crawlhole
+595	Neotokio Sewers - narrow passage
+596	Neotokio Sewers - big room
+597	Neotokio Sewers - huge room
+621	Beruga's Airship (?)
+636	Astarica - dream dungeon
+701	Ruins SW of Liotto
+702	Trees SE of Sanctuar
+703	Alaska - forest ruins
+707	Australia - mountain
+708	Island NNW of Australia (north)
+709	Island NNW of Australia (south)
+713	Cave NE of the Grand Mosque
+714	Mushroom Forest
+716	Desert N of the Caravan
+717	Mu
+719	Cave in West Greenland
+722	Gumin Forest
+731	South Pole cave
+732	Australia - forest
+910	Litz (?)
+948	Nirlake - SW house (?)
+953	Will's house (E of Nirlake)
+1053	Ship Litz - Freedom (?)
+1057	Dragoon Castle - NE
+1058	Dragoon Castle - side area
+1071	Dragoon Castle
