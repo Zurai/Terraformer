@@ -2,13 +2,14 @@
 #define TERRA_TOWER_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /*
- * Tower ends and continents as items.
+ * Tower ends, continents and the portal as items.
  *
  * Vanilla: at the top of tower n a script jumps (COP 14) to map 262
  * "Resurrection Scene", which runs map 7 "Revive" (the continent rises),
@@ -19,6 +20,9 @@ extern "C" {
  * Once the seed has "tower" lines, the five COP 14 jumps lead straight back
  * to the Underworld spot the souls scene uses. On that arrival the tower
  * flag is set and the seed's item for the tower is handed out.
+ *
+ * The portal ($4010) connects the Underworld and the overworld directly
+ * once collected; details in terra_tower.c.
  *
  * A continent the seed places (item $4001-$4005, in a chest or at a tower)
  * stays under water until its place is collected: the chest opened, the
@@ -34,6 +38,12 @@ void TerraTowerPoll(void);
 /* Continent n (1-5) is on the map. */
 bool TerraContinentPresent(int n);
 const char *TerraContinentName(int n);
+/* Names and pick-up messages of the randomizer-only items ($4001-$4005,
+ * $4010, see terra_seed.h). */
+const char *TerraOurItemName(uint16_t item);
+const char *TerraOurItemMessage(uint16_t item);
+/* A chest just gave such an item. */
+void TerraOurItemFromChest(uint16_t item);
 /* The seed changes the tower ends. */
 bool TerraTowerActive(void);
 

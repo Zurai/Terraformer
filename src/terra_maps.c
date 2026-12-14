@@ -9,6 +9,7 @@
  */
 
 #include "terra_maps.h"
+#include "terra_state.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -191,6 +192,18 @@ bool TerraMapsWarpTo(int map)
     return true;
 }
 
+void TerraMapsWarpToAt(int map, int x, int y, int dir, int b490)
+{
+    s_warp.map = map;
+    s_warp.x = x;
+    s_warp.y = y;
+    s_warp.dir = dir;
+    s_warp.b490 = b490;
+    s_warp.entry = 0;
+    s_warp.exit = 1;
+    s_warp.pending = 1;
+}
+
 static void ApplyWarp(void)
 {
     s_warp.pending = 0;
@@ -231,6 +244,25 @@ static void TourStep(int now, int stable_frames)
     }
     if (!next || !*next || s_warp.pending || now <= 1 || stable_frames < 300)
         return;
+    static bool flags_set;
+    if (!flags_set) {
+        /* TERRA_SET_FLAGS=074,1AF: set these flags (hex) right before the
+         * first warp, i.e. after a save state was loaded. */
+        flags_set = true;
+        const char *f = getenv("TERRA_SET_FLAGS");
+        while (f && *f) {
+            char *e;
+            long flag = strtol(f, &e, 16);
+            if (e == f)
+                break;
+            TerraSetFlag((int)flag, true);
+            if (s_log) {
+                fprintf(s_log, "# tour: flag %03lX set\n", flag);
+                fflush(s_log);
+            }
+            f = *e ? e + 1 : e;
+        }
+    }
     char *end;
     long map = strtol(next, &end, 10);
     if (*end == '@' && map > 0 && map < TERRA_MAP_COUNT) {
@@ -239,14 +271,7 @@ static void TourStep(int now, int stable_frames)
         long v[4] = {0, 0, 0, 0};
         for (int i = 0; i < 4 && (i == 0 ? *end == '@' : *end == ':'); i++)
             v[i] = strtol(end + 1, &end, 10);
-        s_warp.map = (int)map;
-        s_warp.x = (int)v[0];
-        s_warp.y = (int)v[1];
-        s_warp.dir = (int)v[2];
-        s_warp.b490 = (int)v[3];
-        s_warp.entry = 0;
-        s_warp.exit = 1;
-        s_warp.pending = 1;
+        TerraMapsWarpToAt((int)map, (int)v[0], (int)v[1], (int)v[2], (int)v[3]);
         map = 0;
     }
     next = *end ? end + 1 : end;   /* skip the comma; "" ends the tour */

@@ -74,6 +74,8 @@ const TerraMapSpawn *TerraMapsSpawn(int map);
 /* Warp to a map's arrival point, the way its exit enters it. False if the
  * map has no arrival point. */
 bool TerraMapsWarpTo(int map);
+/* Warp with an arrival of our own, as a script's COP 14 gives it. */
+void TerraMapsWarpToAt(int map, int x, int y, int dir, int b490);
 
 #ifdef __cplusplus
 }

@@ -19,7 +19,8 @@
  * Items as the chest lists hold them: $00-$BF inventory items, $8000 + BCD
  * gems ($8500 = 500 gems). Randomizer-only: $4001-$4005 is the continent
  * tower n revives in the vanilla game (1 Eurasia, 2 South America,
- * 3 Africa, 4 North America, 5 Australia).
+ * 3 Africa, 4 North America, 5 Australia); $4010 is the portal between the
+ * Underworld and the overworld (terra_tower.h).
  *
  * Path from TERRA_SEED, default seed.txt in the working directory.
  */
@@ -34,15 +35,18 @@ const char *TerraSeedPath(void);
 const char *TerraSeedName(void);
 
 #define TERRA_ITEM_CONTINENT 0x4000u   /* | 1-5 */
+#define TERRA_ITEM_PORTAL    0x4010u
+/* Randomizer-only items: the game never sees them. */
+#define TERRA_ITEM_IS_OURS(i) (((i) & 0xC000u) == 0x4000u)
 #define TERRA_ITEM_GEMS      0x8000u   /* | BCD amount */
 
 bool TerraSeedChest(uint16 flag, uint16 *item);
 /* Tower n = 1-5. */
 bool TerraSeedTower(int n, uint16 *item);
 int TerraSeedTowerCount(void);
-/* Where continent c (1-5) lies: *chest_flag (chest flag) or *tower (1-5),
- * the other -1. False if the seed does not place it. */
-bool TerraSeedContinentAt(int c, int *chest_flag, int *tower);
+/* Where the seed puts item: *chest_flag (chest flag) or *tower (1-5), the
+ * other -1. False if the seed does not place it. */
+bool TerraSeedPlacedAt(uint16 item, int *chest_flag, int *tower);
 bool TerraSeedGift(uint32 site, uint16 *item);
 int TerraSeedChestCount(void);
 int TerraSeedGiftCount(void);

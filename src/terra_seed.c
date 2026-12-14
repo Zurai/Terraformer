@@ -168,9 +168,8 @@ int TerraSeedTowerCount(void)
     return n;
 }
 
-bool TerraSeedContinentAt(int c, int *chest_flag, int *tower)
+bool TerraSeedPlacedAt(uint16 want, int *chest_flag, int *tower)
 {
-    const uint16 want = (uint16)(TERRA_ITEM_CONTINENT | (unsigned)c);
     *chest_flag = *tower = -1;
     for (int i = 1; i <= 5; i++) {
         if (s_tower_has[i] && s_tower_item[i] == want) {
