@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "common_rtl.h"
 #include "types.h"
 
 extern uint8 g_ram[0x20000];
@@ -85,7 +86,7 @@ static const char *Label(int map)
 }
 
 /* Debug warp (TerraMapsWarp), written into RAM by the next poll. */
-static struct { int pending, map, x, y, entry; } s_warp;
+static struct { int pending, map, x, y, entry, dir, b490, exit; } s_warp;
 
 static void WriteWord(uint16 addr, int v)
 {
@@ -107,6 +108,7 @@ void TerraMapsWarp(int map, int x, int y, int entry)
     s_warp.x = x;
     s_warp.y = y;
     s_warp.entry = entry;
+    s_warp.exit = 0;
     s_warp.pending = 1;
 }
 
@@ -114,6 +116,65 @@ void TerraMapsEntryPoint(int *x, int *y)
 {
     *x = ReadWord(0x0492);
     *y = ReadWord(0x0494);
+}
+
+/* ---- arrival points from the exit table --------------------------------- */
+
+#define EXIT_TABLE 0x818000u
+
+static TerraMapSpawn s_spawns[TERRA_MAP_COUNT];
+static bool s_spawns_read;
+
+static int RomW(uint32 a) { return *RomPtr(a) | (*RomPtr(a + 1) << 8); }
+
+/* The first exit (lowest source map) that leads to a map gives its arrival
+ * point: the same values the engine copies at $CD:884C. */
+static void ReadSpawns(void)
+{
+    s_spawns_read = true;
+    for (int src = 0; src < TERRA_MAP_ROM_COUNT; src++) {
+        int ptr = RomW(EXIT_TABLE + 2u * (uint32)src);
+        if (ptr < 0x8000)
+            continue;
+        uint32 a = 0x810000u | (uint32)ptr;
+        for (int i = 0; i < 64 && *RomPtr(a) != 0xFF; i++, a += 12) {
+            int dest = RomW(a + 4);
+            if (dest <= 0 || dest >= TERRA_MAP_COUNT || s_spawns[dest].valid)
+                continue;
+            TerraMapSpawn *sp = &s_spawns[dest];
+            sp->valid = true;
+            sp->from = src;
+            sp->dir = *RomPtr(a + 6);
+            sp->b490 = *RomPtr(a + 7);
+            sp->x = RomW(a + 8);
+            sp->y = RomW(a + 10);
+        }
+    }
+}
+
+const TerraMapSpawn *TerraMapsSpawn(int map)
+{
+    if (map <= 0 || map >= TERRA_MAP_COUNT)
+        return NULL;
+    if (!s_spawns_read)
+        ReadSpawns();
+    return s_spawns[map].valid ? &s_spawns[map] : NULL;
+}
+
+bool TerraMapsWarpTo(int map)
+{
+    const TerraMapSpawn *sp = TerraMapsSpawn(map);
+    if (!sp)
+        return false;
+    s_warp.map = map;
+    s_warp.x = sp->x;
+    s_warp.y = sp->y;
+    s_warp.dir = sp->dir;
+    s_warp.b490 = sp->b490;
+    s_warp.entry = 0;
+    s_warp.exit = 1;
+    s_warp.pending = 1;
+    return true;
 }
 
 static void ApplyWarp(void)
@@ -126,8 +187,13 @@ static void ApplyWarp(void)
         SetFlag(0xF2);
         WriteWord(0x048E, s_warp.entry & 0xFF);
     }
-    WriteWord(0x0484, 1);
-    WriteWord(0x0490, 0);
+    if (s_warp.exit) {          /* bytes, as the exit code at $CD:884F stores them */
+        g_ram[0x0484] = (uint8)s_warp.dir;
+        g_ram[0x0490] = (uint8)s_warp.b490;
+    } else {                    /* words, as COP 17 / COP 18 store them */
+        WriteWord(0x0484, 1);
+        WriteWord(0x0490, 0);
+    }
     WriteWord(0x0492, s_warp.x);
     WriteWord(0x0494, s_warp.y);
     WriteWord(0x047C, s_warp.map);
@@ -198,6 +264,11 @@ int TerraMapsNamedCount(void)
     for (int i = 0; i < TERRA_MAP_COUNT; i++)
         n += s_names[i][0] != 0;
     return n;
+}
+
+bool TerraMapsVisited(int map)
+{
+    return map >= 0 && map < TERRA_MAP_COUNT && s_visited[map];
 }
 
 int TerraMapsVisitedCount(void)

@@ -23,7 +23,8 @@
 extern "C" {
 #endif
 
-#define TERRA_MAP_COUNT 0x800 /* the game has 1110 maps (chest pointer table) */
+#define TERRA_MAP_COUNT 0x800 /* room for every map number */
+#define TERRA_MAP_ROM_COUNT 1110 /* maps in the game (chest and exit pointer tables) */
 
 /* Reads maps.txt. */
 void TerraMapsLoad(void);
@@ -39,6 +40,7 @@ void TerraMapsSetName(int map, const char *name);
 int TerraMapsNamedCount(void);
 /* Maps entered this session. */
 int TerraMapsVisitedCount(void);
+bool TerraMapsVisited(int map);
 
 void TerraMapsLogSetEnabled(bool on);
 bool TerraMapsLogEnabled(void);
@@ -55,6 +57,22 @@ bool TerraMapsLogEnabled(void);
 void TerraMapsWarp(int map, int x, int y, int entry);
 /* Entry point of the current map ($0492/$0494, set by the last map change). */
 void TerraMapsEntryPoint(int *x, int *y);
+
+/*
+ * Arrival points from the exit table at $81:8000 (one word per map, a list
+ * of 12-byte exits: x, y, w, h in tiles, destination map word, facing
+ * ($0484), $0490 byte, arrival x and y words; $FF ends the list). A map's
+ * arrival point is the first exit that leads to it; maps only reached by
+ * script or from a world map have none.
+ */
+typedef struct TerraMapSpawn {
+    bool valid;
+    int from, dir, b490, x, y;
+} TerraMapSpawn;
+const TerraMapSpawn *TerraMapsSpawn(int map);
+/* Warp to a map's arrival point, the way its exit enters it. False if the
+ * map has no arrival point. */
+bool TerraMapsWarpTo(int map);
 
 #ifdef __cplusplus
 }

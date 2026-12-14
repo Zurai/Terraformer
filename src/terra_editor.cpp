@@ -408,3 +408,172 @@ void TerraEditorDraw(bool *open)
     }
     ImGui::End();
 }
+
+/* ---- warp window ------------------------------------------------------- */
+
+namespace {
+
+char s_warp_filter[64];
+bool s_warp_unnamed;
+int s_renaming = -1;
+char s_rename_buf[64];
+bool s_rename_request;
+
+bool WarpMatches(const char *text)
+{
+    if (!s_warp_filter[0])
+        return true;
+    char saved[64];
+    std::memcpy(saved, s_filter, sizeof saved);
+    std::memcpy(s_filter, s_warp_filter, sizeof s_filter);
+    const bool m = Matches(text);
+    std::memcpy(s_filter, saved, sizeof s_filter);
+    return m;
+}
+
+/* "Tower 1 - 3F (?)" -> "Tower 1": the part before " - ", tags removed. */
+std::string AreaOf(const char *name)
+{
+    std::string s = name;
+    for (const char *tag : {" (?)", " (?\?)", " (auto)"}) {
+        size_t p;
+        while ((p = s.find(tag)) != std::string::npos)
+            s.erase(p, std::strlen(tag));
+    }
+    const size_t dash = s.find(" - ");
+    if (dash != std::string::npos)
+        s.erase(dash);
+    return s;
+}
+
+void RenamePopup()
+{
+    if (s_rename_request) {
+        ImGui::OpenPopup("Rename map");
+        s_rename_request = false;
+    }
+    if (!ImGui::BeginPopup("Rename map"))
+        return;
+    ImGui::Text("Map %d", s_renaming);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
+    if (ImGui::IsWindowAppearing())
+        ImGui::SetKeyboardFocusHere();
+    const bool enter = ImGui::InputTextWithHint("##rename", "Area - room", s_rename_buf, sizeof s_rename_buf,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
+    if (ImGui::Button("Save") || enter) {
+        TerraMapsSetName(s_renaming, s_rename_buf);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel"))
+        ImGui::CloseCurrentPopup();
+    ImGui::TextDisabled("Remove \"(auto)\" once you have seen the map.");
+    ImGui::EndPopup();
+}
+
+/* One map row; returns true when its Go button was pressed. */
+bool MapRow(int map)
+{
+    ImGui::PushID(map);
+    bool go = ImGui::SmallButton("Go");
+    ImGui::SameLine();
+    const char *name = TerraMapsName(map);
+    const bool here = map == TerraMapsCurrent();
+    const bool guess = std::strstr(name, "(auto)") || std::strstr(name, "(?)");
+    if (here)
+        ImGui::TextColored(Accent(), "%4d  %s  (you are here)", map, name);
+    else if (guess || !name[0])
+        ImGui::TextDisabled("%4d  %s", map, name[0] ? name : "unnamed");
+    else
+        ImGui::Text("%4d  %s", map, name);
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+        s_renaming = map;
+        std::snprintf(s_rename_buf, sizeof s_rename_buf, "%s", name);
+        s_rename_request = true;
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Right-click to rename%s", TerraMapsVisited(map) ? "\nVisited this session" : "");
+    if (TerraMapsVisited(map) && !here) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("*");
+    }
+    ImGui::PopID();
+    return go;
+}
+
+} // namespace
+
+int TerraWarpWindowDraw(bool *open)
+{
+    const float fs = ImGui::GetFontSize();
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - fs * 25.0f, vp->WorkPos.y + fs),
+                            ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(fs * 24.0f, vp->WorkSize.y - 2.0f * fs), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Warp", open)) {
+        ImGui::End();
+        return -1;
+    }
+    int picked = -1;
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::InputTextWithHint("##warpfilter", "Filter by name or number ...", s_warp_filter, sizeof s_warp_filter);
+    ImGui::Checkbox("Show unnamed maps", &s_warp_unnamed);
+    ImGui::SameLine();
+    ImGui::TextDisabled("gray = guessed name");
+
+    if (ImGui::Button("World map (surface)"))
+        picked = 5;
+    ImGui::SetItemTooltip("Map 5, entered like the script command COP 17 does.");
+    ImGui::SameLine();
+    if (ImGui::Button("Map 2"))
+        picked = 2;
+    ImGui::SetItemTooltip("Probably the underworld map, entered like COP 18. Not tested yet.");
+    if (picked == 5)
+        TerraMapsWarp(5, 3088, 1600, 1);
+    else if (picked == 2)
+        TerraMapsWarp(2, 2048, 544, 0);
+
+    std::map<std::string, std::vector<int>> areas;
+    std::vector<int> unnamed;
+    for (int m = 3; m < TERRA_MAP_ROM_COUNT; m++) {
+        if (m == 5 || !TerraMapsSpawn(m))
+            continue;
+        const char *name = TerraMapsName(m);
+        char num[16];
+        std::snprintf(num, sizeof num, "%d", m);
+        if (!WarpMatches(name) && !WarpMatches(num))
+            continue;
+        if (name[0])
+            areas[AreaOf(name)].push_back(m);
+        else if (s_warp_unnamed)
+            unnamed.push_back(m);
+    }
+
+    ImGui::BeginChild("maps");
+    const bool open_all = s_warp_filter[0] != 0;
+    for (auto &a : areas) {
+        char node[96];
+        std::snprintf(node, sizeof node, "%s  (%d)###area_%s", a.first.c_str(), (int)a.second.size(),
+                      a.first.c_str());
+        if (!ImGui::TreeNodeEx(node, open_all ? ImGuiTreeNodeFlags_DefaultOpen : 0))
+            continue;
+        for (int m : a.second)
+            if (MapRow(m) && TerraMapsWarpTo(m))
+                picked = m;
+        ImGui::TreePop();
+    }
+    if (s_warp_unnamed && !unnamed.empty()) {
+        char node[48];
+        std::snprintf(node, sizeof node, "Unnamed  (%d)###unnamed", (int)unnamed.size());
+        if (ImGui::TreeNodeEx(node, open_all ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+            for (int m : unnamed)
+                if (MapRow(m) && TerraMapsWarpTo(m))
+                    picked = m;
+            ImGui::TreePop();
+        }
+    }
+    RenamePopup();
+    ImGui::EndChild();
+    ImGui::End();
+    return picked;
+}

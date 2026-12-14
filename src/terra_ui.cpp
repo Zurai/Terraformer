@@ -89,6 +89,7 @@ bool s_open_on_first_frame;    /* TERRA_UI_OPEN=1: open as soon as a frame is dr
 bool s_open_on_map;           /* TERRA_UI_OPEN=map: open once a real map is loaded */
 bool s_hit_test_installed;
 bool s_editor_open;           /* Debug > Save Editor */
+bool s_warp_open;             /* Debug > Warp window */
 unsigned long s_gl_frames;     /* swaps of the game window seen so far */
 float s_font_scale;            /* scale the font atlas was built for, 0 = none */
 
@@ -487,6 +488,8 @@ void DebugMenu()
     ImGui::Separator();
     ImGui::MenuItem("Save Editor", nullptr, &s_editor_open);
     ImGui::SetItemTooltip("Items, gems and story flags, with a log of flag changes.");
+    ImGui::MenuItem("Warp window", nullptr, &s_warp_open);
+    ImGui::SetItemTooltip("Every map with an entry point, by area. Go jumps there.");
 
     MapSection();
     WarpSection();
@@ -756,6 +759,16 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         DrawMenuBar();
         if (s_editor_open)
             TerraEditorDraw(&s_editor_open);
+        if (s_warp_open) {
+            const int map = TerraWarpWindowDraw(&s_warp_open);
+            if (map >= 0) {
+                char msg[96];
+                const char *name = TerraMapsName(map);
+                std::snprintf(msg, sizeof msg, "Warp to map %d %s", map, name);
+                snes_osd_push(msg, 2500);
+                SetOpen(false);
+            }
+        }
     }
     if (s_settings.show_map)
         DrawMapBadge();
