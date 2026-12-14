@@ -127,6 +127,20 @@ static bool s_spawns_read;
 
 static int RomW(uint32 a) { return *RomPtr(a) | (*RomPtr(a + 1) << 8); }
 
+/* Arrival data at a: dir, b490 bytes, then x and y words. */
+static void AddSpawn(int src, int dest, uint32 a)
+{
+    if (dest <= 0 || dest >= TERRA_MAP_COUNT || s_spawns[dest].valid)
+        return;
+    TerraMapSpawn *sp = &s_spawns[dest];
+    sp->valid = true;
+    sp->from = src;
+    sp->dir = *RomPtr(a);
+    sp->b490 = *RomPtr(a + 1);
+    sp->x = RomW(a + 2);
+    sp->y = RomW(a + 4);
+}
+
 /* The first exit (lowest source map) that leads to a map gives its arrival
  * point: the same values the engine copies at $CD:884C. */
 static void ReadSpawns(void)
@@ -139,15 +153,15 @@ static void ReadSpawns(void)
         uint32 a = 0x810000u | (uint32)ptr;
         for (int i = 0; i < 64 && *RomPtr(a) != 0xFF; i++, a += 12) {
             int dest = RomW(a + 4);
-            if (dest <= 0 || dest >= TERRA_MAP_COUNT || s_spawns[dest].valid)
+            if (dest < 0x8000) {
+                AddSpawn(src, dest, a + 6);
                 continue;
-            TerraMapSpawn *sp = &s_spawns[dest];
-            sp->valid = true;
-            sp->from = src;
-            sp->dir = *RomPtr(a + 6);
-            sp->b490 = *RomPtr(a + 7);
-            sp->x = RomW(a + 8);
-            sp->y = RomW(a + 10);
+            }
+            /* Conditional exit ($CD:8911): 10-byte alternatives (flag, map,
+             * dir, b490, x, y) until $FFFF; every one is a way in. */
+            uint32 c = 0x810000u | (uint32)dest;
+            for (int k = 0; k < 32 && RomW(c) != 0xFFFF; k++, c += 10)
+                AddSpawn(src, RomW(c + 2), c + 4);
         }
     }
 }
@@ -204,6 +218,28 @@ static void ApplyWarp(void)
     }
 }
 
+/* Dev switch TERRA_WARP_TOUR=984,1004,...: once a playable map (> 1) has
+ * been on screen for 5 seconds, warp to the next map of the list, and so on,
+ * to look at many maps without opening the overlay each time. */
+static void TourStep(int now, int stable_frames)
+{
+    static const char *next;
+    static bool started;
+    if (!started) {
+        started = true;
+        next = getenv("TERRA_WARP_TOUR");
+    }
+    if (!next || !*next || s_warp.pending || now <= 1 || stable_frames < 300)
+        return;
+    char *end;
+    long map = strtol(next, &end, 10);
+    next = *end ? end + 1 : end;   /* skip the comma; "" ends the tour */
+    if (map > 0 && !TerraMapsWarpTo((int)map) && s_log) {
+        fprintf(s_log, "# tour: map %ld has no arrival point\n", map);
+        fflush(s_log);
+    }
+}
+
 void TerraMapsPoll(void)
 {
     /* A warp waits until a real map (not the boot/title state, map 0) has
@@ -219,6 +255,7 @@ void TerraMapsPoll(void)
     }
     if (s_warp.pending && now != 0 && stable_frames >= 30 && ReadWord(0x047C) == 0)
         ApplyWarp();
+    TourStep(now, stable_frames);
     int map = ReadWord(MAP_CURRENT);
     if (map == s_current || map < 0 || map >= TERRA_MAP_COUNT)
         return;

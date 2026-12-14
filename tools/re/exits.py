@@ -14,6 +14,12 @@ Layout (see the vault note "Terranigma Maps"):
     +8  x (word)     -> $0492, arrival position in pixels
     +10 y (word)     -> $0494
 
+  A destination >= $8000 is a conditional exit ($CD:8911): a pointer into
+  bank $81 to 10-byte alternatives (flag word, map word, dir, b490, x word,
+  y word), ended by $FFFF. The first alternative whose flag is set wins
+  (flag 0 = always); if the exit's dir byte has bit 7 set, the first whose
+  flag is NOT set wins instead.
+
   The map count is the chest pointer table's (1110 maps).
 
 --suggest prints "<map>\t<area> (auto)" for unnamed maps: the area of the
@@ -53,10 +59,25 @@ def exits(rom, m):
     for _ in range(64):
         if rom.b(a) == 0xFF:
             break
-        out.append(dict(src=m, x=rom.b(a), y=rom.b(a + 1), w=rom.b(a + 2), h=rom.b(a + 3),
-                        dest=rom.w(a + 4), dir=rom.b(a + 6), b490=rom.b(a + 7),
-                        ax=rom.w(a + 8), ay=rom.w(a + 10)))
+        e = dict(src=m, x=rom.b(a), y=rom.b(a + 1), w=rom.b(a + 2), h=rom.b(a + 3),
+                 dest=rom.w(a + 4), dir=rom.b(a + 6), b490=rom.b(a + 7),
+                 ax=rom.w(a + 8), ay=rom.w(a + 10), flag=None)
         a += 12
+        if e["dest"] < 0x8000:
+            out.append(e)
+            continue
+        c = 0x810000 | e["dest"]
+        inverse = bool(e["dir"] & 0x80)
+        for _ in range(32):
+            flag = rom.w(c)
+            if flag == 0xFFFF:
+                break
+            alt = dict(e, dest=rom.w(c + 2), dir=rom.b(c + 4), b490=rom.b(c + 5),
+                       ax=rom.w(c + 6), ay=rom.w(c + 8), flag=flag, inverse=inverse)
+            out.append(alt)
+            c += 10
+            if flag == 0:
+                break
     return out
 
 

@@ -521,13 +521,13 @@ int TerraWarpWindowDraw(bool *open)
     ImGui::SameLine();
     ImGui::TextDisabled("gray = guessed name");
 
-    if (ImGui::Button("World map (surface)"))
+    if (ImGui::Button("Overworld, flying"))
         picked = 5;
-    ImGui::SetItemTooltip("Map 5, entered like the script command COP 17 does.");
+    ImGui::SetItemTooltip("Map 5: Ark on the bird, entered like the script command COP 17 does.");
     ImGui::SameLine();
-    if (ImGui::Button("Map 2"))
+    if (ImGui::Button("Overworld"))
         picked = 2;
-    ImGui::SetItemTooltip("Probably the underworld map, entered like COP 18. Not tested yet.");
+    ImGui::SetItemTooltip("Map 2: the overworld on foot, entered like COP 18. Not tested yet.");
     if (picked == 5)
         TerraMapsWarp(5, 3088, 1600, 1);
     else if (picked == 2)

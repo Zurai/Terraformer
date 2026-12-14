@@ -61,7 +61,8 @@ void TerraMapsEntryPoint(int *x, int *y);
 /*
  * Arrival points from the exit table at $81:8000 (one word per map, a list
  * of 12-byte exits: x, y, w, h in tiles, destination map word, facing
- * ($0484), $0490 byte, arrival x and y words; $FF ends the list). A map's
+ * ($0484), $0490 byte, arrival x and y words; $FF ends the list; a map
+ * word >= $8000 points to conditional alternatives, see exits.py). A map's
  * arrival point is the first exit that leads to it; maps only reached by
  * script or from a world map have none.
  */

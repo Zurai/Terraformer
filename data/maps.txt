@@ -1,386 +1,722 @@
 # Terranigma map names: <map number><TAB><name>. Edited in game
 # (Debug menu) or by hand. Map number = $7E:047E.
 # Chest maps named from walkthroughs 2026-12-14; '(?)' = not confirmed in game.
-# '(auto)' = area guessed from the exit graph (tools/re/exits.py --suggest), not checked.
+# Most names come from the Terranigma Wiki map list (https://www.terranigma.be/index.php?title=Maps,
+# revision 1136, "Liberty" = Freedom in the EU version); generic ones ("Castle", "Sewer") are qualified from the exit graph, and room names
+# found while mapping chests were kept. '(auto)' = area guessed from the exit graph (tools/re/exits.py --suggest).
+0	The map entry is used to play a selected SPC track
 1	Intro and title screen
-3	Tower 1 (auto)
-5	World map (surface)
-10	Crysta (auto)
+2	Overworld
+3	Underworld
+4	Savescreen
+5	Overworld in plane (bird flight)
+6	Collision test level
+7	Revive
+10	Crysta
 11	Crysta - Elder's house
-12	Crysta (auto)
-13	Crysta (auto)
-14	Crysta (auto)
-15	Crysta (auto)
-16	Crysta (auto)
-17	Crysta (auto)
-18	Crysta (auto)
-19	Crysta (auto)
-20	Crysta (auto)
-21	Crysta (auto)
-22	Crysta (auto)
-23	Crysta (auto)
-24	Crysta (auto)
-25	Crysta (auto)
-26	Crysta (auto)
-27	Crysta (auto)
-28	Crysta (auto)
-29	Crysta (auto)
-30	Crysta (auto)
-31	Crysta (auto)
-32	Crysta (auto)
-33	Crysta (auto)
-70	Ra Tree (auto)
-72	Evergreen - east side (?)
-82	Neotokio Sewers (auto)
-117	Neotokio Sewers (auto)
-161	Loire Castle (auto)
+12	Crysta - Elder's - Group of guys
+13	Crysta - Elder's - Entrance
+14	Crysta - Elder's - Cellar
+15	Crysta - Elder's - Ark
+16	Crysta - Elder's - Two guys
+17	Crysta - Elder's - Kitchen
+18	Crysta - Weaver's - Four Girls
+19	Crysta - Weaver's
+20	Crysta - Weaver's - Melina
+21	Crysta - Weaver's - 2nd Floor
+22	Crysta - Mill - Room 1
+23	Crysta - Mill
+24	Crysta - Mill - Room 2
+25	Crysta - Mill - 2nd Floor
+26	Crysta - Domicile - Room 2
+27	Crysta - Domicile
+28	Crysta - Domicile - Room 1
+29	Crysta - Mage
+30	Crysta - Shop
+31	Crysta - Fortune Teller
+32	Crysta - Elder's - Cellar - -1st Floor
+33	Crysta - Elder's - Cellar - Sealed Chest Room
+34	Opening - Creation of the Worlds
+35	Opening - Souls flying to Towers
+36	Opening - Soul entering Tower
+37	Opening - Crysta
+38	Ending
+60	Restore souls of Weaver's house
+61	Restore souls of Mill's house
+62	Restore souls of three people outside
+63	Restore souls of Elder's house
+64	Restore souls of six people outside
+65	Chest - Main (Explain Event)
+66	Chest - Weapons
+67	Chest - Armor
+68	Chest - Items
+69	Chest - Main
+70	Lumina
+71	Nature restored
+72	Lumina
+73	Maze game
+76	Sanctuar (restored)
+77	Safarium
+78	Sanctuar
+80	Windvale
+81	Restore Wind Room
+82	Quintet - Lab
+83	Safarium
+84	Tierfelz
+85	Tierfelz cave
+86	Tierfelz cave
+87	Tierfelz cave
+96	Louran
+97	Louran
+98	Louran
+99	Louran
+100	Louran
+101	Louran
+102	Louran
+103	Louran
+104	Louran
+105	Louran
+106	Louran
+107	Louran
+108	Louran
+109	Louran
+110	Louran - Shop
+111	Louran - Shop - Storage
+112	Louran
+113	Toll
+114	Toll - House
+115	Molly
+116	Molly - House
+117	Quintet - Crashpad
+118	Chicken
+119	Chicken - House
+120	Colorado (No bridge)
+121	Lhasa
+122	Lhasa
+123	Lhasa
+124	Lhasa
+125	Lhasa
+126	Lhasa
+127	Lhasa
+128	Lhasa
+129	Lhasa
+130	Lhasa
+131	Lhasa
+132	Lhasa
+133	Lhasa
+134	Lhasa
+135	Lhasa - Shop
+136	Nomadic people
+137	Nomadic people - Tent
+138	Nomadic people - Tent
+139	Nomadic people - Tent
+140	Quatros
+141	Quatros - Tent
+142	Quatros - Tent
+143	Quatros - Tent
+144	Caravan
+145	Caravan - Tent
+146	Caravan - Tent
+147	Caravan - Tent
+148	Ark's trip through the portal
+149	Penginea
+150	Penginea - Iglo
+151	Penginea - Iglo
+152	Penginea - Iglo
+153	Penginea - Iglo
+154	Penginea - Iglo
+155	Penginea - Iglo
+156	Loire Castle
+157	Loire Castle - Room 1
+158	Loire Castle - Room 1 - Room 1
+159	Loire Castle - Room 1 - Room 2
+160	Loire Castle - Room 1 - Room 3
+161	Loire Castle - Room 1 - Room 3 - Room 1
 162	Loire Castle (auto)
-175	Loire Castle (auto)
-176	Loire Castle (auto)
-177	Loire Castle (auto)
-178	Loire Castle (auto)
-179	Loire Castle (auto)
-180	Loire Castle (auto)
-181	Loire Castle (auto)
-182	Loire Castle (auto)
-183	Loire Castle (auto)
-184	Loire Castle (auto)
+163	Loire Castle - Room 1 - Room 1 - Room 1 (Bedrooms)
+164	Loire Castle - Room 1 - Room 2 - Room 1 (Kitchen)
+165	Loire Castle - 2nd Floor - Room 1 - Room 3 (Library)
+166	Loire Castle - 2nd Floor - Room 1 - Room 4
+167	Loire Castle - 2nd Floor - Room 1 - Room 4 - Room 1
+168	Loire Castle - 2nd Floor - Room 1 - Room 3 (Throne Room)
+169	Loire Castle - 2nd Floor - Room 1 - Room 2
+170	Loire Castle - 2nd Floor - Room 1 - Room 1
+171	Loire Castle - 2nd Floor - Room 1
+172	Loire Castle - 2nd Floor
+173	Loire Castle - Prision
+174	Loire Castle - Storage
+175	Loire Castle - Room 1 - Room 3 - 2nd Floor (Left)
+176	Loire Castle - Room 1 - Room 3 - 2nd Floor (Right)
+177	Loire Castle - Room 1 - Room 3 - 3rd Floor
+178	Loire Castle - Room 1 - Room 3 - 3rd Floor - Room 3 - Room 1  (Melina)
+179	Loire Castle - Room 1 - Room 3 - 3rd Floor - Room 3 - Room 2  (King)
+180	Loire Castle - Room 1 - Room 3 - 3rd Floor - Room 3
+181	Loire Castle - Room 1 - Room 3 - 3rd Floor - Room 1
+182	Loire Castle - Room 1 - Room 3 - 3rd Floor - Room 2
+183	Loire Castle - Tower
+184	Loire Castle - Tower - 2nd Floor
 185	Loire Castle - King's room
-186	Loire Castle (auto)
-187	Loire Castle (auto)
-188	Loire Castle (auto)
-256	Tower 1 (auto)
-257	Tower 1 (auto)
-258	Tower 1 (auto)
+186	Loire Castle - Tower (Unused)
+187	Loire Castle - Tower - 2nd Floor  (Unused)
+188	Loire Castle - Tower - 3rd Floor  (Unused) (Room with six (unuseable) treasure chests)
+189	Loire Castle - Eating challenge
+190	Loire
+191	Loire - Winery
+192	Loire - Winery - Storage
+193	Loire - Tailor
+194	Loire - Tailor back room
+195	Loire - Luciens Hotel
+196	Loire - Luciens Hotel - Back room
+197	Loire - Luciens Hotel - Bed rooms
+198	Loire - Luciens Hotel - Bed rooms 2
+199	Loire - Shop
+200	Loire - House
+201	Loire - House - Room 1
+202	Loire - Jean
+203	Loire - Jean - Room 1
+204	Loire - Marcel
+205	Loire - Louis
+206	Loire - House
+207	Loire - House
+208	Loire - Mage
+209	Loire - Fortune Teller
+211	Loire - 1st Ave.
+212	Loire - 2nd Ave.
+213	Loire - 1st Ave. - Marcel
+214	Loire - 1st Ave. - Pierre
+215	Loire - 1st Ave. - Shop
+216	Loire - 1st Ave. - Mage
+217	Loire - 1st Ave. - Lucien
+218	Loire - 1st Ave. - Lucien - Room 1
+219	Loire - 1st Ave. - Lucien - Room 1 - Room 1
+220	Loire - 1st Ave. - Lucien - Room 1 - Room 2
+221	Loire - 1st Ave. - Lucien - 2nd Floor
+222	Loire - 1st Ave. - Lucien - Room 1 (& Room 2)
+223	Loire - 2nd Ave. - Jean
+224	Loire - 2nd Ave. - Jean - Room 1
+225	Loire - 2nd Ave. - Jean - 2nd Floor
+226	Loire - 2nd Ave. - Winery
+227	Loire - 2nd Ave. - Winery - Room 1
+228	Loire - 2nd Ave. - Tailor
+229	Loire - 2nd Ave. - Tailor - Room 1
+230	Loire - 2nd Ave. - House
+231	Loire - 2nd Ave. - House - Room 1 (& Room 2)
+232	Loire - 2nd Ave. - House
+233	Loire - 2nd Ave. - House
+234	Loire - 2nd Ave. - House
+235	Loire - 2nd Ave. - Mary
+236	Loire - 2nd Ave. - Mary - Room 1
+237	Loire - 2nd Ave. - Tourist
+238	Loire - 2nd Ave. - Police
+239	Loire - 2nd Ave. - Police - Prision
+240	Loire
+241	Loire - 2nd Part
+242	Loire - Marcel
+243	Loire - Marcel - Room 1
+244	Loire - Pierre
+245	Loire - Pierre - Room 1
+246	Loire
+247	Loire
+248	Loire
+249	Loire
+250	Loire
+251	Loire
+252	Loire
+256	Tower 1
+257	Tower 1 - 1st Floor
+258	Tower 1 - 2nd Floor
 259	Tower 1 - 3F
-260	Tower 1 (auto)
-261	Tower 1 (auto)
-263	Tower 2 (auto)
+260	Tower 1 - 4th Floor
+261	Tower 1 - 5th Floor
+262	Resurrection Scene
+263	Tower 2
 264	Tower 2 - 1F
 265	Tower 2 - 2F
-266	Tower 2 (auto)
-267	Tower 2 (auto)
-268	Tower 2 (auto)
-270	Tower 3 (auto)
+266	Tower 2 - 3rd Floor
+267	Tower 2 - 4th Floor
+268	Tower 2 - 5th Floor
+270	Tower 3
 271	Tower 3 - 1F
-272	Tower 3 (auto)
-273	Tower 3 (auto)
+272	Tower 3 - 2nd Floor
+273	Tower 3 - 3rd Floor
 274	Tower 3 - 4F
-275	Tower 3 (auto)
-276	Tower 3 (auto)
-277	Tower 4 (auto)
-278	Tower 4 (auto)
+275	Tower 3 - 5th Floor
+276	Tower 3 - -1st Floor
+277	Tower 4
+278	Tower 4 - -2nd Floor
 279	Tower 4 - B1
-280	Tower 4 (auto)
+280	Tower 4 - 1st Floor
 281	Tower 4 - 2F
 282	Tower 4 - 3F
-284	Tower 1 (auto)
-285	Tower 1 (auto)
-286	Tower 1 (auto)
-287	Tower 1 (auto)
-288	Tower 1 (auto)
-289	Tower 1 (auto)
-290	Crysta (auto)
-291	Crysta (auto)
+283	Tower 4 - Boss
+284	Tower 5 - Entrance
+285	Tower 5 - 1st Floor
+286	Tower 5 - 2nd Floor
+287	Tower 5 - 3rd Floor
+288	Tower 5 - 4th Floor
+289	Tower 5 - 5th Floor - Part A
+290	Tower 5 - 5th Floor - Part B
+291	Tower 5 - Boss
 293	Astarica - temple
-295	Tower 1 (auto)
-298	Tower 1 (auto)
-299	Tower 1 (auto)
-300	Ra Tree (auto)
+295	Portal - Underworld
+296	Portal - Overworld
+297	Chapter - Text
+298	Resurrection Secret 1
+299	Resurrection Secret 2
+300	Tree cave entry
 301	Ra Tree - husk room (42 G)
 302	Ra Tree - room with 2 husks
-303	Ra Tree (auto)
-304	Ra Tree (auto)
-305	Ra Tree (auto)
+303	Ra Tree
+304	Ra Tree
+305	Ra Tree
 306	Ra Tree - poison water hall
-307	Ra Tree (auto)
+307	Ra Tree
 308	Ra Tree - room with 3 husks
-309	Ra Tree (auto)
-310	Ra Tree (auto)
-311	Ra Tree (auto)
-312	Ra Tree (auto)
-313	Ra Tree (auto)
-314	Ra Tree (auto)
+309	Ra Tree
+310	Ra Tree
+311	Ra Tree
+312	Ra Tree
+313	Ra Tree
+314	Ra Tree
 315	Ra Tree - flower room
-316	Ra Tree (auto)
-317	Ra Tree (auto)
-318	Ra Tree (auto)
+316	Ra Tree
+317	Ra Tree
+318	Ra Tree
 319	Ra Tree - east of the Ra Dewdrop
-320	Ra Tree (auto)
-325	GreCliff - M.Bulb chest (?)
-326	GreCliff (auto)
-327	GreCliff (auto)
-328	GreCliff - after the 1st shaft
-329	GreCliff (auto)
-330	GreCliff - cliff after the cave
-331	GreCliff - climbing wall (?)
-332	GreCliff (auto)
-333	GreCliff (auto)
-334	GreCliff (auto)
-335	GreCliff - behind the golem rocks
-336	GreCliff (auto)
-337	GreCliff - after the 2nd shaft
-338	GreCliff (auto)
-339	GreCliff (auto)
-340	GreCliff (auto)
-341	GreCliff (auto)
-342	GreCliff (auto)
-343	GreCliff - south room
-344	GreCliff (auto)
-345	GreCliff (auto)
-346	GreCliff (auto)
-347	GreCliff (auto)
+320	Ra Tree - Boss
+321	Ra Tree
+322	Ra Tree
+323	Ra Tree
+324	Ra Tree
+325	Grecliff
+326	Grecliff
+327	Grecliff
+328	Grecliff - after the 1st shaft
+329	Grecliff
+330	Grecliff - cliff after the cave
+331	Grecliff
+332	Grecliff
+333	Grecliff - Boss (Infernalos)
+334	Grecliff - Cave
+335	Grecliff - behind the golem rocks
+336	Grecliff - Cave
+337	Grecliff - after the 2nd shaft
+338	Grecliff - Cave
+339	Grecliff - Cave
+340	Grecliff - Cave
+341	Grecliff - Cave
+342	Grecliff - Cave
+343	Grecliff - south room
+344	Grecliff - Cave
+345	Grecliff - Cave
+346	Grecliff - Cave
+347	Grecliff - Cave
 350	Zue - entrance
-351	Zue (auto)
+351	Zue
 352	Zue - first chests
-353	Zue (auto)
+353	Zue
 354	Zue - south of the 1st Rainfall Altar
-355	Zue (auto)
+355	Zue
 356	Zue - behind the crawlway
-357	Zue (auto)
+357	Zue
 358	Zue - north exit
 359	Zue - river area
-360	Zue (auto)
-361	Zue (auto)
-362	Zue (auto)
-363	Zue (auto)
-364	Zue (auto)
-365	Zue (auto)
-366	Zue (auto)
-367	Zue (auto)
-370	Eklemata (auto)
-371	Eklemata (auto)
-372	Eklemata (auto)
-373	Eklemata - after the yeti crossing (?)
+360	Zue
+361	Zue
+362	Zue
+363	Zue
+364	Zue - Altar 1
+365	Zue - Altar 2
+366	Zue - Altar 3
+367	Zue - Stormkeeper
+368	Zue - Stormkeeper
+369	Zue - Restores
+370	Eklemata
+371	Eklemata
+372	Eklemata
+373	Eklemata
 374	Eklemata - after the avalanche
-375	Eklemata (auto)
-376	Eklemata (auto)
-377	Eklemata (auto)
-379	Eklemata (auto)
-380	Eklemata (auto)
+375	Eklemata
+376	Eklemata
+377	Eklemata
+378	Eklemata
+379	Eklemata
+380	Eklemata
 381	Eklemata - cave after the avalanche
-382	Eklemata (auto)
+382	Eklemata
 383	Eklemata - ice cave
-384	Eklemata (auto)
+384	Eklemata
+385	Eklemata
 386	Eklemata - ice cave, behind vine
-389	Eklemata (auto)
-390	Eklemata (auto)
-391	Eklemata (auto)
-392	Eklemata (auto)
-393	Eklemata (auto)
-394	Eklemata (auto)
-395	Eklemata (auto)
-400	Norfest (auto)
-401	Norfest (auto)
-402	Norfest (auto)
-403	Norfest (auto)
+387	Eklemata
+388	Eklemata
+389	Eklemata
+390	Eklemata
+391	Eklemata
+392	Eklemata
+393	Eklemata
+394	Eklemata
+395	Eklemata - Boss
+400	Norfest
+401	Norfest
+402	Norfest
+403	Norfest
 404	Norfest - early forest
-405	Norfest (auto)
-406	Norfest (auto)
+405	Norfest
+406	Norfest
 407	Norfest - after the broken bridge
 408	Norfest - dark area
-409	Norfest (auto)
+409	Norfest
 410	Norfest - east side path
-411	Norfest (auto)
-412	Norfest (auto)
-413	Norfest (auto)
-414	Norfest - before Storkolm (?)
-415	Norfest (auto)
-416	Norfest (auto)
-418	Norfest (auto)
-420	Louran (auto)
-421	Louran (auto)
-422	Louran (auto)
+411	Norfest
+412	Norfest
+413	Norfest
+414	Norfest
+415	Norfest
+416	Norfest
+418	Norfest - Entrance
+420	Louran (Zombies)
+421	Louran west side (Zombies)
+422	Louran town center (Zombies)
 423	Louran (auto)
-424	Louran - north side house (?)
-425	Louran (auto)
+424	Louran north side (Zombies)
+425	Louran - Graveyard
 426	Louran - inn room
-427	Louran (auto)
-428	Louran (auto)
-429	Louran (auto)
-430	Louran (auto)
-431	Louran (auto)
-432	Louran (auto)
-433	Louran (auto)
-434	Louran (auto)
-435	Louran (auto)
-436	Louran (auto)
+427	Louran - House
+428	Louran - House
+429	Louran - House
+430	Louran - House
+431	Louran - House
+432	Louran - House
+433	Louran - House
+434	Louran - House
+435	Louran - House
+436	Louran - House
 437	Louran - Mei Ling's room
-438	Louran (auto)
-439	Louran (auto)
-440	Louran (auto)
-441	Louran (auto)
-442	Louran (auto)
-443	Louran (auto)
+438	Louran - Back entrance room
+439	Louran - Back entrance room - Fireplace secret room
+440	Louran - Back entrance room - 2nd floor
+441	Louran - Back entrance room - 3rd floor
+442	Louran - Back entrance room - 4th floor
+443	Louran - Back entrance room - 3rd-2 floor
 444	Louran (auto)
-445	Louran (auto)
+445	Louran - Ruins
 446	Louran - square, box puzzle house
-447	Louran (auto)
-448	Louran (auto)
-449	Louran (auto)
-450	Louran (auto)
-451	Louran (auto)
+447	Louran - House
+448	Louran - House
+449	Louran - House
+450	Louran - House
+451	Louran - House
 452	Louran - east side, south house
-453	Louran (auto)
-454	Louran (auto)
+453	Louran - House
+454	Louran - House
 455	Louran - east side, narrow path house
-456	Louran (auto)
-457	Louran (auto)
-458	Louran (auto)
-459	Louran (auto)
+456	Louran - House
+457	Louran - House
+458	Louran - House
+459	Louran - House
 460	Louran - north side, NE house
 461	Louran - north side, first house
-462	Louran (auto)
-463	Louran (auto)
-464	Louran (auto)
-465	Louran (auto)
-466	Louran (auto)
-467	Louran (auto)
-468	Louran (auto)
-470	Sylvain Castle (auto)
+462	Louran - House
+463	Louran - north side - room 2
+464	Louran - north side - room 2 - cellar
+465	Louran - north side - room 2 - 2nd floor
+466	Louran - House
+467	Louran - House
+468	Louran - House
+469	Sylvain Castle - Entrance
+470	Sylvain Castle - Courtyard
 471	Sylvain Castle - outside the Royalty Room
-472	Sylvain Castle (auto)
-473	Sylvain Castle (auto)
-474	Sylvain Castle (auto)
-475	Sylvain Castle (auto)
-476	Sylvain Castle (auto)
+472	Sylvain Castle
+473	Sylvain Castle
+474	Sylvain Castle
+475	Sylvain Castle
+476	Sylvain Castle
 477	Sylvain Castle - storage room
-478	Sylvain Castle (auto)
-479	Sylvain Castle (auto)
-480	Sylvain Castle (auto)
-481	Sylvain Castle (auto)
+478	Sylvain Castle
+479	Sylvain Castle
+480	Sylvain Castle
+481	Sylvain Castle
 482	Sylvain Castle - chandelier room
-483	Sylvain Castle - Royalty Room area (?)
-484	Sylvain Castle (auto)
-485	Sylvain Castle (auto)
-486	Sylvain Castle (auto)
-487	Sylvain Castle - Royalty Room area (?)
-488	Sylvain Castle (auto)
-489	Sylvain Castle (auto)
-490	Sylvain Castle (auto)
+483	Sylvain Castle
+484	Sylvain Castle
+485	Sylvain Castle - Throne room
+486	Sylvain Castle - Throne room
+487	Sylvain Castle
+488	Sylvain Castle
+489	Sylvain Castle
+490	Sylvain Castle
 491	Sylvain Castle - 1F dead end
-492	Sylvain Castle (auto)
+492	Sylvain Castle
 493	Sylvain Castle
-494	Sylvain Castle (auto)
-495	Sylvain Castle (auto)
-496	Sylvain Castle (auto)
-497	Sylvain Castle (auto)
-498	Sylvain Castle (auto)
-499	Sylvain Castle (auto)
-500	Norfest (auto)
-501	Storkolm
-502	Storkolm (auto)
-503	Storkolm (auto)
-504	Storkolm (auto)
-505	Storkolm (auto)
-506	Storkolm (auto)
-507	Storkolm (auto)
-508	Norfest (auto)
-509	Norfest (auto)
-510	Norfest (auto)
-511	Norfest (auto)
-512	Norfest (auto)
-513	Norfest (auto)
-514	Storkolm (auto)
-515	Norfest (auto)
-539	Great Lakes Cavern (auto)
-540	Mermaid Tower (auto)
+494	Sylvain Castle
+495	Sylvain Castle
+496	Sylvain Castle
+497	Sylvain Castle
+498	Sylvain Castle
+499	Sylvain Castle
+500	Storkolm - Night
+501	Storkolm - House
+502	Storkolm - House
+503	Storkolm - House
+504	Storkolm - House - Cellar
+505	Storkolm - House - Ark's room
+506	Storkolm - House
+507	Storkolm - House
+508	Storkolm - House
+509	Storkolm - House
+510	Storkolm - House
+511	Storkolm - House
+512	Room with exit to map ID 0x201
+513	Warp to overworld
+514	Storkolm - House - Cellar
+515	Storkolm - House - Cellar - Chest
+516	Storkolm - Day
+517	Dryvale
+518	Taklama
+519	Gobi
+520	Guiana
+521	Airsrock
+523	Stubbed hidden area - at 192, 126
+525	Stubbed hidden area - with two bird enemies - at 217, 142
+526	Stubbed hidden area - at 176, 96
+530	Canyon
+531	Canyon
+532	Canyon
+533	Canyon
+534	Canyon
+535	Canyon
+536	Canyon
+537	Canyon - Boss (Mud Man)
+538	Canyon
+539	Canyon
+540	Mermaid Tower - Top
 541	Mermaid Tower - entrance
-542	Mermaid Tower (auto)
-543	Mermaid Tower (auto)
-544	Mermaid Tower (auto)
-550	Lab (auto)
-551	Lab (auto)
+542	Mermaid Tower - 2nd sub floor
+543	Mermaid Tower - 3rd sub floor
+544	Mermaid Tower - 4th sub floor - Boss (Big Fish)
+550	Lab - Elevator
+551	Lab
 552	Lab - under the machines
-553	Lab (auto)
-554	Lab (auto)
-555	Lab (auto)
-556	Lab (auto)
-557	Lab (auto)
+553	Lab
+554	Lab
+555	Lab
+556	Lab
+557	Lab
 558	Lab
-559	Lab (auto)
-560	Lab (auto)
-561	Lab (auto)
-570	Great Lakes Cavern (auto)
+559	Lab
+560	Lab
+561	Lab - Boss (Megatron)
+570	Great Lakes Cavern
 571	Great Lakes Cavern - first room
-572	Great Lakes Cavern (auto)
+572	Great Lakes Cavern
 573	Great Lakes Cavern - 2nd waterfall
-574	Great Lakes Cavern (auto)
-575	Great Lakes Cavern (auto)
-576	Great Lakes Cavern (auto)
-577	Great Lakes Cavern (auto)
+574	Great Lakes Cavern
+575	Great Lakes Cavern
+576	Great Lakes Cavern
+577	Great Lakes Cavern
 578	Great Lakes Cavern - before the flood room
-579	Great Lakes Cavern (auto)
-580	Great Lakes Cavern (auto)
-581	Great Lakes Cavern (auto)
-582	Great Lakes Cavern (auto)
+579	Great Lakes Cavern
+580	Great Lakes Cavern
+581	Great Lakes Cavern
+582	Great Lakes Cavern
 583	Great Lakes Cavern - underwater room
-584	Great Lakes Cavern (auto)
-585	Great Lakes Cavern (auto)
-586	Great Lakes Cavern (auto)
-587	Great Lakes Cavern (auto)
-588	Great Lakes Cavern (auto)
-590	Neotokio Sewers (auto)
-591	Neotokio Sewers (auto)
-592	Neotokio Sewers (auto)
-593	Neotokio Sewers (auto)
+584	Great Lakes Cavern
+585	Great Lakes Cavern
+586	Great Lakes Cavern
+587	Great Lakes Cavern
+588	Great Lakes Cavern - Boss (Hitoderon)
+590	Neotokio Sewers
+591	Neotokio Sewers
+592	Neotokio Sewers
+593	Neotokio Sewers
 594	Neotokio Sewers - behind crawlhole
 595	Neotokio Sewers - narrow passage
 596	Neotokio Sewers - big room
 597	Neotokio Sewers - huge room
-598	Neotokio Sewers (auto)
-613	Beruga's Airship (auto)
-614	Beruga's Airship (auto)
-615	Beruga's Airship (auto)
-616	Beruga's Airship (auto)
-617	Beruga's Airship (auto)
-618	Beruga's Airship (auto)
-619	Beruga's Airship (auto)
-620	Beruga's Airship (auto)
-621	Beruga's Airship (?)
-622	Beruga's Airship (auto)
-623	Beruga's Airship (auto)
-624	Beruga's Airship (auto)
-635	Astarica (auto)
+598	Neotokio Sewers
+600	Labtower
+601	Labtower
+602	Labtower
+603	Labtower
+604	Labtower
+605	Labtower
+606	Labtower
+607	Labtower
+608	Labtower
+609	Labtower
+610	Labtower
+611	Labtower
+612	Labtower
+613	Labtower
+614	Labtower
+615	Labtower
+616	Labtower
+617	Labtower
+618	Labtower
+619	Labtower
+620	Labtower
+621	Labtower
+622	Labtower
+623	Labtower
+624	Labtower
+630	Sylvain Castle - Room before Bloody Mary (with Walk/Stop)
+631	Sylvain Castle - Boss (Bloody Mary)
+634	Desert
+635	Astarica - backroom
 636	Astarica - dream dungeon
-637	Astarica (auto)
-650	Beruga's Airship (auto)
-651	Beruga's Airship (auto)
-652	Beruga's Airship (auto)
-653	Beruga's Airship (auto)
-654	Beruga's Airship (auto)
-655	Beruga's Airship (auto)
-656	Beruga's Airship (auto)
-657	Beruga's Airship (auto)
-658	Beruga's Airship (auto)
-659	Beruga's Airship (auto)
-660	Beruga's Airship (auto)
-661	Beruga's Airship (auto)
-662	Beruga's Airship (auto)
+637	Astarica - Altar
+640	Endboss
+641	Final Endboss
+642	Ragnastone (endless stairs)
+650	Airship Top
+651	Airship Middle
+652	Airship Bottom
+653	Airship
+654	Airship
+655	Airship
+656	Airship
+657	Airship
+658	Airship
+659	Airship
+660	Airship
+661	Airship
+662	Airship
+700	Resort Island
 701	Ruins SW of Liotto
 702	Trees SE of Sanctuar
 703	Alaska - forest ruins
 707	Australia - mountain
 708	Island NNW of Australia (north)
 709	Island NNW of Australia (south)
+711	Hidden area - Unused, has no exits (Norfest style)
 713	Cave NE of the Grand Mosque
 714	Mushroom Forest
 716	Desert N of the Caravan
 717	Mu
 719	Cave in West Greenland
+720	Hidden area - at 217, 142 (Zue style)
 722	Gumin Forest
-730	South Pole cave (auto)
+723	Hidden area - at 110, 81 (Norfest style)
+725	Hidden area - at 49, 85 (GreCliff style)
+726	Hidden area - at 134, 178 (Zue style)
+727	Hidden area - Mage shop - at 211, 159 (Louran style)
+730	Hidden area - Part 1 - at 132, 231 (Eklemata style)
 731	South Pole cave
 732	Australia - forest
-808	Neotokio Sewers (auto)
-809	Neotokio Sewers (auto)
-810	Neotokio Sewers (auto)
-811	Neotokio Sewers (auto)
-812	Neotokio Sewers (auto)
-813	Neotokio Sewers (auto)
-814	Neotokio Sewers (auto)
-910	Litz (?)
-911	Litz (auto)
+736	Hidden area - at 45, 41 (Eklemata style)
+800	Loire - 1st Floor - Room 1
+801	Loire - 1st Floor - Room 4
+802	Loire - 1st Floor - Room 3
+803	Loire - Jean
+804	Loire - Jean - 1st Floor
+805	Loire - Jean - 1st Floor - Room 1
+806	Loire - Winery
+807	Loire - Winery - Room 1
+808	Quintet - Dev. Dept
+809	Quintet - Sound
+810	Quintet - General
+811	Quintet
+812	Quintet - Pres.
+813	Quintet - Planning
+814	Quintet - Graphic
+815	Races
+816	Loire - Winery - Cellar
+817	Loire - Netty
+818	Loire - Netty - Backroom
+819	Loire - Apartments
+820	Loire - Apartments - 2nd Floor
+821	Loire - Apartments - Room 1
+822	Loire - Apartments - Room 1 - Room 1
+823	Loire - Apartments - Room 2
+824	Loire - Apartments - Room 2 - Room 1
+825	Loire - Apartments - 2nd Floor - Room 1
+826	Loire - Apartments - 2nd Floor - Room 1 - Room 1
+827	Loire - Apartments - 2nd Floor - Room 2
+828	Loire - Apartments - 2nd Floor - Room 2 - Room 1
+829	Loire - Rocco Apartments
+830	Loire - Rocco Apartments - 2nd Floor
+831	Loire - Rocco Apartments - Room 1 (Home)
+832	Loire - Rocco Apartments - Room 1 - Room 1 (Unused)
+833	Loire - Rocco Apartments - 2nd Floor - Room 1
+834	Loire - Rocco Apartments - 2nd Floor - Room 1 - Room 1
+835	Loire - Marry
+836	Loire - Tourist
+837	Loire - Tourist - Room 1
+838	Loire - Police
+839	Loire - Police - Room 1
+840	Loire - Police - Prision
+841	Loire - Magazine
+842	Loire - Furniture
+843	Freedom
+844	Freedom - John
+845	Freedom - Sam
+846	Freedom - Children
+847	Freedom - Bar
+848	Freedom - Hotel
+849	Freedom - Hotel - Room 1
+850	Freedom - Hotel - Room 2
+851	Freedom - Mage
+852	Freedom - Tom
+853	Freedom - Three Girls
+854	Freedom (Modern)
+855	Freedom (Modern) - John
+856	Freedom (Modern) - John - Room 1
+857	Freedom (Modern) - Sam
+858	Freedom (Modern) - Sam - Room 1
+859	Freedom (Modern) - Children
+860	Freedom (Modern) - Children - Room 1
+861	Freedom (Modern) - Tom
+862	Freedom (Modern) - Tom - Room 1
+863	Freedom (Modern) - Three Girls
+864	Freedom (Modern) - Three Girls (and one guy ;) - Room 1
+865	Freedom (Modern) - Hotel
+866	Freedom (Modern) - Hotel - 2nd Floor
+867	Freedom (Modern) - Hotel - 2nd Floor - Room 1
+868	Freedom (Modern) - Hotel - 2nd Floor - Room 2
+869	Freedom (Modern) - Hotel - 2nd Floor - Room 3
+870	Freedom (Modern) - Hotel - Pub
+871	Freedom (Modern) - Store
+872	Freedom (Modern) - Magishop
+873	Freedom (Modern) - Weapons
+874	Freedom (Modern) - Armor
+875	Freedom (Modern) - Blk Mkt
+876	Freedom (Modern) - Police (Unused)
+877	Freedom (Modern) - Jail (Unused)
+878	Freedom (Modern) - Tourist
+879	Freedom (Modern 2)
+880	Freedom (Modern) - John
+881	Freedom (Modern) - John - 1st floor
+882	Freedom (Modern) - Sam
+883	Freedom (Modern) - Sam - 1st floor
+884	Freedom (Modern) - Child prison
+885	Freedom (Modern) - Child prison - back room
+886	Freedom (Modern) - House
+887	Freedom (Modern) - House
+888	Freedom (Modern) - House
+889	Freedom (Modern) - House
+890	Freedom (Modern) - House
+891	Freedom (Modern) - House
+892	Freedom (Modern) - House
+893	Freedom (Modern) - Entrance
+894	Freedom (Modern) - Store
+895	Freedom (Modern) - Magishop
+896	Freedom (Modern) - Weapons
+897	Freedom (Modern) - Armor
+898	Freedom (Modern) - Black Market
+899	Freedom (Modern) - Police
+900	Freedom (Modern) - Jail
+901	Freedom (Modern) - Tourist
+902	Freedom (Modern) - Entrance
+903	Freedom (Modern) -  Stoma's
+904	Freedom (Modern) - House
+905	Freedom (Modern) - House - 2nd Floor
+906	Freedom (Modern) - 3 girls'
+907	Freedom (Modern) - House
+908	Indus River (Dry)
+909	Indus River
+910	Litz
+911	Litz - Church
 912	Litz (auto)
 913	Litz (auto)
 914	Litz (auto)
@@ -390,66 +726,181 @@
 918	Litz (auto)
 919	Litz (auto)
 920	Litz (auto)
-937	Ship Litz (auto)
-938	Ship Litz (auto)
-940	Ship Litz (auto)
-941	Ship Litz (auto)
+921	Litz (Modern) (auto)
+922	Litz (Modern) (auto)
+923	Litz (Modern) (auto)
+924	Litz (Modern) (auto)
+925	Litz (Modern) (auto)
+926	Litz (Modern) (auto)
+927	Litz (Modern) (auto)
+928	Litz (Modern) (auto)
+929	Litz (Modern) (auto)
+930	Litz (Modern) (auto)
+931	Litz (Modern) (auto)
+932	Litz (Modern) (auto)
+933	Litz (Modern) (auto)
+934	Litz (Modern) (auto)
+935	Litz (Modern) (auto)
+937	Litz
+938	Nirlake
+939	Liotto Harbour
+940	Ship
+941	Ship - Night
 942	Nirlake (auto)
-943	Will's house (E of Nirlake) (auto)
-944	Nirlake (auto)
-945	Nirlake (auto)
-946	Nirlake (auto)
-947	Nirlake (auto)
-948	Nirlake - SW house (?)
-949	Nirlake (auto)
-950	Nirlake (auto)
-951	Nirlake (auto)
-952	Nirlake (auto)
+943	Nirlake- East
+944	Nirlake - Miller
+945	Nirlake - Miller - Backroom
+946	Nirlake - Lonely Child
+947	Nirlake - Burger Guy
+948	Nirlake - Storage
+949	Nirlake - Inn - Beds
+950	Nirlake - Inn
+951	Nirlake - Lovers
+952	Nirlake - Grandma
 953	Will's house (E of Nirlake)
-954	Will's house (E of Nirlake) (auto)
-984	Neotokio Sewers (auto)
-985	Neotokio Sewers (auto)
-986	Neotokio Sewers (auto)
-987	Neotokio Sewers (auto)
-988	Neotokio Sewers (auto)
-989	Neotokio Sewers (auto)
-990	Neotokio Sewers (auto)
-991	Neotokio Sewers (auto)
-992	Neotokio Sewers (auto)
-993	Neotokio Sewers (auto)
-994	Neotokio Sewers (auto)
-995	Neotokio Sewers (auto)
-996	Neotokio Sewers (auto)
-997	Neotokio Sewers (auto)
-998	Neotokio Sewers (auto)
-999	Neotokio Sewers (auto)
-1000	Neotokio Sewers (auto)
-1001	Neotokio Sewers (auto)
-1002	Neotokio Sewers (auto)
-1050	Ship Litz (auto)
-1051	Ship Litz (auto)
-1052	Ship Litz (auto)
-1053	Ship Litz - Freedom (?)
-1054	Dragoon Castle (auto)
-1055	Dragoon Castle (auto)
-1056	Dragoon Castle (auto)
+954	Nirlake - Ruins
+955	Nirlake - Fortunes
+956	Liotto
+957	Liotto - North
+958	Liotto - Brazilian Food
+959	Liotto - Brazilian Food - Backroom
+960	Liotto - Store
+961	Liotto - Inn
+962	Liotto - Inn - Beds
+963	Liotto - Soccer Fan
+964	Liotto - Soccer Fan - Backroom
+965	Liotto - Girl with Ape
+966	Liotto - Fisherman
+967	Quintet - Ghost Room
+968	Yunkou
+969	Yunkou - Medicine
+970	Yunkou - Medicine - 2nd Floor - Doctor
+971	Yunkou - Lon's
+972	Yunkou - Lon's - 2nd Floor - Lon
+973	Yunkou - Tourist
+974	Yunkou - Hotel
+975	Yunkou - Hotel - Beds
+976	Yunkou - Hotel - 2nd Floor - Beds
+977	Yunkou - Apartment
+978	Yunkou - Apartment - Family
+979	Yunkou - Apartment - 2nd Floor
+980	Yunkou - Apartment - 2nd Floor - Rumor Guy
+981	Yunkou - Magic shop
+982	Yunkou - Store
+983	Yunkou - Fortunes
+984	Neotokio
+985	Neotokio - Police
+986	Neotokio - Police - 2nd Floor
+987	Neotokio - News
+988	Neotokio - News - 2nd Floor
+989	Neotokio - Hotel
+990	Neotokio - Hotel - Beds
+991	Neotokio - Cabaret
+992	Neotokio - Underground
+993	Neotokio - Noodles
+994	Neotokio - Pub
+995	Neotokio - Sewer Entrance
+996	Neotokio - Apartment
+997	Neotokio - Apartment - Beds
+998	Neotokio - Apartment - 2nd Floor
+999	Neotokio - Apartment - 2nd Floor - Beds
+1000	Neotokio - House
+1001	Neotokio - House - 2nd Floor
+1002	Neotokio - Antiques
+1004	Suncoast
+1005	Suncoast - Cows
+1006	Suncoast - Shop
+1007	Suncoast - Sea House
+1008	Suncoast (?) - Tourist
+1009	Suncoast - Unused?
+1010	Suncoast - Inn - Room 2
+1011	Suncoast - Inn - Room 1
+1012	Suncoast - Inn
+1013	Suncoast - House
+1014	Suncoast - House (Beef guy)
+1015	Suncoast - Square - Room 1
+1016	Suncoast - Square
+1017	Suncoast - House
+1018	Suncoast (Modern)
+1019	Suncoast (Modern) - Zoo
+1020	Suncoast (Modern) - Mage
+1021	Suncoast (Modern) - Sea House
+1022	Suncoast (Modern) (auto)
+1023	Suncoast (Modern) - Unused
+1024	Suncoast (Modern) - Hotel - 2nd Floor
+1025	Suncoast (Modern) - Hotel - 1st Floor
+1026	Suncoast (Modern) - Shop
+1027	Suncoast (Modern) - Hotel - 2nd Floor - Room 2
+1028	Suncoast (Modern) - Hotel - 2nd Floor - Room 1
+1029	Suncoast (Modern) - Apartments - 2nd Floor - Room 1
+1030	Suncoast (Modern) - Apartments - 1st Floor
+1031	Suncoast (Modern) - Apartments - 2nd Floor
+1032	Suncoast (Modern) - Apartments - 2nd Floor - Room 2
+1036	Mosque
+1037	Mosque - Shop - Backroom
+1038	Mosque - Shop
+1039	Mosque - House
+1040	Mosque - Domicile
+1041	Mosque - Domicile - Event
+1042	Mosque - House
+1043	Mosque - House
+1044	Mosque - House - 0x413's Backroom
+1045	Stopover (To Sanctuar)
+1046	Stopover (To Greenland)
+1047	Stopover (To Alaska)
+1048	Stopover (To S.America)
+1049	Stopover (To Australia)
+1050	Litz - House
+1051	Freedom - House
+1052	Litz - Ship
+1053	Litz - Ship - Storage
+1054	Dragoon Castle - Entrance
+1055	Dragoon Castle - 1st Floor
+1056	Dragoon Castle - 1st Floor - Room 1
 1057	Dragoon Castle - NE
 1058	Dragoon Castle - side area
-1059	Dragoon Castle (auto)
-1060	Dragoon Castle (auto)
-1061	Dragoon Castle (auto)
-1062	Dragoon Castle (auto)
-1063	Dragoon Castle (auto)
-1064	Dragoon Castle (auto)
-1065	Dragoon Castle (auto)
-1066	Dragoon Castle (auto)
-1067	Dragoon Castle (auto)
-1068	Dragoon Castle (auto)
+1059	Dragoon Castle
+1060	Dragoon Castle
+1061	Dragoon Castle - -2nd Floor
+1062	Dragoon Castle
+1063	Dragoon Castle - Throne Room
+1064	Dragoon Castle
+1065	Dragoon Castle
+1066	Dragoon Castle
+1067	Dragoon Castle
+1068	Dragoon Castle
 1069	Dragoon Castle (auto)
 1070	Dragoon Castle (auto)
 1071	Dragoon Castle
-1072	Dragoon Castle (auto)
-1073	Dragoon Castle (auto)
-1074	Dragoon Castle (auto)
-1075	Dragoon Castle (auto)
-1076	Dragoon Castle (auto)
+1072	Dragoon Castle - -1st Floor - Room 3 - B
+1073	Dragoon Castle
+1074	Dragoon Castle
+1075	Dragoon Castle
+1076	Dragoon Castle
+1077	Nirlake (Modern)
+1078	Nirlake (Modern) - Tourist
+1079	Nirlake (Modern) - Fire Dep.
+1080	Nirlake (Modern) - Fire Dep. - Backroom
+1081	Nirlake (Modern) - Mic Burger
+1082	Nirlake (Modern) - Shipping Company
+1083	Nirlake (Modern) - Hotel
+1084	Nirlake (Modern) - Hotel - Room 1
+1085	Nirlake (Modern) - Hotel - Room 2 (Merchant)
+1086	Nirlake (Modern) - Hotel - 2nd Floor
+1087	Nirlake (Modern) - Hotel - 2nd Floor - Room 1
+1088	Nirlake (Modern) - Hotel - 2nd Floor - Room 2
+1089	Nirlake (Modern) - Apartments
+1090	Nirlake (Modern) - Apartments - Room 1
+1091	Nirlake (Modern) - Apartments - 2nd Floor
+1092	Nirlake (Modern) - Apartments - 2nd Floor - Room 1
+1093	Nirlake (Modern) - Apartments
+1094	Nirlake (Modern) - Apartments - Room 1
+1095	Nirlake (Modern) - Apartments - Room 2
+1096	Farm
+1097	Farm - House
+1098	Rich's
+1099	Rich's - House
+1100	Rich's - House - Room 1
+1101	Rich's - House - 2nd Floor
+1102	Tent
+1103	Tent - Inside
