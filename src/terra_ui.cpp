@@ -61,6 +61,7 @@ extern "C" {
 #include "terra_maps.h"
 #include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_world.h"
 }
 
 namespace {
@@ -694,6 +695,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraSeedLoad();
     TerraMapsLoad();
     TerraStateLoad();
+    TerraWorldInit();
     LoadSettings();
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
