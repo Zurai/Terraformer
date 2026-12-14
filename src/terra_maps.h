@@ -23,7 +23,7 @@
 extern "C" {
 #endif
 
-#define TERRA_MAP_COUNT 0x400
+#define TERRA_MAP_COUNT 0x800 /* the game has 1110 maps (chest pointer table) */
 
 /* Reads maps.txt. */
 void TerraMapsLoad(void);
@@ -42,6 +42,19 @@ int TerraMapsVisitedCount(void);
 
 void TerraMapsLogSetEnabled(bool on);
 bool TerraMapsLogEnabled(void);
+
+/*
+ * Debug warp, applied at the end of the next simulated frame. Does what the
+ * script commands do: $0492/$0494 = x/y, $0484 = 1, $0490 = 0, $047C = map.
+ * Map 5 and map 2 are entered the way COP 17 and COP 18 enter them
+ * ($80:8AC0 / $80:8AF7): COP 17 also sets flag $F3 and $048C = entry,
+ * COP 18 sets flag $F2 and $048E = entry. Map 0 cannot be requested. The
+ * warp waits until a real map (not map 0, the boot/title state) has been
+ * stable for 30 frames with no map change pending.
+ */
+void TerraMapsWarp(int map, int x, int y, int entry);
+/* Entry point of the current map ($0492/$0494, set by the last map change). */
+void TerraMapsEntryPoint(int *x, int *y);
 
 #ifdef __cplusplus
 }

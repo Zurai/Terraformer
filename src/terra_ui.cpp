@@ -3,7 +3,7 @@
  *
  * A menu bar over the running game: Randomizer, Enhancements, Settings and
  * Debug, used with the mouse (keyboard navigation works too). The key left of
- * 1 (^ on German, ` on US layouts) shows and hides it, Escape hides it.
+ * 1 (^ on German, ` on US layouts) or Insert shows and hides it, Escape hides it.
  * Labels are English on purpose: the overlay is seen on stream.
  *
  * Drawing: the framework's OpenGL presenter has no overlay hook, so the link
@@ -409,6 +409,61 @@ void MapSection()
         SaveSettings();
 }
 
+void SetOpen(bool open);
+
+/*
+ * Debug warp: jump to any map without playing there. Map 5 and map 2 are
+ * entered like the script commands COP 17 / COP 18 do (terra_maps.h); the
+ * presets are argument sets those commands use in the ROM ($D8:9BA2 and
+ * $C1:8F1F). Closing the menu lets the game run, which applies the warp.
+ */
+void WarpSection()
+{
+    ImGui::SeparatorText("Warp");
+    static int map = 5, x = 3088, y = 1600, entry = 1;
+    const float w = ImGui::GetFontSize() * 4.0f;
+    ImGui::SetNextItemWidth(w);
+    ImGui::InputInt("Map", &map, 0);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(w);
+    ImGui::InputInt("Entry", &entry, 0);
+    ImGui::SetItemTooltip("Only used for map 5 ($048C) and map 2 ($048E).");
+    ImGui::SetNextItemWidth(w);
+    ImGui::InputInt("X", &x, 0);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(w);
+    ImGui::InputInt("Y", &y, 0);
+    const char *name = TerraMapsName(map);
+    if (name[0])
+        ImGui::TextColored(Rgb(0xF2, 0x8C, 0x28), "%s", name);
+
+    if (ImGui::Button("Map 5 preset")) {
+        map = 5; entry = 1; x = 3088; y = 1600;
+    }
+    ImGui::SetItemTooltip("Arguments of a COP 17 call at $D8:9BA2.");
+    ImGui::SameLine();
+    if (ImGui::Button("Map 2 preset")) {
+        map = 2; entry = 0; x = 2048; y = 544;
+    }
+    ImGui::SetItemTooltip("Arguments of a COP 18 call at $C1:8F1F.");
+    ImGui::SameLine();
+    if (ImGui::Button("Here")) {
+        map = TerraMapsCurrent();
+        TerraMapsEntryPoint(&x, &y);
+    }
+    ImGui::SetItemTooltip("Current map and the point where it was entered.");
+
+    if (ImGui::Button("Warp") && map > 0) {
+        TerraMapsWarp(map, x, y, entry);
+        char msg[96];
+        std::snprintf(msg, sizeof msg, "Warp to map %d (%d, %d)", map, x, y);
+        snes_osd_push(msg, 2000);
+        SetOpen(false);
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("closes the menu");
+}
+
 void DebugMenu()
 {
     if (!ImGui::BeginMenu("Debug"))
@@ -425,6 +480,7 @@ void DebugMenu()
     ImGui::TextDisabled("Debug switches reset on restart");
 
     MapSection();
+    WarpSection();
     ImGui::EndMenu();
 }
 
@@ -439,7 +495,7 @@ void DrawMenuBar()
     SettingsMenu();
     DebugMenu();
 
-    const char *hint = s_settings.pause ? "Paused  |  ^ or Esc closes" : "^ or Esc closes";
+    const char *hint = s_settings.pause ? "Paused  |  ^, Ins or Esc closes" : "^, Ins or Esc closes";
     const float hint_w = ImGui::CalcTextSize(hint).x;
     const float x = ImGui::GetWindowContentRegionMax().x - hint_w;
     if (x > ImGui::GetCursorPosX()) { /* only when it fits beside the menus */
@@ -569,8 +625,8 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 {
     const SDL_Event &e = *event;
 
-    /* ^ toggles; the key never reaches the game. */
-    if (IsKey(e) && e.key.scancode == SDL_SCANCODE_GRAVE) {
+    /* ^ or Insert toggles; the key never reaches the game. */
+    if (IsKey(e) && (e.key.scancode == SDL_SCANCODE_GRAVE || e.key.scancode == SDL_SCANCODE_INSERT)) {
         if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat)
             SetOpen(!s_open);
         return 1;

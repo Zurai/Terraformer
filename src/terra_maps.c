@@ -84,8 +84,75 @@ static const char *Label(int map)
     return (map >= 0 && map < TERRA_MAP_COUNT && s_names[map][0]) ? s_names[map] : "?";
 }
 
+/* Debug warp (TerraMapsWarp), written into RAM by the next poll. */
+static struct { int pending, map, x, y, entry; } s_warp;
+
+static void WriteWord(uint16 addr, int v)
+{
+    g_ram[addr] = (uint8)v;
+    g_ram[addr + 1] = (uint8)(v >> 8);
+}
+
+/* Story flag bitfield at $7E:06C0, as $80:BB77 sets it. */
+static void SetFlag(int flag)
+{
+    g_ram[0x06C0 + (flag >> 3)] |= (uint8)(1 << (flag & 7));
+}
+
+void TerraMapsWarp(int map, int x, int y, int entry)
+{
+    if (map <= 0 || map >= TERRA_MAP_COUNT)
+        return;
+    s_warp.map = map;
+    s_warp.x = x;
+    s_warp.y = y;
+    s_warp.entry = entry;
+    s_warp.pending = 1;
+}
+
+void TerraMapsEntryPoint(int *x, int *y)
+{
+    *x = ReadWord(0x0492);
+    *y = ReadWord(0x0494);
+}
+
+static void ApplyWarp(void)
+{
+    s_warp.pending = 0;
+    if (s_warp.map == 5) {          /* COP 17 */
+        SetFlag(0xF3);
+        WriteWord(0x048C, s_warp.entry & 0xFF);
+    } else if (s_warp.map == 2) {   /* COP 18 */
+        SetFlag(0xF2);
+        WriteWord(0x048E, s_warp.entry & 0xFF);
+    }
+    WriteWord(0x0484, 1);
+    WriteWord(0x0490, 0);
+    WriteWord(0x0492, s_warp.x);
+    WriteWord(0x0494, s_warp.y);
+    WriteWord(0x047C, s_warp.map);
+    if (s_log) {
+        fprintf(s_log, "# warp to map %d (%s), x %d y %d entry %d\n", s_warp.map,
+                Label(s_warp.map), s_warp.x, s_warp.y, s_warp.entry);
+        fflush(s_log);
+    }
+}
+
 void TerraMapsPoll(void)
 {
+    /* A warp waits until a real map (not the boot/title state, map 0) has
+     * been on screen for half a second with no map change requested, so a
+     * save state loaded right after asking for it does not swallow it. */
+    static int stable_map = -1, stable_frames;
+    int now = ReadWord(MAP_CURRENT);
+    if (now != stable_map) {
+        stable_map = now;
+        stable_frames = 0;
+    } else if (stable_frames < 1000) {
+        stable_frames++;
+    }
+    if (s_warp.pending && now != 0 && stable_frames >= 30 && ReadWord(0x047C) == 0)
+        ApplyWarp();
     int map = ReadWord(MAP_CURRENT);
     if (map == s_current || map < 0 || map >= TERRA_MAP_COUNT)
         return;

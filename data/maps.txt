@@ -1,6 +1,7 @@
 # Terranigma map names: <map number><TAB><name>. Edited in game
 # (Debug menu) or by hand. Map number = $7E:047E.
 # Chest maps named from walkthroughs 2026-12-14; '(?)' = not confirmed in game.
+5	World map (surface)
 11	Crysta - Elder's house
 72	Evergreen - east side (?)
 185	Loire Castle - King's room
