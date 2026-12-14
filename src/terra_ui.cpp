@@ -61,6 +61,7 @@ extern "C" {
 #include "terra_maps.h"
 #include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_tower.h"
 #include "terra_world.h"
 }
 
@@ -294,10 +295,11 @@ bool Toggle(const char *label, bool *value, const char *tooltip)
 
 void SeedReloaded()
 {
+    TerraTowerInit();
     char msg[96];
     if (TerraSeedFileExists())
-        std::snprintf(msg, sizeof msg, "Seed loaded: %d chests, %d gifts",
-                      TerraSeedChestCount(), TerraSeedGiftCount());
+        std::snprintf(msg, sizeof msg, "Seed loaded: %d chests, %d gifts, %d towers",
+                      TerraSeedChestCount(), TerraSeedGiftCount(), TerraSeedTowerCount());
     else
         std::snprintf(msg, sizeof msg, "No seed: %s not found", TerraSeedPath());
     snes_osd_push(msg, 3000);
@@ -696,6 +698,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraMapsLoad();
     TerraStateLoad();
     TerraWorldInit();
+    TerraTowerInit();
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
      * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */
     const char *logs = std::getenv("TERRA_DEV_LOGS");
@@ -710,8 +713,8 @@ extern "C" void TerraUiMachineReady(void)
     s_open_on_map = open && std::strcmp(open, "map") == 0;
     char msg[96];
     if (TerraSeedFileExists())
-        std::snprintf(msg, sizeof msg, "Randomizer: %d chests, %d gifts - ^ for menu",
-                      TerraSeedChestCount(), TerraSeedGiftCount());
+        std::snprintf(msg, sizeof msg, "Randomizer: %d chests, %d gifts, %d towers - ^ for menu",
+                      TerraSeedChestCount(), TerraSeedGiftCount(), TerraSeedTowerCount());
     else
         std::snprintf(msg, sizeof msg, "No seed loaded - ^ for menu");
     snes_osd_push(msg, 5000);

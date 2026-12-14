@@ -29,6 +29,7 @@
 #include "game_rtl.h"
 #include "terra_maps.h"
 #include "terra_state.h"
+#include "terra_tower.h"
 #include "terra_ui.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
 
@@ -51,6 +52,7 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     (void)stats;
     TerraMapsPoll();
     TerraStatePoll();
+    TerraTowerPoll();
 }
 
 static const SnesDesktopHostGame kGameHost = {

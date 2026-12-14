@@ -49,6 +49,7 @@ add_executable(TerranigmaSNESRecomp
     src/terra_maps.c
     src/terra_state.c
     src/terra_world.c
+    src/terra_tower.c
     src/terra_editor.cpp
     src/terra_seed.c
     src/gen_stubs.c

@@ -19,7 +19,8 @@
  *
  * Sources for the replacement item, first match wins:
  *   TERRA_CHEST_ITEM=<hex>   test override: every chest gives this item
- *   seed file                "chest <flag> <item>" (see terra_seed.h)
+ *   seed file                "chest <flag> <item>" (see terra_seed.h); a
+ *                            continent ($4001-$4005) becomes 1 gem here
  *   otherwise the vanilla item
  *
  *   TERRA_CHEST_LOG=1        append every opened chest to chest_log.txt
@@ -33,7 +34,9 @@
 
 #include "common_rtl.h"
 #include "mod_hook.h"
+#include "snes_osd.h"
 #include "terra_seed.h"
+#include "terra_tower.h"
 
 #define TERRA_CHEST_STORE_PC  0x8793F1u
 #define TERRA_CHEST_TABLE     0x99D859u
@@ -62,6 +65,16 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         source = "override";
     } else if (s_enabled && TerraSeedChest(flag, &given)) {
         source = "seed";
+    }
+
+    if ((given & 0xFFF8u) == TERRA_ITEM_CONTINENT) {
+        /* A continent is no item the game knows: the chest gives 1 gem, and
+         * its opened flag is what raises the continent (terra_tower.h). */
+        char msg[80];
+        snprintf(msg, sizeof msg, "%s rose from the sea!", TerraContinentName(given & 7));
+        snes_osd_push(msg, 5000);
+        given = TERRA_ITEM_GEMS | 0x01;
+        source = "seed, continent";
     }
 
     cpu->A = given;
