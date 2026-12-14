@@ -696,6 +696,13 @@ extern "C" void TerraUiMachineReady(void)
     TerraMapsLoad();
     TerraStateLoad();
     TerraWorldInit();
+    /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
+     * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */
+    const char *logs = std::getenv("TERRA_DEV_LOGS");
+    if (logs && logs[0] == '1') {
+        TerraMapsLogSetEnabled(true);
+        TerraFlagLogSetEnabled(true);
+    }
     LoadSettings();
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");

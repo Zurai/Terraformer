@@ -233,6 +233,22 @@ static void TourStep(int now, int stable_frames)
         return;
     char *end;
     long map = strtol(next, &end, 10);
+    if (*end == '@' && map > 0 && map < TERRA_MAP_COUNT) {
+        /* "262@120:168:0:102": arrive at x:y with dir and b490 as a script's
+         * COP 14 gives them, for maps no exit leads to. */
+        long v[4] = {0, 0, 0, 0};
+        for (int i = 0; i < 4 && (i == 0 ? *end == '@' : *end == ':'); i++)
+            v[i] = strtol(end + 1, &end, 10);
+        s_warp.map = (int)map;
+        s_warp.x = (int)v[0];
+        s_warp.y = (int)v[1];
+        s_warp.dir = (int)v[2];
+        s_warp.b490 = (int)v[3];
+        s_warp.entry = 0;
+        s_warp.exit = 1;
+        s_warp.pending = 1;
+        map = 0;
+    }
     next = *end ? end + 1 : end;   /* skip the comma; "" ends the tour */
     if (map > 0 && !TerraMapsWarpTo((int)map) && s_log) {
         fprintf(s_log, "# tour: map %ld has no arrival point\n", map);
