@@ -20,8 +20,9 @@
  * Sources for the replacement item, first match wins:
  *   TERRA_CHEST_ITEM=<hex>   test override: every chest gives this item
  *   seed file                "chest <flag> <item>" (see terra_seed.h); a
- *                            randomizer-only item ($4001-$4005, $4010)
- *                            becomes 1 gem here
+ *                            randomizer-only item ($4001-$4005, $4010,
+ *                            $4011) becomes 0 gems here, and the text box
+ *                            of the gems names it (terra_story.h)
  *   otherwise the vanilla item
  *
  *   TERRA_CHEST_LOG=1        append every opened chest to chest_log.txt
@@ -36,6 +37,7 @@
 #include "common_rtl.h"
 #include "mod_hook.h"
 #include "terra_seed.h"
+#include "terra_story.h"
 #include "terra_tower.h"
 
 #define TERRA_CHEST_STORE_PC  0x8793F1u
@@ -43,7 +45,6 @@
 #define TERRA_MAP_ADDR        0x0480u
 
 static int s_override = -1;
-static bool s_enabled = true;   /* menu: Randomizer > on/off */
 
 static uint8 ChestRomByte(uint32 addr24)
 {
@@ -63,16 +64,19 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
     if (s_override >= 0 && !(original & 0x8000)) {
         given = (uint16)s_override;
         source = "override";
-    } else if (s_enabled && TerraSeedChest(flag, &given)) {
+    } else if (TerraSeedChest(flag, &given)) {
         source = "seed";
     }
 
     if (TERRA_ITEM_IS_OURS(given)) {
         /* A continent or the portal is no item the game knows: the chest
-         * gives 1 gem, and its opened flag is what counts (terra_tower.h). */
+         * gives 0 gems, and its opened flag is what counts (terra_tower.h). */
         TerraOurItemFromChest(given);
-        given = TERRA_ITEM_GEMS | 0x01;
+        TerraStoryChestText(TerraOurItemTextName(given));
+        given = TERRA_ITEM_GEMS;
         source = "seed, randomizer item";
+    } else {
+        TerraStoryChestText(NULL);
     }
 
     cpu->A = given;
@@ -95,16 +99,6 @@ void TerraChestInstall(void)
         s_override = (int)(strtol(item, NULL, 16) & 0x7FFF);
     TerraSeedLoad();
     /* Always armed: the hook is cheap (one call per opened chest) and the
-     * menu can switch the seed and the log on and off at any time. */
+     * seed and the log can change at any time. */
     snes_mod_hook_arm(TERRA_CHEST_STORE_PC, true);
-}
-
-void TerraChestSetEnabled(bool on)
-{
-    s_enabled = on;
-}
-
-bool TerraChestEnabled(void)
-{
-    return s_enabled;
 }

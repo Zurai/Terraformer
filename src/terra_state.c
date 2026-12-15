@@ -145,7 +145,8 @@ static uint8 *Slot(int offset) { return &g_ram[INV_BASE + (unsigned)offset]; }
 
 int TerraInvMaxCount(int item)
 {
-    return (item < 0x10 || (item >= 0x10 && item <= 0x1A)) ? 9 : 1;
+    /* Starstones: five, in one slot. */
+    return item <= 0x1A ? 9 : item == 0x4C ? 5 : 1;
 }
 
 void TerraInvSlots(int item, int *used, int *total)

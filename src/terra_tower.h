@@ -21,6 +21,9 @@ extern "C" {
  * to the Underworld spot the souls scene uses. On that arrival the tower
  * flag is set and the seed's item for the tower is handed out.
  *
+ * The ship ($4012) is the game's own (flag $0F4), only earlier; the seed's
+ * "dock" lines give every coast it needs a jetty (terra_world.h).
+ *
  * The portal ($4010) connects the Underworld and the overworld directly
  * once collected; details in terra_tower.c.
  *
@@ -35,13 +38,22 @@ void TerraTowerInit(void);
 /* Once per frame, after TerraMapsPoll. */
 void TerraTowerPoll(void);
 
+/* 1: Ark has found this item, 0: not yet, -1: the seed does not place it. For
+ * items with a place that the game remembers (not for script gifts). */
+int TerraItemCollected(uint16_t item);
+
 /* Continent n (1-5) is on the map. */
 bool TerraContinentPresent(int n);
 const char *TerraContinentName(int n);
 /* Names and pick-up messages of the randomizer-only items ($4001-$4005,
- * $4010, see terra_seed.h). */
+ * $4010-$4012, see terra_seed.h). */
 const char *TerraOurItemName(uint16_t item);
+/* As it stands after "obtained": "the Box", "Africa". */
+const char *TerraOurItemTextName(uint16_t item);
 const char *TerraOurItemMessage(uint16_t item);
+/* Hands out a seed item outside of chests and scripts; from names the place
+ * in the message. */
+void TerraGiveItem(const char *from, uint16_t item);
 /* A chest just gave such an item. */
 void TerraOurItemFromChest(uint16_t item);
 /* The seed changes the tower ends. */

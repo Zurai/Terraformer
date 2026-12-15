@@ -1,5 +1,23 @@
 # Terranigma story flags: <flag hex><TAB><group><TAB><name>. Edited in
 # game (Save Editor > Flags) or by hand. Flag n = bit n&7 of $7E:06C0 + n/8.
+020	Crysta	Woke up (end of the first scene, map 15)
+021	Crysta	Elder talked after the village froze
+022	Crysta	Seal on the box broken
+023	Crysta	Yomi's scene done, village frozen
 025	Crysta	Elder's chests appear (chest condition, map 11)
+026	Crysta	Elder scolded Ark, house can be left
+027	Crysta	Guys at the blue door asked Ark, elder gone out
+028	Crysta	Apologized to the weaver, blue door breakable
+02E	Crysta	Ark helps the guys with the blue door
+02F	Crysta	Ark said no, the guys went in alone
+03C	Crysta	Ark looked at the village gate
+042	Crysta	Scene about the vanished guys shown
+0FE	Story	Ark has the box (menu on SELECT)
 0F2	Engine	Map 2 entered via COP 18
 0F3	Engine	World map entered via COP 17
+100	Towers	First talk in front of tower 1 done
+115	Towers	Talked to the face on tower 1
+292	Crysta	Blue door broken
+296	Crysta	Elder sent Ark out of the village
+5F8	Randomizer	Sealed chest room: left chest opened
+5F9	Randomizer	Sealed chest room: right chest opened

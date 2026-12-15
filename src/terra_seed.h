@@ -2,6 +2,7 @@
 #define TERRA_SEED_H
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "types.h"
@@ -16,26 +17,79 @@
  *   tower <n> <item>        what the top of tower n (1-5) gives instead of
  *                           reviving its continent (terra_tower.h)
  *
+ *   event <n> <item>        what reviving plants, birds, wind, animals or
+ *                           humans (1-5) gives (terra_revive.h)
+ *   gate <map> <n>          the overworld's entrances to this map are shut
+ *                           until n is revived
+ *
+ *   start <map> <x> <y> <dir> <b490> <map> <x> <y>
+ *                           a new game begins there instead of in Ark's bed:
+ *                           arrival as an exit gives it, then the place on
+ *                           the world map outside (terra_story.h)
+ *   have  <item>            in the inventory from the start
+ *   rock  <n> <item>        what Magirock crystal n gives (terra_rock.h)
+ *   ware  <address> <item> <price> <limit>
+ *                           what a shop sells (terra_shop.h)
+ *   portal <x> <y>          where the portal comes out on the overworld
+ *                           (tile); default: the cave in South America
+ *   dock <x> <y> <north>    a jetty for the ship at this overworld tile; the
+ *                           ship lies south of it, or north (1)
+ *
+ *   scale <mode>            enemies by Ark's level: 1 down, 2 both ways
+ *                           (terra_scale.h)
+ *
+ *   stars <n>               the goal: so many Starstones open the airship
+ *                           (terra_star.h)
+ *
+ *   skip intro              no chapter card and no talk with Elle at the start
+ *   skip towers             every tower is open, not one after the other
+ *   skip crysta             open the start of the game, and no remarks on rooms
+ *                           Ark sees for the first time (terra_story.h)
+ *   text <address> <string> changed dialog (terra_story.h); no '#' comment
+ *                           on this line
+ *
  * Items as the chest lists hold them: $00-$BF inventory items, $8000 + BCD
  * gems ($8500 = 500 gems). Randomizer-only: $4001-$4005 is the continent
  * tower n revives in the vanilla game (1 Eurasia, 2 South America,
  * 3 Africa, 4 North America, 5 Australia); $4010 is the portal between the
- * Underworld and the overworld (terra_tower.h).
+ * Underworld and the overworld (terra_tower.h); $4011 is the box, i.e. the
+ * game's menu on SELECT (terra_story.h); $4012 is the ship (terra_tower.h);
+ * $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
+ * humans (terra_revive.h). Gifts cannot hold money or
+ * randomizer-only items.
  *
- * Path from TERRA_SEED, default seed.txt in the working directory.
+ * The files are made by src/terra_rando.cpp and lie in seeds/, named after the
+ * seed's number; each save knows its own (src/terra_newgame.h). Without a
+ * seed everything here is empty and the game is the vanilla one. The dev
+ * switch TERRA_SEED=<file> loads one file for every game instead.
  */
 
-/* First call reads the seed file (and TERRA_CHEST_LOG); later calls do nothing. */
+#define TERRA_SEED_DIR "seeds"
+
+/* First call reads TERRA_SEED and TERRA_CHEST_LOG; later calls do nothing. */
 void TerraSeedLoad(void);
-/* Reads the seed file again, e.g. after a new seed was generated. */
+/* Reads the seed file again, after it was edited. */
 void TerraSeedReload(void);
-bool TerraSeedFileExists(void);
+/* TERRA_SEED is set: the saves' own seeds do not count. */
+bool TerraSeedFixed(void);
+/* Loads seeds/<id>.txt, 0: no seed. False if there is no such file. The
+ * caller patches the ROM anew (TerraStoryInit and so on). */
+bool TerraSeedSelect(uint32 id);
+uint32 TerraSeedId(void);
+void TerraSeedPathOf(uint32 id, char *out, size_t size);
+/* A seed file is loaded. */
+bool TerraSeedActive(void);
 const char *TerraSeedPath(void);
 /* Name from the "# seed <name>" header line, "" if there is none. */
 const char *TerraSeedName(void);
 
 #define TERRA_ITEM_CONTINENT 0x4000u   /* | 1-5 */
 #define TERRA_ITEM_PORTAL    0x4010u
+#define TERRA_ITEM_BOX       0x4011u
+#define TERRA_ITEM_SHIP      0x4012u
+#define TERRA_ITEM_PLANE     0x4013u
+#define TERRA_ITEM_MAGIROCK  0x4020u
+#define TERRA_ITEM_REVIVAL   0x4030u   /* | 1-5 */
 /* Randomizer-only items: the game never sees them. */
 #define TERRA_ITEM_IS_OURS(i) (((i) & 0xC000u) == 0x4000u)
 #define TERRA_ITEM_GEMS      0x8000u   /* | BCD amount */
@@ -44,9 +98,57 @@ bool TerraSeedChest(uint16 flag, uint16 *item);
 /* Tower n = 1-5. */
 bool TerraSeedTower(int n, uint16 *item);
 int TerraSeedTowerCount(void);
-/* Where the seed puts item: *chest_flag (chest flag) or *tower (1-5), the
- * other -1. False if the seed does not place it. */
-bool TerraSeedPlacedAt(uint16 item, int *chest_flag, int *tower);
+bool TerraSeedEvent(int n, uint16 *item);
+int TerraSeedEventCount(void);
+/* What must be revived (1-5) before the overworld leads to map; 0: nothing. */
+int TerraSeedGate(int map);
+/* Starstones the goal wants, 1-5; 0: the airship stays shut. */
+int TerraSeedStars(void);
+
+typedef enum TerraPlaceKind {
+    TERRA_PLACE_NONE, TERRA_PLACE_CHEST, TERRA_PLACE_TOWER, TERRA_PLACE_ROCK, TERRA_PLACE_EVENT
+} TerraPlaceKind;
+/* Where the seed puts item; *key is the chest flag, tower, crystal or event. */
+TerraPlaceKind TerraSeedPlacedAt(uint16 item, int *key);
+bool TerraSeedSkipCrysta(void);
+bool TerraSeedSkipIntro(void);
+bool TerraSeedSkipTowers(void);
+/* TERRA_SCALE_... */
+int TerraSeedScale(void);
+
+typedef struct TerraStart {
+    int map, x, y, dir, b490;   /* arrival */
+    int out_map, out_x, out_y;  /* outside, on map 2 or 3 */
+} TerraStart;
+/* NULL if the seed starts in Crysta as usual. */
+const TerraStart *TerraSeedStart(void);
+#define TERRA_MAX_HAVE 16
+int TerraSeedHaveCount(void);
+uint16 TerraSeedHave(int i);
+/* The seed has a "have" line for item. */
+bool TerraSeedHas(uint16 item);
+bool TerraSeedRock(int n, uint16 *item);
+/* False if the seed leaves the portal's way out where it is. */
+bool TerraSeedPortal(int *tile_x, int *tile_y);
+
+typedef struct TerraDock {
+    int x, y;
+    bool north;
+} TerraDock;
+#define TERRA_MAX_DOCKS 40
+int TerraSeedDockCount(void);
+const TerraDock *TerraSeedDocks(void);
+
+typedef struct TerraWare {
+    uint32_t addr;
+    int item, price, limit;
+} TerraWare;
+#define TERRA_MAX_WARES 320
+int TerraSeedWareCount(void);
+const TerraWare *TerraSeedWare(int i);
+#define TERRA_MAX_TEXTS 64
+int TerraSeedTextCount(void);
+const char *TerraSeedText(int i, uint32_t *addr);
 bool TerraSeedGift(uint32 site, uint16 *item);
 int TerraSeedChestCount(void);
 int TerraSeedGiftCount(void);

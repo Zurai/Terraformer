@@ -3,6 +3,8 @@
 
 #include <stdbool.h>
 
+#include "terra_seed.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -17,20 +19,35 @@ extern "C" {
  *
  * Continent numbers are the tower that revives them: 1 Eurasia,
  * 2 South America, 3 Africa, 4 North America, 5 Australia. Which tile
- * belongs to which continent comes from continents.bin next to the game,
- * made by tools/re/worldmap.py --mask.
+ * belongs to which continent: TerraRandoContinents (terra_rando.h).
  */
 
-/* Reads continents.bin and keeps a copy of the original tiles. Dev switch
+/* Keeps a copy of the original tiles; after TerraRandoInit. Dev switch
  * TERRA_SINK=5 (or 25, 12345 ...) sinks those continents for good. Call
  * once the cart is loaded. */
 void TerraWorldInit(void);
-/* False if continents.bin is missing: then nothing can sink. */
+/* False with an unknown ROM: then nothing can sink. */
 bool TerraWorldReady(void);
 /* Bit n set = continent n is under water. Restores the original tiles of
  * the others. Cheap when nothing changes. */
 void TerraWorldSetSunk(unsigned mask);
 unsigned TerraWorldSunk(void);
+/* The game draws most towns only once the humans are back (flag $400); some
+ * are in the map from the start. Bit n set = those behind a "gate" of deed n
+ * are bare ground. As TerraWorldSetCave. */
+void TerraWorldSetHidden(unsigned deeds);
+/* This tile is such a town, hidden right now. */
+bool TerraWorldHiddenAt(int x, int y);
+/* Draws a cave mouth at this tile, x < 0: none. Only while the overworld is
+ * not on screen. */
+void TerraWorldSetCave(int x, int y);
+/* Builds these jetties, besides those of the game. The ship (flag $0F4) can
+ * land and be boarded at every one. As TerraWorldSetCave. */
+void TerraWorldSetDocks(const TerraDock *docks, int count);
+/* Once per frame. */
+void TerraWorldPoll(int map);
+/* Continent of a tile, 0 = none. */
+int TerraWorldContinentAt(int x, int y);
 
 #ifdef __cplusplus
 }

@@ -20,12 +20,18 @@
  *
  * Input: while the menu is open, mouse events belong to the overlay. Keys
  * belong to it too while the game is paused; with the pause off they reach the
- * game unless ImGui is using the keyboard. Controller buttons are consumed by
- * the host before handle_event, so the controller does not drive the menu yet.
+ * game unless ImGui is using the keyboard. While the game is paused, the
+ * controller works too (ImGui reads it itself), with A and B as on the SNES,
+ * and so do the keys that the player has bound to the SNES buttons.
  *
- * Settings (randomizer.ini in the working directory, beside seed.txt): the
- * randomizer switches, the pause policy and the UI scale. The debug switches
- * are per session on purpose (they start log files).
+ * New game: the save screen waits (src/terra_newgame.h) until the player has
+ * chosen a normal game or a randomized one; only then the seed is made
+ * (src/terra_rando.cpp) with the settings from the Randomizer menu. The
+ * question shows the same settings and takes a seed name.
+ *
+ * Settings (randomizer.ini in the working directory): those of the randomizer
+ * for new games, the enhancements, the pause policy and the UI scale. The debug switches are per
+ * session on purpose (they start log files).
  *
  * Hit test: the host turns the window's outer 20 px into a resize border,
  * which would swallow every click on the menu bar; see HitTest below.
@@ -33,11 +39,13 @@
  * Developer switches: TERRA_UI_OPEN=1 opens the menu with the first frame,
  * TERRA_UI_OPEN=map once a game map (not 0 or 1, the intro) is loaded for a second,
  * e.g. after loading a save state (testing, automation); TERRA_UI_METRICS=1 adds ImGui's Metrics/Debugger
- * window (window list, popups, input and debug log).
+ * window (window list, popups, input and debug log). TERRA_NEW_GAME=normal or
+ * =<seed name> answers the question at a new game at once.
  */
 
 #include "terra_ui.h"
 
+#include "desktop/sdl_compat.h" /* first: keybinds.h wants SDL by this way */
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -45,22 +53,31 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 #include <string>
+#include <vector>
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
-#include "imgui_internal.h" /* ClosePopupsExceptModals: a closed bar drops its menus */
+#include "imgui_internal.h" /* ClosePopupsExceptModals, SetNavID */
 #include "terra_editor.h"
 
 extern "C" {
+#include "common_rtl.h"
+#include "keybinds.h"
 #include "snes_osd.h"
-#include "terra_chest.h"
 #include "terra_cop_trace.h"
-#include "terra_gift.h"
+#include "terra_look.h"
 #include "terra_maps.h"
+#include "terra_newgame.h"
+#include "terra_rando.h"
 #include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_shop.h"
+#include "terra_story.h"
+#include "terra_revive.h"
+#include "terra_star.h"
 #include "terra_tower.h"
 #include "terra_world.h"
 }
@@ -72,9 +89,9 @@ const char kFontPath[] = "assets/fonts/LatoLatin-Regular.ttf";
 const float kBaseFontPx = 18.0f;
 
 struct Settings {
-    bool chests = true;
-    bool gifts = true;
+    TerraRandoSettings rando = {}; /* for new games */
     bool pause = true;
+    bool armor_colors = true; /* Ark in the colors of his armor */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
 };
@@ -87,11 +104,15 @@ bool s_platform_ready;
 bool s_renderer_ready;
 bool s_open;
 bool s_we_paused;
+bool s_focus_bar;             /* the bar was just opened */
 bool s_open_on_first_frame;    /* TERRA_UI_OPEN=1: open as soon as a frame is drawn */
 bool s_open_on_map;           /* TERRA_UI_OPEN=map: open once a real map is loaded */
 bool s_hit_test_installed;
 bool s_editor_open;           /* Debug > Save Editor */
 bool s_warp_open;             /* Debug > Warp window */
+bool s_rando_open;            /* Randomizer > Settings for new games */
+bool s_pad_ready;             /* the controller was let go since the overlay took over */
+char s_seed_name[32];         /* typed in for the next new game, "" = random */
 unsigned long s_gl_frames;     /* swaps of the game window seen so far */
 float s_font_scale;            /* scale the font atlas was built for, 0 = none */
 
@@ -109,44 +130,47 @@ void SaveSettings()
     FILE *f = std::fopen(kIniPath, "w");
     if (!f)
         return;
+    std::fprintf(f, "# Terranigma Randomizer overlay settings, written by the game.\n"
+                    "# Settings of new randomizer games\n"
+                    "[Randomizer]\n");
+    for (int i = 0; i < TerraRandoSettingCount(); i++) {
+        char value[32];
+        TerraRandoSettingGet(&s_settings.rando, i, value, sizeof value);
+        std::fprintf(f, "%s = %s\n", TerraRandoSettingName(i), value);
+    }
     std::fprintf(f,
-        "# Terranigma Randomizer overlay settings, written by the game.\n"
-        "[Randomizer]\n"
-        "ShuffleChests = %d\n"
-        "ShuffleGifts = %d\n"
+        "\n"
+        "[Enhancements]\n"
+        "ArmorColors = %d\n"
         "\n"
         "[Menu]\n"
         "PauseWhileOpen = %d\n"
         "ShowMapNumber = %d\n"
         "# UI scale in percent, 0 = follow the window size\n"
         "Scale = %d\n",
-        s_settings.chests ? 1 : 0, s_settings.gifts ? 1 : 0,
-        s_settings.pause ? 1 : 0, s_settings.show_map ? 1 : 0, s_settings.scale_pct);
+        s_settings.armor_colors ? 1 : 0, s_settings.pause ? 1 : 0, s_settings.show_map ? 1 : 0, s_settings.scale_pct);
     std::fclose(f);
 }
 
 void LoadSettings()
 {
-    s_settings.chests = TerraChestEnabled();
-    s_settings.gifts = TerraGiftEnabled();
+    TerraRandoDefaults(&s_settings.rando);
     FILE *f = std::fopen(kIniPath, "r");
-    if (f) {
-        char line[256];
-        while (std::fgets(line, sizeof line, f)) {
-            char key[64];
-            int value;
-            if (std::sscanf(line, " %63[A-Za-z] = %d", key, &value) != 2)
-                continue;
-            if (!std::strcmp(key, "ShuffleChests"))       s_settings.chests = value != 0;
-            else if (!std::strcmp(key, "ShuffleGifts"))   s_settings.gifts = value != 0;
-            else if (!std::strcmp(key, "PauseWhileOpen")) s_settings.pause = value != 0;
-            else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
-            else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
-        }
-        std::fclose(f);
+    if (!f)
+        return;
+    char line[256];
+    while (std::fgets(line, sizeof line, f)) {
+        char key[64], text[64];
+        if (std::sscanf(line, " %63[A-Za-z_] = %63s", key, text) != 2)
+            continue;
+        const int value = std::atoi(text);
+        if (!std::strcmp(key, "PauseWhileOpen"))      s_settings.pause = value != 0;
+        else if (!std::strcmp(key, "ArmorColors"))    s_settings.armor_colors = value != 0;
+        else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
+        else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
+        else TerraRandoSettingSet(&s_settings.rando, key, text);
     }
-    TerraChestSetEnabled(s_settings.chests);
-    TerraGiftSetEnabled(s_settings.gifts);
+    std::fclose(f);
 }
 
 /* ── Look ──────────────────────────────────────────────────────────────── */
@@ -189,6 +213,9 @@ void BuildStyle(ImGuiStyle &style)
     c[ImGuiCol_FrameBgActive]    = Rgb(0xF2, 0x8C, 0x28, 0.40f);
     c[ImGuiCol_NavCursor]        = orange;
     c[ImGuiCol_Separator]        = Rgb(0x3A, 0x3A, 0x44);
+    c[ImGuiCol_TitleBg]          = Rgb(0x16, 0x16, 0x1A);
+    c[ImGuiCol_TitleBgActive]    = Rgb(0x7A, 0x45, 0x12);
+    c[ImGuiCol_FrameBg]          = Rgb(0x34, 0x34, 0x3E);
 }
 
 float WantedScale(int pixel_height)
@@ -241,6 +268,7 @@ void EnsureContext()
     io.IniFilename = nullptr; /* nothing to remember: the bar has a fixed place */
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigNavSwapGamepadButtons = true; /* A is the right button, as on the SNES */
     ImGui::SetCurrentContext(prev);
 }
 
@@ -269,6 +297,7 @@ bool EnsureBackends(SDL_Window *window)
     if (!s_platform_ready) {
         if (!ImGui_ImplSDL3_InitForOpenGL(window, gl))
             return false;
+        ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll);
         s_platform_ready = true;
     }
     if (!s_renderer_ready) {
@@ -293,47 +322,295 @@ bool Toggle(const char *label, bool *value, const char *tooltip)
     return changed;
 }
 
-void SeedReloaded()
+void SetOpen(bool open);
+
+/* ── Randomizer: settings ──────────────────────────────────────────────── */
+
+void Tip(const char *text)
 {
-    TerraTowerInit();
-    char msg[96];
-    if (TerraSeedFileExists())
-        std::snprintf(msg, sizeof msg, "Seed loaded: %d chests, %d gifts, %d towers",
-                      TerraSeedChestCount(), TerraSeedGiftCount(), TerraSeedTowerCount());
-    else
-        std::snprintf(msg, sizeof msg, "No seed: %s not found", TerraSeedPath());
-    snes_osd_push(msg, 3000);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", text);
+}
+
+bool Check(const char *label, bool *value, const char *tip)
+{
+    const bool changed = ImGui::Checkbox(label, value);
+    Tip(tip);
+    return changed;
+}
+
+bool StartCombo(TerraRandoSettings *r)
+{
+    static const struct { const char *id, *label; } kRandom[] = {
+        {"all", "Random: anywhere"},
+        {"underworld", "Random: Underworld"},
+        {"off", "Crysta, Ark's bed"},
+    };
+    std::string now = r->start;
+    for (const auto &k : kRandom)
+        if (now == k.id)
+            now = k.label;
+    for (int i = 0; i < TerraRandoStartCount(); i++)
+        if (now == TerraRandoStartId(i))
+            now = TerraRandoStartLabel(i);
+    bool changed = false;
+    if (ImGui::BeginCombo("Start", now.c_str(), ImGuiComboFlags_HeightLarge)) {
+        auto entry = [&](const char *id, const char *label) {
+            const bool on = std::strcmp(r->start, id) == 0;
+            ImGui::PushID(id);
+            if (ImGui::Selectable(label, on)) {
+                std::snprintf(r->start, sizeof r->start, "%s", id);
+                changed = true;
+            }
+            if (on)
+                ImGui::SetItemDefaultFocus();
+            ImGui::PopID();
+        };
+        for (const auto &k : kRandom)
+            entry(k.id, k.label);
+        ImGui::Separator();
+        for (int i = 0; i < TerraRandoStartCount(); i++)
+            if (std::strcmp(TerraRandoStartId(i), "10") != 0) /* Crysta: that is the bed */
+                entry(TerraRandoStartId(i), TerraRandoStartLabel(i));
+        ImGui::EndCombo();
+    }
+    Tip("Where a new game begins. On the overworld Ark has the continent he stands\n"
+        "on, and needs the ship, South America and the portal to reach Crysta.");
+    return changed;
+}
+
+/* The settings for new games; shown in the menu and in the question. */
+void RandoSettings()
+{
+    TerraRandoSettings *r = &s_settings.rando;
+    bool changed = false;
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 18.0f);
+
+    ImGui::SeparatorText("Shuffle");
+    changed |= Check("Towers, continents, portal and box", &r->shuffle_world,
+                     "The ends of the towers give anything; the continents, the portal and\n"
+                     "the box are items to be found. Off: the story stays as it is and the\n"
+                     "game begins in Ark's bed.");
+    ImGui::BeginDisabled(!r->shuffle_world);
+    changed |= Check("Plants, birds, wind, animals and humans", &r->shuffle_revivals,
+                     "What Ark revives on the surface is an item as well, and the five deeds that\n"
+                     "revive it (Ra Tree, Grecliff, Windvale, Zue, Eklemata) give anything.\n"
+                     "Jungles stay shut without plants, towns without humans. Ship and airplane\n"
+                     "are items, too. The airplane starts and lands at an airfield with A,\n"
+                     "L goes down, R up.");
+    ImGui::BeginDisabled(!r->shuffle_revivals);
+    changed |= Check("Key items", &r->shuffle_key_items,
+                     "Giant Leaves, Ra Dewdrop, Sharp Claws, Snowgrass Leaf, Holy Seal,\n"
+                     "Protect Bell, Dog Whistle, Tower Key, Engagement Ring, Air Herb,\n"
+                     "Magic Anchor and Sewer Key can be anywhere. The others stay\n"
+                     "where they are.");
+    changed |= ImGui::SliderInt("Starstones", &r->starstones, 0, 5, r->starstones ? "%d of 5" : "Off",
+                                ImGuiSliderFlags_AlwaysClamp);
+    Tip("The goal. The five Starstones can be anywhere, and whoever had one gives\n"
+        "anything. Hold up this many of them in Dryvale (equip one, X in front of\n"
+        "a skull), then the last switch in the Labtower opens the airship and the way\n"
+        "to the end.\n"
+        "Off: the airship stays shut, the seed has no end.");
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    changed |= Check("Magirock crystals", &r->shuffle_magirocks,
+                     "The free-standing crystals give anything, Magirocks can be in any chest.");
+    changed |= Check("NPC gifts", &r->shuffle_gifts, "Six pieces of equipment that people hand out.");
+    static const char *const kShops[] = {"Off", "Gear only, healing items stay", "All wares"};
+    changed |= ImGui::Combo("Shops", &r->shuffle_shops, kShops, 3);
+    Tip("Wares change places among the shops and keep their price. S.Bulbs stay\n"
+        "where they are, rings and pins stay in magic shops.");
+
+    ImGui::SeparatorText("Enemies");
+    static const char *const kScale[] = {"As in the vanilla game", "Never above Ark's level",
+                                         "Always at Ark's level"};
+    changed |= ImGui::Combo("Strength", &r->scale_enemies, kScale, 3);
+    Tip("Never above: enemies of a late area come down to what Ark can handle with\n"
+        "his level and gear, so a game can begin anywhere.\n"
+        "Always at: those of early areas come up as well. EXP changes with them,\n"
+        "gems do not.");
+
+    ImGui::SeparatorText("Start");
+    ImGui::BeginDisabled(!r->shuffle_world);
+    changed |= StartCombo(r);
+    changed |= Check("Start with the CrySpear", &r->start_with_spear,
+                     "Off: it lies in one of the first four chests in Crysta.");
+    changed |= Check("Start with the box", &r->start_with_box,
+                     "The box is the game's menu on SELECT.\n"
+                     "Off: it lies in one of the first four chests in Crysta.");
+    changed |= Check("Start with the portal", &r->start_with_portal,
+                     "The way between Underworld and overworld is open.");
+    changed |= Check("Portal near the start", &r->portal_near_start,
+                     "For a start on the overworld. Off: the portal's cave stays in the north of\n"
+                     "South America, and the ship, South America and the portal have to be found\n"
+                     "to get there. On: it stands next to the start and is open.");
+    changed |= ImGui::SliderInt("Continents", &r->start_continents, 0, 5, "%d", ImGuiSliderFlags_AlwaysClamp);
+    Tip("This many continents are there from the start, besides the one Ark stands on.");
+    ImGui::EndDisabled();
+    if (ImGui::InputInt("Gems", &r->start_gems, 100, 1000)) {
+        r->start_gems = std::clamp(r->start_gems, 0, 7999);
+        changed = true;
+    }
+    Tip("In the purse from the start, up to 7999.");
+
+    ImGui::SeparatorText("Story");
+    changed |= Check("All towers open", &r->open_towers,
+                     "Off: a tower opens after the one before it, as in the vanilla game.");
+    ImGui::BeginDisabled(r->shuffle_world);
+    bool skip = r->skip_scenes || r->shuffle_world;
+    if (Check("Skip scenes", &skip,
+              "No chapter card, no talk with Elle and no scenes in Crysta at the start.\n"
+              "Always so while the box is shuffled.")) {
+        r->skip_scenes = skip;
+        changed = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::Spacing();
+    if (ImGui::Button("Defaults")) {
+        TerraRandoDefaults(r);
+        changed = true;
+    }
+    ImGui::PopItemWidth();
+    if (changed)
+        SaveSettings();
+}
+
+void RandoWindow()
+{
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::Begin("Randomizer settings for new games", &s_rando_open,
+                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
+        ImGui::InputTextWithHint("Seed", "random", s_seed_name, sizeof s_seed_name);
+        Tip("For the next new game. The same seed and settings give the same game, e.g. for a race.\n"
+            "Empty: a new one every time.");
+        RandoSettings();
+    }
+    ImGui::End();
+}
+
+/* ── Randomizer: new game ──────────────────────────────────────────────── */
+
+void SpoilerPath(uint32_t id, char *out, size_t size)
+{
+    std::snprintf(out, size, "%s/%08X-spoiler.txt", TERRA_SEED_DIR, (unsigned)id);
+}
+
+/* Makes the seed and lets the save screen go on with it. */
+bool StartRandomizer(std::string name)
+{
+    while (!name.empty() && name.back() == ' ')
+        name.pop_back();
+    name.erase(0, std::min(name.find_first_not_of(' '), name.size()));
+    if (name.empty())
+        name = std::to_string(std::random_device{}() & 0x7FFFFFFF);
+    const uint32_t id = TerraRandoSeedId(&s_settings.rando, name.c_str());
+    char seed[64], spoiler[64];
+    TerraSeedPathOf(id, seed, sizeof seed);
+    SpoilerPath(id, spoiler, sizeof spoiler);
+    SDL_CreateDirectory(TERRA_SEED_DIR);
+    char error[128] = "";
+    if (!TerraRandoGenerate(&s_settings.rando, name.c_str(), seed, spoiler, error, sizeof error)) {
+        std::fprintf(stderr, "[terra] no seed: %s\n", error);
+        std::fflush(stderr);
+        char msg[160];
+        std::snprintf(msg, sizeof msg, "No seed: %s", error);
+        snes_osd_push(msg, 8000);
+        return false;
+    }
+    s_seed_name[0] = 0;
+    TerraNewGameStart(id);
+    return true;
+}
+
+/* TERRA_NEW_GAME: answers by itself. */
+void AutoAnswer()
+{
+    static const char *const answer = std::getenv("TERRA_NEW_GAME");
+    if (!answer || !answer[0] || !TerraNewGameWaiting())
+        return;
+    if (std::strcmp(answer, "normal") == 0 || !StartRandomizer(answer))
+        TerraNewGameStart(0);
+}
+
+/* ── Randomizer: menu ──────────────────────────────────────────────────── */
+
+const char kForeignSeed[] = "seed.txt";
+
+/* Gives the running game the seed in seed.txt, e.g. a save state from before
+ * every save had its own. */
+void AdoptSeedFile()
+{
+    std::string text;
+    if (FILE *f = std::fopen(kForeignSeed, "rb")) {
+        char buf[4096];
+        for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;)
+            text.append(buf, n);
+        std::fclose(f);
+    }
+    uint32_t id = 0x811C9DC5u; /* FNV-1a of the file */
+    for (unsigned char c : text)
+        id = (id ^ c) * 0x01000193u;
+    id += id == 0;
+    char path[64];
+    TerraSeedPathOf(id, path, sizeof path);
+    SDL_CreateDirectory(TERRA_SEED_DIR);
+    FILE *f = std::fopen(path, "wb");
+    if (!f)
+        return;
+    std::fwrite(text.data(), 1, text.size(), f);
+    std::fclose(f);
+    TerraNewGameAdopt(id);
 }
 
 void RandomizerMenu()
 {
     if (!ImGui::BeginMenu("Randomizer"))
         return;
-    if (!TerraSeedFileExists()) {
-        ImGui::TextDisabled("No seed loaded (%s not found)", TerraSeedPath());
-    } else {
-        const char *name = TerraSeedName();
-        ImGui::Text("Seed: %s", name[0] ? name : TerraSeedPath());
-        ImGui::TextDisabled("%d chests, %d gifts in the seed",
-                            TerraSeedChestCount(), TerraSeedGiftCount());
+    const bool playing = TerraMapsCurrent() > 1 && TerraMapsCurrent() != 4;
+    if (TerraSeedFixed())
+        ImGui::Text("Every game uses %s", TerraSeedPath());
+    else if (!playing)
+        ImGui::TextDisabled("No game running");
+    else if (TerraSeedActive())
+        ImGui::Text("Seed: %s", TerraSeedName());
+    else if (TerraSeedId())
+        ImGui::TextColored(Rgb(0xFF, 0x60, 0x50), "%s is missing", TerraSeedPath());
+    else
+        ImGui::TextDisabled("Normal game");
+    ImGui::Separator();
+    ImGui::MenuItem("Settings for new games", nullptr, &s_rando_open);
+    ImGui::SetItemTooltip("They count for the next new game; a running one keeps its own.\n"
+                          "\"New Game\" on the save screen asks: normal or randomizer.");
+    if (playing && TerraSeedActive() && !TerraSeedFixed()) {
+        if (ImGui::MenuItem("Open spoiler log")) {
+            char path[64];
+            SpoilerPath(TerraSeedId(), path, sizeof path);
+            const char *base = SDL_GetBasePath();
+            SDL_OpenURL((std::string(base ? base : "") + path).c_str());
+        }
+        ImGui::SetItemTooltip("Opens a text file with everything. Not on stream!");
     }
     ImGui::Separator();
-    if (Toggle("Shuffle chests", &s_settings.chests,
-               "Chests give the item from the seed. Off: vanilla items.")) {
-        TerraChestSetEnabled(s_settings.chests);
-        SaveSettings();
+    if (ImGui::MenuItem("Go to Crysta", nullptr, false, TerraStoryCanWarp())) {
+        TerraStoryWarpToCrysta();
+        SetOpen(false);
     }
-    if (Toggle("Shuffle NPC gifts", &s_settings.gifts,
-               "Script gifts give the item from the seed. Off: vanilla items.")) {
-        TerraGiftSetEnabled(s_settings.gifts);
-        SaveSettings();
+    ImGui::SetItemTooltip("Back to the village, e.g. when Ark is stuck.");
+    if (TerraSeedStart()) {
+        if (ImGui::MenuItem("Go to the start", nullptr, false, TerraStoryCanWarp())) {
+            TerraStoryWarpToStart();
+            SetOpen(false);
+        }
+        ImGui::SetItemTooltip("Back to where this seed began.");
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Reload seed file")) {
-        TerraSeedReload();
-        SeedReloaded();
+    if (playing && !TerraSeedFixed() && !TerraSeedId() && SDL_GetPathInfo(kForeignSeed, nullptr)) {
+        ImGui::Separator();
+        if (ImGui::MenuItem("Use seed.txt for this game"))
+            AdoptSeedFile();
+        ImGui::SetItemTooltip("For save states from before every save had its own seed.");
     }
-    ImGui::SetItemTooltip("Read %s again, e.g. after generating a new seed.", TerraSeedPath());
     ImGui::EndMenu();
 }
 
@@ -341,7 +618,11 @@ void EnhancementsMenu()
 {
     if (!ImGui::BeginMenu("Enhancements"))
         return;
-    ImGui::MenuItem("Coming soon", nullptr, false, false);
+    if (Toggle("Armor changes Ark's colors", &s_settings.armor_colors,
+               "Every armor has its own colors for trousers, shoulders and boots.")) {
+        TerraLookSetEnabled(s_settings.armor_colors);
+        SaveSettings();
+    }
     ImGui::EndMenu();
 }
 
@@ -487,6 +768,16 @@ void DebugMenu()
     if (Toggle("Map log", &map_log, "Append every map change to map_log.txt."))
         TerraMapsLogSetEnabled(map_log);
     ImGui::TextDisabled("Debug switches reset on restart");
+    if (ImGui::MenuItem("Reload seed file", nullptr, false, TerraSeedActive())) {
+        TerraSeedReload();
+        TerraStoryInit();
+        TerraTowerInit();
+        TerraReviveInit();
+        TerraStarInit();
+        TerraShopInit();
+        snes_osd_push("Seed file read again", 2500);
+    }
+    ImGui::SetItemTooltip("After %s was edited.", TerraSeedPath());
 
     ImGui::Separator();
     ImGui::MenuItem("Save Editor", nullptr, &s_editor_open);
@@ -505,6 +796,13 @@ void DrawMenuBar()
         return;
     ImGui::TextColored(Rgb(0xF2, 0x8C, 0x28), "Terranigma Randomizer");
     ImGui::Separator();
+    if (s_focus_bar) { /* keys and controller start at the first menu */
+        ImGuiWindow *bar = ImGui::GetCurrentWindow();
+        ImGui::FocusWindow(bar);
+        ImGui::SetNavID(bar->GetID("Randomizer"), ImGuiNavLayer_Menu, 0, ImRect());
+        ImGui::SetNavCursorVisible(true);
+        s_focus_bar = false;
+    }
     RandomizerMenu();
     EnhancementsMenu();
     SettingsMenu();
@@ -589,7 +887,7 @@ void SetOpen(bool open)
         snes_osd_push("The menu needs OutputMethod = OpenGL in config.ini", 4000);
         return;
     }
-    s_open = open;
+    s_open = s_focus_bar = open;
     if (s_ctx) {
         ContextScope scope;
         ImGuiIO &io = ImGui::GetIO();
@@ -603,6 +901,42 @@ void SetOpen(bool open)
 bool IsKey(const SDL_Event &e)
 {
     return e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP;
+}
+
+/* The keys of the first player's SNES buttons steer the overlay as well. */
+void FromSnesKeys(SDL_Event *e)
+{
+    static const struct { const char *button; SDL_Scancode code; SDL_Keycode key; } kAs[] = {
+        {"up", SDL_SCANCODE_UP, SDLK_UP},          {"down", SDL_SCANCODE_DOWN, SDLK_DOWN},
+        {"left", SDL_SCANCODE_LEFT, SDLK_LEFT},    {"right", SDL_SCANCODE_RIGHT, SDLK_RIGHT},
+        {"a", SDL_SCANCODE_RETURN, SDLK_RETURN},   {"start", SDL_SCANCODE_RETURN, SDLK_RETURN},
+        {"b", SDL_SCANCODE_ESCAPE, SDLK_ESCAPE},
+    };
+    for (int i = 0; i < keybinds_button_count(); i++) {
+        if (e->key.scancode == SDL_SCANCODE_UNKNOWN || keybinds_get_button(1, i) != e->key.scancode)
+            continue;
+        for (const auto &k : kAs) {
+            if (std::strcmp(k.button, keybinds_button_name(i)) == 0) {
+                e->key.scancode = k.code;
+                e->key.key = k.key;
+                return;
+            }
+        }
+    }
+}
+
+/* Any button down on any controller the host has open. */
+bool PadDown()
+{
+    int count = 0;
+    bool down = false;
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    for (int i = 0; i < count; i++)
+        if (SDL_Gamepad *pad = SDL_GetGamepadFromID(ids[i]))
+            for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++)
+                down |= SDL_GetGamepadButton(pad, (SDL_GamepadButton)b);
+    SDL_free(ids);
+    return down;
 }
 
 bool IsMouse(const SDL_Event &e)
@@ -638,7 +972,7 @@ extern "C" void TerraUiAttachWindow(SDL_Window *window)
 
 extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 {
-    const SDL_Event &e = *event;
+    SDL_Event e = *event;
 
     /* ^ or Insert toggles; the key never reaches the game. */
     if (IsKey(e) && (e.key.scancode == SDL_SCANCODE_GRAVE || e.key.scancode == SDL_SCANCODE_INSERT)) {
@@ -646,8 +980,13 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
             SetOpen(!s_open);
         return 1;
     }
-    if (!s_open)
+    if (!s_open) {
+        if (s_platform_ready && (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED)) {
+            ContextScope scope;
+            ImGui_ImplSDL3_ProcessEvent(&e); /* it keeps a list */
+        }
         return 0;
+    }
 
     bool popup_open = false;
     bool wants_keyboard = false;
@@ -655,6 +994,8 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
         ContextScope scope;
         popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
         wants_keyboard = ImGui::GetIO().WantCaptureKeyboard;
+        if (IsKey(e) && s_settings.pause && !ImGui::GetIO().WantTextInput)
+            FromSnesKeys(&e);
     }
 
     /* Escape closes the bar; with a menu dropped down it closes that first. */
@@ -664,7 +1005,9 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
         return 1;
     }
 
-    if (s_ctx && s_platform_ready) {
+    /* ImGui repeats held keys itself; a repeat would look like a new press if
+     * the key was already down when the overlay opened. */
+    if (s_ctx && s_platform_ready && !(e.type == SDL_EVENT_KEY_DOWN && e.key.repeat)) {
         ContextScope scope;
         ImGui_ImplSDL3_ProcessEvent(&e);
     }
@@ -678,6 +1021,7 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 
 extern "C" int TerraUiPollPause(int paused)
 {
+    AutoAnswer();
     const bool want = s_open && s_settings.pause;
     if (want && !paused) {
         s_we_paused = true;
@@ -694,11 +1038,22 @@ extern "C" int TerraUiPollPause(int paused)
 
 extern "C" void TerraUiMachineReady(void)
 {
-    TerraSeedLoad();
     TerraMapsLoad();
+    static bool rando_ready;
+    if (!rando_ready) { /* before anything below patches the ROM */
+        std::vector<uint8_t> rom(0x400000);
+        for (uint32_t bank = 0; bank < 0x40; bank++)
+            std::memcpy(&rom[bank << 16], RomPtr(0xC00000u | bank << 16), 0x10000);
+        rando_ready = TerraRandoInit(rom.data(), rom.size(), TerraMapsName);
+    }
+    TerraSeedLoad();
     TerraStateLoad();
     TerraWorldInit();
+    TerraStoryInit();
     TerraTowerInit();
+    TerraReviveInit();
+    TerraStarInit();
+    TerraShopInit();
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
      * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */
     const char *logs = std::getenv("TERRA_DEV_LOGS");
@@ -707,17 +1062,27 @@ extern "C" void TerraUiMachineReady(void)
         TerraFlagLogSetEnabled(true);
     }
     LoadSettings();
+    TerraLookSetEnabled(s_settings.armor_colors);
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
     s_open_on_first_frame = open && open[0] == '1';
     s_open_on_map = open && std::strcmp(open, "map") == 0;
-    char msg[96];
-    if (TerraSeedFileExists())
-        std::snprintf(msg, sizeof msg, "Randomizer: %d chests, %d gifts, %d towers - ^ for menu",
-                      TerraSeedChestCount(), TerraSeedGiftCount(), TerraSeedTowerCount());
+    char msg[160];
+    if (TerraSeedActive())
+        std::snprintf(msg, sizeof msg, "Every game uses %s - ^ for menu", TerraSeedPath());
     else
-        std::snprintf(msg, sizeof msg, "No seed loaded - ^ for menu");
+        std::snprintf(msg, sizeof msg, "Terranigma Randomizer - ^ for menu");
     snes_osd_push(msg, 5000);
+}
+
+extern "C" bool TerraUiStartRandomizer(void)
+{
+    return StartRandomizer(s_seed_name);
+}
+
+extern "C" const char *TerraUiSeedName(void)
+{
+    return s_seed_name;
 }
 
 extern "C" void TerraUiShutdown(void)
@@ -749,6 +1114,8 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         s_open_on_first_frame = false;
         SetOpen(true);
     }
+    if (!s_open)
+        s_pad_ready = false;
     if (!s_open && !s_settings.show_map)
         return;
     EnsureContext();
@@ -764,11 +1131,22 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         return;
     EnsureScale(WantedScale(h));
 
+    /* The controller counts while the game does not read it, and only after
+     * the button that brought the player here was let go. */
+    ImGuiIO &io = ImGui::GetIO();
+    s_pad_ready = s_open && s_settings.pause && (s_pad_ready || !PadDown());
+    if (s_pad_ready)
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    else
+        io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     if (s_open) {
         DrawMenuBar();
+        if (s_rando_open)
+            RandoWindow();
         if (s_editor_open)
             TerraEditorDraw(&s_editor_open);
         if (s_warp_open) {

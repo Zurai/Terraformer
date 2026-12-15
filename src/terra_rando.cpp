@@ -1,0 +1,1712 @@
+/*
+ * Terranigma — seed generator, see terra_rando.h.
+ *
+ * Shuffles the chests, the free-standing Magirock crystals, a few safe NPC
+ * gifts and the five tower ends, together with the randomizer-only items: the
+ * five continents, the portal to the surface and the box (the game's menu).
+ * Two chests that the vanilla game does not have replace the scene with the
+ * sealed box (terra_story.h). Key items (chest type $08: keys, quest items)
+ * stay in their vanilla chests. The shops' wares change places among the
+ * shops.
+ *
+ * Logic: what has to be found early only goes where Ark gets without
+ * anything else.
+ *   Start       the two chests in the elder's room (opened by "skip crysta")
+ *               and the two in the sealed chest room. The box and the
+ *               CrySpear are here unless Ark has them from the start: the
+ *               spear is the first weapon, and without the box there is no
+ *               menu to equip it.
+ *   Underworld  needs the box and the CrySpear. Tower chests and tower ends.
+ *               The portal and all continents are in Start or here.
+ *   Surface     needs the portal and all continents. Nothing that logic
+ *               depends on is placed here, until we know which place needs
+ *               which continent. The Magirocks in the towers count as
+ *               Surface, too: some cannot be had on the first visit.
+ * With "shuffle_revivals" the five deeds that bring life back (terra_revive.h)
+ * are places, and the plants, birds, wind, animals and humans are items. They
+ * shut the entrances of kGate until they are found, and some places need them
+ * or one of the key items in kKeyItem (kKnown). The ship is then always an
+ * item, and so is the airplane, which flies from airfield to airfield. These
+ * items go to Start, Underworld or a place of kKnown that can be reached
+ * without the item itself.
+ * With "starstones" the same goes for the five Starstones, and the places
+ * where the game has them are places, too (kStar). So many of them open the
+ * airship, which leads to the end of the game.
+ * The Underworld is one piece on foot, so every start there reaches Crysta,
+ * the towers and the portal.
+ *   Voyage      a start on the overworld reaches nothing of that: the portal
+ *               cave lies in South America, and on foot the overworld is
+ *               about twenty pieces. The ship (an item of its own, it waits
+ *               at every jetty) connects them, as far as their continents
+ *               are there. So the ship, South America and the portal lie in
+ *               places that Ark reaches with what he has by then
+ *               (kShoreChest, kShoreRock), and more continents to search may, too. What
+ *               finds no such place he has from the beginning. With
+ *               "portal_near_start", and where there is no coast, it is
+ *               simpler: he has the portal, and it comes out near the start.
+ *
+ * The readers of the ROM's tables are explained where they were worked out:
+ * tools/re/{chests,exits,script,worldmap}.py, tools/rando/{shops,starts,
+ * world}.py.
+ */
+
+#include "terra_rando.h"
+#include "terra_scale.h"
+
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace {
+
+const int kOverworld = 2, kUnderworld = 3, kFlight = 5, kCrysta = 10;
+const int kRaTree = 300, kLumina = 70;
+const int kExitMaps = 1110;
+
+const int kGems = 0x8000, kOurs = 0x4000;
+const int kPortal = 0x4010, kBox = 0x4011, kShip = 0x4012, kPlane = 0x4013, kMagirock = 0x4020, kCrySpear = 0x81;
+const int kRevival = 0x4030, kLeaves = 0x7C, kDewdrop = 0x3F, kClaws = 0x7D, kSnowgrass = 0x33;
+const int kHolySeal = 0x35, kProtectBell = 0x36, kDogWhistle = 0x43, kTowerKey = 0x3E;
+const int kRing = 0x4A, kAirHerb = 0x7E, kAnchor = 0x49, kSewerKey = 0x4B;
+const int kStarstone = 0x4C;
+const int kKeyItemType = 0x08;
+const int kFillers[] = {0x10, 0x11};   /* S.Bulb, M.Bulb */
+const char *const kContinentName[6] = {"", "Eurasia", "South America", "Africa",
+                                       "North America", "Australia"};
+
+/* Script gifts (COP $54/$60) that are safe to shuffle without logic:
+ * equipment handed out once, not a story requirement, no second variant. */
+const struct { int site, item; } kSafeGifts[] = {
+    {0xC8C9C8, 0xBF},   /* ElleCape */
+    {0xC98429, 0x0D},   /* Bone Pin */
+    {0xCC806F, 0x0F},   /* WaterPin */
+    {0xCFA6E8, 0x0E},   /* Horn Pin */
+    {0xD68324, 0x0B},   /* GrassPin */
+    {0xD894A3, 0x0C},   /* Wind Pin */
+};
+
+/* The two chests terra_story.c adds in map 33, with what the scene they
+ * replace gives. */
+const int kSealedRoom = 33;
+const struct { int flag, x, y, item; } kSealedChest[] = {
+    {0x0F8, 7, 12, kBox}, {0x0F9, 9, 12, kCrySpear},
+};
+
+/* ---- what brings life back ---- */
+
+const char *const kRevived[6] = {"", "Plants", "Birds", "Wind", "Animals", "Humans"};
+const char *const kDeed[6] = {"", "Ra Tree - Parasite", "Grecliff - Dark Twins", "Windvale - wind room",
+                              "Zue - Stormkeeper", "Eklemata - Dark Morph"};
+
+/* Maps whose entrances stay shut until this is revived. */
+const std::map<int, int> kGate = {
+    {350, 1}, {418, 1},                         /* Zue, Norfest */
+    {149, 2},                                   /* Penginea */
+    {83, 4}, {370, 4}, {530, 4},                /* Safarium, Eklemata, Canyon */
+    {539, 5}, {540, 5},                         /* Great Lakes, Mermaid Tower */
+    {113, 5}, {115, 5}, {136, 5}, {140, 5},     /* Toll, Molly, nomads, Quatros */
+    {144, 5}, {156, 5}, {190, 5}, {843, 5},     /* caravan, Loire Castle, Loire, Freedom */
+    {910, 5}, {937, 5}, {938, 5}, {939, 5},     /* Litz, three harbours */
+    {942, 5}, {956, 5}, {968, 5}, {1004, 5},    /* Nirlake, Liotto, Yunkou, Suncoast */
+    {984, 5},                                   /* Neotokio */
+    {1036, 5}, {1098, 5}, {1102, 5},            /* Mosque, Rich's, tent */
+    {97, 5}, {420, 5}, {519, 5},                /* Louran by day, by night, as sand */
+};
+
+enum {
+    NEED_PLANTS = 1 << 1, NEED_BIRDS = 1 << 2, NEED_ANIMALS = 1 << 4, NEED_HUMANS = 1 << 5,
+    NEED_LEAVES = 1 << 6, NEED_DEWDROP = 1 << 7,
+    NEED_CLAWS = 1 << 8, NEED_SNOWGRASS = 1 << 9,
+    NEED_SEAL = 1 << 10, NEED_BELL = 1 << 11, NEED_WHISTLE = 1 << 12,
+    NEED_TOWERKEY = 1 << 13,
+    NEED_RING = 1 << 14, NEED_HERB = 1 << 15, NEED_ANCHOR = 1 << 16,
+    NEED_SEWERKEY = 1 << 17,
+    NEED_PLANE = 1 << 18,       /* never a place's own need: it is on the way there */
+    NEED_LAKES = NEED_RING | NEED_LEAVES | NEED_HERB,   /* past the first waterfall and the whirlpools */
+};
+const int kGrecliff = 327, kEklemata = 370, kCastle = 156, kNorfest = 418, kSylvain = 470;
+const int kLakes = 539, kMermaids = 540, kNeotokio = 984, kLab = 551, kLabtower = 600;
+const int kLouran = 420;    /* by night */
+const int kAstarica = 293;      /* open with "starstones" only */
+const int kSpring = 0xD7C2DD, kNest = 0xD0A844, kSnowgrassSite = 0xD0DFC1, kNana = 0xD39F8F;
+
+/* "shuffle_key_items": the COP 60 that gives it, 0 for a chest; door: where
+ * the game has it; home: what it takes to get there. */
+const struct { int item; unsigned need; int site, door; const char *name; unsigned home; } kKeyItem[] = {
+    {kLeaves, NEED_LEAVES, 0, kLumina, "", 0},
+    {kDewdrop, NEED_DEWDROP, kSpring, kLumina, "Ra Tree - spring", 0},
+    {kClaws, NEED_CLAWS, kNest, kGrecliff, "Grecliff - Periton's nest", 0},
+    {kSnowgrass, NEED_SNOWGRASS, kSnowgrassSite, kEklemata, "Eklemata - Snowgrass", 0},
+    {kHolySeal, NEED_SEAL, 0, kLouran, "", 0},
+    {kProtectBell, NEED_BELL, 0, kCastle, "", 0},
+    {kDogWhistle, NEED_WHISTLE, 0, kNorfest, "", NEED_BELL},
+    {kTowerKey, NEED_TOWERKEY, 0, kSylvain, "", 0},
+    {kRing, NEED_RING, kNana, kMermaids, "Mermaid Tower - Nana", 0},
+    {kAirHerb, NEED_HERB, 0, kLakes, "", NEED_RING},
+    {kAnchor, NEED_ANCHOR, 0, kLakes, "", NEED_LAKES},
+    {kSewerKey, NEED_SEWERKEY, 0, kNeotokio, "", 0},
+};
+
+/* "starstones": the COP 60 that gives one, and what it takes to get there. The
+ * goblet's is one of ours (terra_star.c), the game has a vision there. */
+const struct { int site, door; const char *name; unsigned need; bool ours; } kStar[] = {
+    {0xC9EDFD, 149, "Penginea - penguin", 0, false},
+    {0xD3AB78, kNeotokio, "Neotokio Sewers - girl with the lion", NEED_SEWERKEY, false},
+    {0xD78045, 634, "Desert - skeleton", 0, false},
+    {0xD78B7B, 521, "Airsrock - man at the top", NEED_CLAWS, false},
+    {0xD7CB16, kAstarica, "Astarica - goblet", 0, true},
+};
+
+/* In the lists, but not in the rooms: a chest opens only where the map has its
+ * tile ($F0) or one to search (value >> 9 = 4, $87:C7F0), and these have
+ * neither in any version of their room. Louran, Safarium, Ra Tree, Astarica,
+ * Mermaid Tower. */
+const std::set<int> kGhostChests = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0FF};
+
+/* With the humans the game opens mountain passes: to Louran, into Persia, and
+ * the bridge to the Lab (condition 0 of the tile swaps at $9A:0000). */
+const struct { int x, y; } kPass[] = {{102, 91}, {51, 97}, {67, 87}, {67, 88}};
+
+/* The airfields: runway tiles ($90-$9F) that the game draws under conditions
+ * $09 and $0F, and where Ark gets off ($99:FADA). Near East, Freedom,
+ * Suncoast. */
+const struct { int x, y, length; } kRunway[] = {{69, 78, 5}, {206, 98, 5}, {124, 161, 5}};
+
+/* Surface places whose needs are known: what the place is, the map behind the
+ * entrance of the overworld it belongs to, and what Ark must have besides
+ * the way there. All are on open paths, without any story; terra_revive.c
+ * sees to that in Louran and Loire Castle. */
+const struct { char kind; int key, door; unsigned need; } kKnown[] = {
+    {'c', 0x08A, kLumina, NEED_LEAVES}, {'c', 0x08B, kLumina, NEED_LEAVES},
+    {'c', 0x08C, kLumina, NEED_LEAVES}, {'c', 0x08D, kLumina, NEED_LEAVES},
+    {'c', 0x09A, kLumina, NEED_LEAVES}, {'c', 0x09B, kLumina, NEED_LEAVES},
+    {'c', 0x09C, kLumina, NEED_LEAVES}, {'c', 0x0A4, kLumina, NEED_LEAVES},
+    {'c', 0x0AC, kLumina, NEED_LEAVES}, {'c', 0x0B2, kLumina, NEED_LEAVES},
+    {'c', 0x0D3, kLumina, NEED_LEAVES}, {'c', 0x0D4, kLumina, NEED_LEAVES},
+    {'c', 0x0D6, kLumina, NEED_LEAVES},
+    {'c', 0x0EC, kLumina, NEED_LEAVES}, {'c', 0x0ED, kLumina, NEED_LEAVES},
+    {'g', kSpring, kLumina, NEED_LEAVES},
+    {'e', 1, kLumina, NEED_LEAVES | NEED_DEWDROP},
+    {'c', 0x013, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_ANIMALS},   /* the revived Lumina */
+    {'c', 0x09D, kGrecliff, 0}, {'c', 0x0A1, kGrecliff, 0},
+    {'c', 0x09E, kGrecliff, NEED_CLAWS}, {'c', 0x0A0, kGrecliff, NEED_CLAWS},
+    {'c', 0x0A2, kGrecliff, NEED_CLAWS}, {'c', 0x0A3, kGrecliff, NEED_CLAWS},
+    {'g', kNest, kGrecliff, 0},
+    {'e', 2, kGrecliff, NEED_CLAWS},
+    {'e', 3, 76, NEED_BIRDS},           /* from Sanctuar */
+    {'c', 0x0D8, 350, 0}, {'c', 0x0D9, 350, 0},
+    {'c', 0x0DA, 350, NEED_CLAWS}, {'c', 0x0FA, 350, NEED_CLAWS},
+    {'c', 0x09F, 350, NEED_CLAWS | NEED_LEAVES}, {'c', 0x0A5, 350, NEED_CLAWS | NEED_LEAVES},
+    {'c', 0x0A6, 350, NEED_CLAWS | NEED_LEAVES}, {'c', 0x0A7, 350, NEED_CLAWS | NEED_LEAVES},
+    {'c', 0x0A8, 350, NEED_CLAWS | NEED_LEAVES}, {'c', 0x0D7, 350, NEED_CLAWS | NEED_LEAVES},
+    {'e', 4, 350, NEED_CLAWS | NEED_LEAVES},
+    {'c', 0x0AE, 370, 0}, {'c', 0x0B0, 370, 0}, {'g', kSnowgrassSite, 370, 0},
+    {'c', 0x0A9, 370, NEED_SNOWGRASS}, {'c', 0x0AA, 370, NEED_SNOWGRASS},
+    {'c', 0x0AB, 370, NEED_SNOWGRASS}, {'c', 0x0AD, 370, NEED_SNOWGRASS},
+    {'e', 5, 370, NEED_SNOWGRASS},
+    {'r', 0x049, kLouran, 0},           /* by day */
+    {'c', 0x090, kLouran, 0}, {'c', 0x091, kLouran, 0}, {'c', 0x092, kLouran, 0},
+    {'c', 0x0BB, kLouran, 0}, {'c', 0x0BC, kLouran, 0},
+    {'r', 0x020, kLouran, 0}, {'r', 0x021, kLouran, 0},
+    {'c', 0x0BE, kLouran, NEED_SEAL}, {'c', 0x0BF, kLouran, NEED_SEAL},
+    {'c', 0x0FB, kLouran, NEED_SEAL}, {'r', 0x01F, kLouran, NEED_SEAL},
+    {'r', 0x022, kLouran, NEED_SEAL}, {'r', 0x023, kLouran, NEED_SEAL},
+    {'r', 0x024, kLouran, NEED_SEAL},
+    {'c', 0x00B, kCastle, 0}, {'r', 0x059, kCastle, 0}, {'r', 0x05A, kCastle, 0},
+    {'c', 0x0B4, kNorfest, 0},
+    {'c', 0x0C9, kNorfest, NEED_BELL}, {'c', 0x0CA, kNorfest, NEED_BELL},
+    {'c', 0x0CC, kNorfest, NEED_BELL}, {'r', 0x01C, kNorfest, NEED_BELL},
+    {'r', 0x01D, kNorfest, NEED_BELL}, {'r', 0x01E, kNorfest, NEED_BELL},
+    {'c', 0x0CB, kNorfest, NEED_BELL},
+    {'c', 0x097, kNorfest, NEED_BELL | NEED_WHISTLE},   /* Storkolm, behind the forest */
+    {'c', 0x093, kSylvain, 0}, {'c', 0x094, kSylvain, 0}, {'c', 0x0B5, kSylvain, 0},
+    {'c', 0x0B6, kSylvain, 0}, {'c', 0x0B7, kSylvain, 0}, {'c', 0x0B9, kSylvain, 0},
+    {'c', 0x0BA, kSylvain, 0}, {'r', 0x025, kSylvain, 0}, {'r', 0x026, kSylvain, 0},
+    {'c', 0x0B8, kSylvain, NEED_TOWERKEY}, {'r', 0x027, kSylvain, NEED_TOWERKEY},   /* east tower */
+    {'g', kNana, kMermaids, 0},
+    {'c', 0x0CE, kLakes, NEED_RING},
+    {'c', 0x098, kLakes, NEED_LAKES}, {'c', 0x0CD, kLakes, NEED_LAKES},
+    {'c', 0x0CF, kLakes, NEED_LAKES}, {'r', 0x028, kLakes, NEED_LAKES},
+    {'c', 0x0DB, kLakes, NEED_LAKES | NEED_ANCHOR},
+    {'r', 0x04C, kNeotokio, 0},         /* a bedroom; $5B is a prize of the noodle shop */
+    {'c', 0x099, kNeotokio, 0},         /* the sewers */
+    {'c', 0x0C6, kNeotokio, NEED_SEWERKEY}, {'c', 0x0C7, kNeotokio, NEED_SEWERKEY},
+    {'c', 0x0C8, kNeotokio, NEED_SEWERKEY}, {'c', 0x0D1, kNeotokio, NEED_SEWERKEY},
+    {'r', 0x029, kNeotokio, NEED_SEWERKEY}, {'r', 0x02A, kNeotokio, NEED_SEWERKEY},
+    {'c', 0x0C0, kLab, 0}, {'c', 0x0FC, kLab, 0},
+    {'c', 0x0D0, kLabtower, 0}, {'r', 0x02B, kLabtower, 0},
+    {'c', 0x0C5, kAstarica, 0}, {'r', 0x00C, kAstarica, 0},
+    {'c', 0x00D, 714, 0}, {'c', 0x00E, 714, 0}, {'c', 0x010, 910, 0},
+    {'c', 0x0DC, 701, 0}, {'c', 0x0DD, 701, 0}, {'c', 0x0DE, 702, 0}, {'c', 0x0DF, 702, 0},
+    {'c', 0x0E0, 703, 0}, {'c', 0x0E1, 707, 0}, {'c', 0x0E2, 707, 0}, {'c', 0x0E3, 708, 0},
+    {'c', 0x0E4, 709, NEED_LEAVES}, {'c', 0x0E5, 709, NEED_LEAVES}, {'c', 0x0E7, 713, 0},
+};
+
+/* No start, after a new game at every one of them. */
+const std::set<int> kSkipStart = {
+    295,        /* the portal room */
+    298, 299,   /* secret rooms */
+    540,        /* Mermaid Tower: no way off the rocks without the boat */
+    551,        /* Lab: its entrance lies in a lake */
+};
+const std::set<int> kSkipInside = {
+    73,         /* maze: Ark cannot turn back */
+    83,         /* Safarium: begins in the middle of a scene */
+    156,        /* Loire Castle: Ark stands on the guard, who blocks the way out */
+};
+const std::set<int> kSkipOutside = {938, 939};   /* Ark walks straight into the town */
+
+const std::set<int> kAustralianIslands = {708, 709};
+
+/* Chests that a game without any story reaches: the first room behind an
+ * entrance of the overworld, on level ground (the room's own collision map).
+ * chest flag -> map behind the entrance. */
+const std::map<int, int> kShoreChest = {
+    {0x00D, 714}, {0x00E, 714},     /* Mushroom Forest, Eurasia */
+    {0x010, 910},                   /* Litz, Eurasia */
+    {0x0DD, 701},                   /* Ruins SW of Liotto, South America */
+    {0x0DE, 702}, {0x0DF, 702},     /* Trees SE of Sanctuar, North America */
+    {0x0E0, 703},                   /* Alaska - forest ruins, North America */
+};
+/* The same for crystals. */
+const std::map<int, int> kShoreRock = {
+    {0x4A, 938},                    /* a house at Freedom's harbour, North America */
+};
+
+/* A jetty: the ship lies south or north of this tile. The game has some
+ * ($99:FAF3); these are ours, where a piece of land had none. */
+struct Dock { int x, y; bool north; };
+const Dock kNewDock[] = {
+    {215, 133, true},                       /* north coast by the portal cave */
+    {199, 132, false}, {192, 126, false},   /* Central America */
+    {206, 101, false},                      /* Freedom */
+    {214, 40, true},                        /* Greenland */
+    {32, 100, false},                       /* Litz */
+    {73, 112, false}, {87, 116, false},     /* Indus, India */
+    {63, 123, false},                       /* East Africa */
+};
+const int kCaveDoor = 142 * 256 + 208;      /* in front of the portal cave */
+
+std::vector<uint8_t> s_rom;
+const char *(*s_map_name)(int);
+
+int B(int addr) { return s_rom[addr & 0x3FFFFF]; }
+int W(int addr) { return B(addr) | B(addr + 1) << 8; }
+
+std::string Format(const char *fmt, ...)
+{
+    char buf[512];
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    return buf;
+}
+
+/* ---- random numbers ------------------------------------------------------
+ * Our own, because the ones of <random> differ between compilers. */
+
+uint64_t Hash(const std::string &text)   /* FNV-1a */
+{
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (unsigned char c : text)
+        h = (h ^ c) * 0x100000001B3ull;
+    return h;
+}
+
+struct Rng {
+    uint64_t state;
+    explicit Rng(const std::string &name) : state(Hash(name)) {}
+    uint64_t Next()   /* splitmix64 */
+    {
+        uint64_t z = state += 0x9E3779B97F4A7C15ull;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return z ^ (z >> 31);
+    }
+    int Below(size_t n) { return (int)(Next() % n); }
+    template <class T> void Shuffle(std::vector<T> &v)
+    {
+        for (size_t i = v.size(); i > 1; i--)
+            std::swap(v[i - 1], v[Below(i)]);
+    }
+};
+
+/* ---- names --------------------------------------------------------------- */
+
+std::string DecodeText(int addr, int depth = 0)
+{
+    std::string out;
+    for (int i = 0; i < 60; i++) {
+        const int c = B(addr++);
+        if (c == 0xD4 || c == 0)
+            break;
+        if (c == 0xC9) {
+            addr++;
+        } else if ((c == 0xE5 || c == 0xE6) && depth == 0) {
+            out += DecodeText(0xD20000 | W((c == 0xE5 ? 0xD2C793 : 0xD2D2BB) + 2 * B(addr++)), 1);
+        } else if (c >= 0xC0) {
+            addr++;
+        } else if (c == 0x20) {
+            out += ' ';
+        } else if (c == 0x6D) {
+            out += '!';
+        } else if (c == 0x6E) {
+            out += ',';
+        } else if (c == 0x76) {
+            out += '\'';
+        } else if (c == 0x7C) {
+            out += '-';
+        } else if (c == 0x7F) {
+            out += '.';
+        } else if (c >= 0x63 && c <= 0x6C) {
+            out += (char)('0' + c - 0x63);
+        } else if (c + 32 < 0x7F) {
+            out += (char)(c + 32);
+        }
+    }
+    return out;
+}
+
+std::string ItemName(int item)
+{
+    if (item == kPortal)
+        return "Portal";
+    if (item == kBox)
+        return "Box";
+    if (item == kShip)
+        return "Ship";
+    if (item == kPlane)
+        return "Airplane";
+    if (item == kMagirock)
+        return "Magirock";
+    if (item > kOurs && item <= kOurs + 5)
+        return kContinentName[item - kOurs];
+    if (item > kRevival && item <= kRevival + 5)
+        return kRevived[item - kRevival];
+    if (item & kGems)
+        return Format("%X Gems", item & 0x7FFF);
+    std::string name;   /* runs of spaces collapsed, trimmed */
+    for (char c : DecodeText(0xD20000 | W(0xD281A4 + 2 * item)))
+        if (c != ' ' || (!name.empty() && name.back() != ' '))
+            name += c;
+    while (!name.empty() && name.back() == ' ')
+        name.pop_back();
+    return name.empty() ? Format("item $%02X", item) : name;
+}
+
+std::string MapName(int map)
+{
+    const char *name = s_map_name ? s_map_name(map) : "";
+    return name && name[0] ? name : Format("Map %d", map);
+}
+
+/* ---- tables of the ROM --------------------------------------------------- */
+
+struct Chest { int map, x, y, type, item, flag; };
+
+std::vector<Chest> Chests()
+{
+    const int table = 0x99D859, empty = 0xE105;
+    int first = 0xFFFF;
+    for (int i = 0; i < 0x400; i++)
+        if (W(table + 2 * i) >= 0x8000)
+            first = std::min(first, W(table + 2 * i));
+    std::vector<Chest> out;
+    for (int m = 0; m < (first - (table & 0xFFFF)) / 2; m++) {
+        const int list = W(table + 2 * m);
+        if (list == empty)
+            continue;
+        int a = 0x990000 | list;
+        for (int i = 0; i < 64 && B(a) != 0xFF; i++) {
+            Chest c = {m, B(a), B(a + 1), B(a + 2), 0, 0};
+            const int cond = c.type & 0xC0 ? 2 : 0;
+            const int size = c.type & 0x80 ? 9 : c.type & 0x40 ? 11 : 7;
+            c.item = W(a + 3 + cond);
+            c.flag = W(a + size - 2);
+            out.push_back(c);
+            a += size;
+        }
+    }
+    return out;
+}
+
+/* flag -1: always open. */
+struct Exit { int x, y, w, h, dest, dir, b490, ax, ay, flag; bool inverse; };
+
+std::vector<Exit> Exits(int map, int most = 256)
+{
+    std::vector<Exit> out;
+    const int list = W(0x818000 + 2 * map);
+    if (list < 0x8000)
+        return out;
+    int a = 0x810000 | list;
+    for (int i = 0; i < most && B(a) != 0xFF; i++, a += 12) {
+        Exit e = {B(a), B(a + 1), B(a + 2), B(a + 3), W(a + 4), B(a + 6), B(a + 7),
+                  W(a + 8), W(a + 10), -1, false};
+        if (e.dest < 0x8000) {
+            out.push_back(e);
+            continue;
+        }
+        int c = 0x810000 | e.dest;
+        e.inverse = (e.dir & 0x80) != 0;
+        for (int k = 0; k < 32 && W(c) != 0xFFFF; k++, c += 10) {
+            e.flag = W(c);
+            e.dest = W(c + 2);
+            e.dir = B(c + 4);
+            e.b490 = B(c + 5);
+            e.ax = W(c + 6);
+            e.ay = W(c + 8);
+            out.push_back(e);
+            if (e.flag == 0)
+                break;
+        }
+    }
+    return out;
+}
+
+/* The crystals (script $84:DD38): number -> the first place it stands. */
+struct Rock { int n, map, x, y; };
+
+std::vector<Rock> Rocks()
+{
+    std::vector<Rock> out;
+    std::set<int> have;
+    for (int m = 0; m < kExitMaps; m++) {
+        for (int table : {0x828000, 0x838000}) {
+            const int ptr = W(table + 2 * m);
+            if (!ptr)
+                continue;
+            std::set<int> seen;
+            std::vector<int> work = {(table & 0xFF0000) | (ptr + 2)};
+            for (size_t i = 0; i < work.size(); i++) {
+                int a = work[i];
+                if (!seen.insert(a).second)
+                    continue;
+                for (;;) {
+                    const int t = B(a);
+                    if (t == 0xFA) {            /* other objects if flags are set */
+                        int n = 2;
+                        while (n < 32 && (W(a - 1 + n) & 0x7000))
+                            n += 2;
+                        work.push_back((a & 0xFF0000) | W(a + 1 + n));
+                        a += 3 + n;
+                    } else if (t == 0xFE || t == 0xFB) {
+                        a += 5;
+                    } else if (t == 0xFD || t < 0x80) {
+                        const int script = W(a + 4) | B(a + 6) << 16, n = B(a + 3);
+                        if (script == 0x84DD38 && have.insert(n).second)
+                            out.push_back({n, m, B(a + 1), B(a + 2)});
+                        a += t == 0xFD ? 7 : 10;
+                    } else {                    /* $FF: end */
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+struct Ware { int addr, item, price, limit; };
+struct Shop { int map, flag; bool magic; std::vector<Ware> wares; };
+
+std::vector<Shop> Shops()
+{
+    std::vector<Shop> out;
+    for (int a = 0x99CE26; W(a) < 0x8000; a += 9) {
+        Shop s = {W(a), W(a + 2), B(a + 8) == 3, {}};
+        for (int p = 0x990000 | W(a + 4); B(p) != 0xFF; p += 4)
+            s.wares.push_back({p, B(p), W(p + 1), B(p + 3)});
+        out.push_back(s);
+    }
+    return out;
+}
+
+/* ---- overworld ----------------------------------------------------------- */
+
+struct World {
+    std::vector<uint8_t> tile, continent;
+    std::vector<char> door;     /* leads somewhere: no way across */
+    std::vector<char> taken;    /* these and their neighbours */
+    std::vector<Dock> docks;
+    std::map<int, std::vector<int>> door_tiles;     /* by the map behind */
+};
+World s_world;
+
+int At(int x, int y) { return y * 256 + (x & 255); }
+
+bool IsWater(int v)
+{
+    return v == 0xAA || v == 0xAB || v == 0xA6 || v == 0xA7 || v == 0xAE || v == 0xAF ||
+           v == 0xC6 || v == 0xC7 || v == 0xCE || v == 0xCF || (v >= 0xB2 && v < 0xC0);
+}
+
+/* South of the Mediterranean and west of the Red Sea. */
+bool IsAfrica(int x, int y)
+{
+    if (x <= 56)
+        return y >= 107;
+    if (x < 72)
+        return 16 * (y - 106) >= 7 * (x - 56);
+    return x < 78 && y >= 113;
+}
+
+/* Every land tile gets one of the five continents, as the towers revive them;
+ * Antarctica has no tower. tools/re/worldmap.py tells how. */
+void FindContinents()
+{
+    const std::vector<uint8_t> &tile = s_world.tile;
+    std::vector<int> label(0x10000, 0);
+    std::vector<std::vector<int>> piece(1);
+    for (int start = 0; start < 0x10000; start++) {
+        if (IsWater(tile[start]) || label[start])
+            continue;
+        const int n = (int)piece.size();
+        piece.push_back({start});
+        label[start] = n;
+        for (size_t i = 0; i < piece[n].size(); i++) {
+            const int x = piece[n][i] & 255, y = piece[n][i] >> 8;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (y + dy < 0 || y + dy > 255)
+                        continue;
+                    const int t = At(x + dx, y + dy);
+                    if (!IsWater(tile[t]) && !label[t]) {
+                        label[t] = n;
+                        piece[n].push_back(t);
+                    }
+                }
+            }
+        }
+    }
+    int eurafrica = 0, americas = 0, antarctica = 0;
+    for (int n = 1; n < (int)piece.size(); n++) {
+        if (piece[n].size() > piece[eurafrica].size()) {
+            americas = eurafrica;
+            eurafrica = n;
+        } else if (piece[n].size() > piece[americas].size()) {
+            americas = n;
+        }
+        if (!antarctica && *std::min_element(piece[n].begin(), piece[n].end()) >= 210 * 256)
+            antarctica = n;
+    }
+    std::vector<uint8_t> &c = s_world.continent;
+    c.assign(0x10000, 0);
+    for (int t : piece[eurafrica])
+        c[t] = IsAfrica(t & 255, t >> 8) ? 3 : 1;
+    for (int t : piece[americas]) {
+        const int x = t & 255, y = t >> 8;
+        c[t] = y >= 127 || (y >= 125 && x >= 193) ? 2 : 4;
+    }
+    for (int t : piece[label[At(110, 165)]])
+        c[t] = 5;
+    /* Two islands count as Australia's (maps "Island NNW of Australia"). */
+    for (const Exit &e : Exits(kOverworld))
+        if (kAustralianIslands.count(e.dest))
+            for (int t : piece[label[At(e.x, e.y)]])
+                c[t] = 5;
+    /* every other tile takes the nearest of these */
+    std::vector<int> queue;
+    for (int t = 0; t < 0x10000; t++)
+        if (c[t])
+            queue.push_back(t);
+    for (size_t i = 0; i < queue.size(); i++) {
+        const int x = queue[i] & 255, y = queue[i] >> 8;
+        const int next[4][2] = {{x + 1, y}, {x - 1, y}, {x, y + 1}, {x, y - 1}};
+        for (const auto &n : next) {
+            if (n[1] < 0 || n[1] > 255 || c[At(n[0], n[1])])
+                continue;
+            c[At(n[0], n[1])] = c[queue[i]];
+            queue.push_back(At(n[0], n[1]));
+        }
+    }
+    for (int t = 0; t < 0x10000; t++)
+        if (!label[t] || label[t] == antarctica)
+            c[t] = 0;
+}
+
+void LoadWorld()
+{
+    s_world.tile.resize(0x10000);
+    for (int t = 0; t < 0x10000; t++)
+        s_world.tile[t] = s_rom[t < 0x8000 ? 0x190000 + t : 0x1B8000 + t - 0x8000];
+    s_world.door.assign(0x10000, 0);
+    s_world.taken.assign(0x10000, 0);
+    for (const Exit &e : Exits(kOverworld)) {
+        if (e.dest == kFlight)
+            continue;           /* a runway, no door */
+        for (int y = std::max(0, e.y - 1); y <= std::min(255, e.y + e.h); y++) {
+            for (int x = e.x - 1; x <= e.x + e.w; x++) {
+                s_world.taken[At(x, y)] = 1;
+                if (x >= e.x && x < e.x + e.w && y >= e.y && y < e.y + e.h) {
+                    s_world.door[At(x, y)] = 1;
+                    s_world.door_tiles[e.dest].push_back(At(x, y));
+                }
+            }
+        }
+    }
+    FindContinents();
+
+    /* 14 bytes: x, y, w, h, button (word), map (word), ...; with "down" Ark
+     * boards. Two lie on islands that only the story raises. */
+    s_world.docks.assign(std::begin(kNewDock), std::end(kNewDock));
+    for (int a = 0x99FAF3; B(a) != 0xFF; a += 14)
+        if (W(a + 4) == 0x0400 && W(a + 6) == 0 && (s_world.tile[At(B(a), B(a + 1))] & 0xFE) != 0xAA)
+            s_world.docks.push_back({B(a), B(a + 1), false});
+}
+
+/* Tiles in reach on foot, nearest first; steps gets how far (-1: not). Tiles
+ * below $A0 can be walked on ($80:C471). */
+std::vector<int> Walk(int from, int without, std::vector<int> *steps)
+{
+    std::vector<int> queue = {from};
+    steps->assign(0x10000, -1);
+    (*steps)[from] = 0;
+    for (size_t i = 0; i < queue.size(); i++) {
+        const int x = queue[i] & 255, y = queue[i] >> 8;
+        const int next[4][2] = {{x + 1, y}, {x - 1, y}, {x, y + 1}, {x, y - 1}};
+        for (const auto &n : next) {
+            if (n[1] < 0 || n[1] > 255)
+                continue;
+            const int t = At(n[0], n[1]);
+            if ((*steps)[t] >= 0 || t == without || s_world.door[t] || s_world.tile[t] >= 0xA0)
+                continue;
+            (*steps)[t] = (*steps)[queue[i]] + 1;
+            queue.push_back(t);
+        }
+    }
+    return queue;
+}
+
+/* The Mermaid Tower stands in the open sea, the ship sails right into it: the
+ * water south of its entrance. */
+const int kTowerSea = 159 << 8 | 253;
+
+/* Tiles Ark gets to with these continents (bit n = continent n), with the
+ * ship also by sea, with the humans through the passes, with the airplane from
+ * one airfield to the others. */
+std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, bool plane = false)
+{
+    std::vector<char> in(0x10000, 0), dock(0x10000, 0), pass(0x10000, 0), runway(0x10000, 0);
+    if (plane)
+        for (const auto &r : kRunway)
+            for (int i = 0; i < r.length; i++)
+                runway[At(r.x, r.y + i)] = 1;
+    for (const Dock &d : s_world.docks)
+        dock[At(d.x, d.y)] = 1;
+    if (humans)
+        for (const auto &p : kPass)
+            pass[At(p.x, p.y)] = 1;
+    auto dry = [&](int t) { return !s_world.continent[t] || (up >> s_world.continent[t] & 1); };
+    std::vector<int> queue = {from};
+    in[from] = 1;
+    auto go = [&](int t) {
+        if (!in[t] && dry(t) && !s_world.door[t] && (s_world.tile[t] < 0xA0 || dock[t] || pass[t] || runway[t])) {
+            in[t] = 1;
+            queue.push_back(t);
+        }
+    };
+    for (size_t i = 0; i < queue.size(); i++) {
+        const int t = queue[i], x = t & 255, y = t >> 8;
+        go(At(x + 1, y));
+        go(At(x - 1, y));
+        if (y < 255)
+            go(At(x, y + 1));
+        if (y > 0)
+            go(At(x, y - 1));
+        if (ship && dock[t]) {
+            ship = false;       /* one voyage goes everywhere */
+            in[kTowerSea] = 1;
+            for (const Dock &d : s_world.docks)
+                go(At(d.x, d.y));
+        }
+        if (plane && runway[t]) {
+            plane = false;
+            for (const auto &r : kRunway)
+                go(At(r.x, r.y));
+        }
+    }
+    return in;
+}
+
+/* A door with a tile next to it that Ark gets to. */
+bool ReachDoor(const std::vector<char> &in, int map)
+{
+    const auto door = s_world.door_tiles.find(map);
+    if (door == s_world.door_tiles.end())
+        return false;
+    for (int t : door->second) {
+        const int x = t & 255, y = t >> 8;
+        if (in[At(x + 1, y)] || in[At(x - 1, y)] || in[At(x, std::min(y + 1, 255))] ||
+            in[At(x, std::max(y - 1, 0))])
+            return true;
+    }
+    return false;
+}
+
+/* Tile for the cave mouth of the portal near a start: best in a mountain,
+ * else on open ground where it blocks no way. -1: no room. */
+int PortalTile(int from)
+{
+    static const std::set<int> kMountain = {
+        0xC3, 0xC4, 0xC5, 0xC9, 0xCB, 0xCC, 0xCD, 0xD3, 0xD4, 0xD5, 0xD6, 0xD8, 0xD9,
+        0xE0, 0xE1, 0xE8, 0xE9};
+    static const std::set<int> kPlain = {
+        0x00, 0x03, 0x0B, 0x1A, 0x1B, 0x22, 0x23, 0x2C, 0x2D, 0x31, 0x35, 0x39, 0x60};
+    static const std::set<int> kForest = {0x28, 0x29, 0x2A, 0x2B, 0x34, 0x38, 0x3A, 0x02};
+    struct Spot { int cost, tile; bool ground; };
+    std::vector<int> steps, after;
+    const std::vector<int> reach = Walk(from, -1, &steps);
+    std::vector<Spot> spots;
+    for (int step : reach) {
+        const int n = steps[step], cave = step - 256;   /* Ark walks out to the south */
+        if (n < 2 || n > 24 || cave < 0 || s_world.taken[cave] || s_world.taken[step])
+            continue;
+        if (s_world.continent[from] && s_world.continent[cave] != s_world.continent[from])
+            continue;                                   /* would sink with its continent */
+        const int tile = s_world.tile[cave];
+        if (kMountain.count(tile)) {
+            spots.push_back({n, cave, false});
+        } else if (steps[cave] >= 0) {
+            const bool near_start = std::abs((cave & 255) - (from & 255)) < 2;
+            spots.push_back({n + (kPlain.count(tile) ? 8 : kForest.count(tile) ? 16 : 99) +
+                             (near_start ? 200 : 0), cave, true});
+        }
+    }
+    std::sort(spots.begin(), spots.end(), [](const Spot &a, const Spot &b) {
+        return a.cost != b.cost ? a.cost < b.cost
+             : (a.tile & 255) != (b.tile & 255) ? (a.tile & 255) < (b.tile & 255) : a.tile < b.tile;
+    });
+    int best = -1, least = 0;
+    for (const Spot &s : spots) {
+        const int lost = s.ground ? (int)(reach.size() - 1 - Walk(from, s.tile, &after).size()) : 0;
+        if (lost == 0 && s.cost < 200)
+            return s.tile;
+        if (best < 0 || lost < least) {     /* tiny islands: what cuts off least */
+            best = s.tile;
+            least = lost;
+        }
+    }
+    return best;
+}
+
+/* ---- where a game can begin ----------------------------------------------
+ * Every entrance of the two world maps gives two starts, both exactly as the
+ * game's own exits arrive: inside (a town, the first room of a dungeon) and
+ * outside, in front of it. */
+
+struct Start {
+    std::string id, label;
+    bool inside;
+    int owner;      /* the map behind the entrance */
+    int map, x, y, dir, b490, out_map, out_x, out_y;
+    int region;     /* continent; 0: the Underworld or Antarctica */
+};
+std::vector<Start> s_starts;
+
+/* One exit per tile: of conditional ones the one that a new game takes. The
+ * overworld has 23 more (hidden areas, Dryvale, Airsrock ...), where no game
+ * was started yet. */
+std::vector<Exit> FirstVisit(int map)
+{
+    std::vector<std::vector<Exit>> tiles;
+    for (const Exit &e : Exits(map, 64)) {
+        auto t = std::find_if(tiles.begin(), tiles.end(), [&](const std::vector<Exit> &v) {
+            return v[0].x == e.x && v[0].y == e.y;
+        });
+        if (t == tiles.end())
+            tiles.push_back({e});
+        else
+            t->push_back(e);
+    }
+    std::vector<Exit> out;
+    for (const std::vector<Exit> &v : tiles) {
+        auto e = std::find_if(v.begin(), v.end(), [](const Exit &x) {
+            return x.flag <= 0 || x.inverse;
+        });
+        out.push_back(e == v.end() ? v[0] : *e);
+    }
+    return out;
+}
+
+/* Some entrances stand on a tile that counts as water: look around. */
+int RegionAt(int tx, int ty)
+{
+    for (int r = 0; r < 4; r++)
+        for (int y = std::max(0, ty - r); y <= std::min(255, ty + r); y++)
+            for (int x = tx - r; x <= tx + r; x++)
+                if (s_world.continent[At(x, y)])
+                    return s_world.continent[At(x, y)];
+    return 0;
+}
+
+void FindStarts()
+{
+    std::map<int, Exit> way_out;
+    for (int m = 0; m < kExitMaps; m++)
+        if (m != kOverworld && m != kUnderworld && m != kFlight)
+            for (const Exit &e : FirstVisit(m))
+                if (e.dest == kOverworld || e.dest == kUnderworld)
+                    way_out.emplace(m, e);
+
+    s_starts.clear();
+    std::set<int> seen;
+    std::map<std::string, std::set<int>> owners;
+    auto add = [&](const Exit &enter, int world, const Exit &leave) {
+        const int m = enter.dest;
+        if (kSkipStart.count(m) || !seen.insert(m).second)
+            return;
+        std::string name = MapName(m);
+        for (const char *tail : {" (auto)", " - Entrance"}) {
+            const size_t at = name.find(tail);
+            if (at != std::string::npos)
+                name.erase(at, std::strlen(tail));
+        }
+        owners[name].insert(m);
+        const int region = world == kOverworld ? RegionAt(leave.ax / 16, leave.ay / 16) : 0;
+        if (!kSkipInside.count(m))
+            s_starts.push_back({Format("%d", m), name, true, m, m, enter.ax, enter.ay, enter.dir,
+                                enter.b490, world, leave.ax, leave.ay, region});
+        if (m != kRaTree && !kSkipOutside.count(m))
+            s_starts.push_back({Format("o%d", m), name, false, m, world, leave.ax, leave.ay,
+                                leave.dir, leave.b490, world, leave.ax, leave.ay, region});
+    };
+    for (int world : {kUnderworld, kOverworld})
+        for (const Exit &e : FirstVisit(world))
+            if (way_out.count(e.dest))      /* else Ark could not leave in a new game */
+                add(e, world, way_out[e.dest]);
+    for (const Exit &e : Exits(kLumina)) {  /* the Ra Tree is entered from Lumina */
+        if (e.dest == kRaTree) {
+            add(e, way_out[kLumina].dest, way_out[kLumina]);
+            break;
+        }
+    }
+    for (Start &s : s_starts) {
+        if (owners[s.label].size() > 1)
+            s.label += Format(" (%d)", s.owner);
+        if (!s.inside)
+            s.label = (s.out_map == kUnderworld ? "Underworld, outside " : "Overworld, outside ") +
+                      s.label;
+    }
+}
+
+/* ---- settings ------------------------------------------------------------ */
+
+enum {
+    SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD,
+    SET_REVIVALS, SET_KEYS, SET_STARS, SET_GIFTS,
+    SET_MAGIROCKS, SET_SHOPS, SET_TOWERS, SET_SCENES, SET_SCALE, SET_COUNT
+};
+const char *const kSettingName[SET_COUNT] = {
+    "random_start", "start_with_spear", "start_with_box", "start_with_portal", "portal_near_start",
+    "start_continents", "start_gems", "shuffle_world", "shuffle_revivals", "shuffle_key_items", "starstones", "shuffle_gifts",
+    "shuffle_magirocks", "shuffle_shops", "open_towers", "skip_scenes",
+    "scale_enemies",
+};
+const char *const kShopMode[] = {"off", "gear", "all"};
+const char *const kScaleMode[] = {"off", "down", "match"};
+
+bool *SettingSwitch(TerraRandoSettings *s, int i)
+{
+    switch (i) {
+    case SET_SPEAR: return &s->start_with_spear;
+    case SET_BOX: return &s->start_with_box;
+    case SET_PORTAL: return &s->start_with_portal;
+    case SET_NEAR: return &s->portal_near_start;
+    case SET_WORLD: return &s->shuffle_world;
+    case SET_REVIVALS: return &s->shuffle_revivals;
+    case SET_KEYS: return &s->shuffle_key_items;
+    case SET_GIFTS: return &s->shuffle_gifts;
+    case SET_MAGIROCKS: return &s->shuffle_magirocks;
+    case SET_TOWERS: return &s->open_towers;
+    case SET_SCENES: return &s->skip_scenes;
+    default: return nullptr;
+    }
+}
+
+const Start *StartById(const std::string &id)
+{
+    for (const Start &s : s_starts)
+        if (s.id == id)
+            return &s;
+    return nullptr;
+}
+
+std::string SettingsText(const TerraRandoSettings &s)
+{
+    std::string out;
+    for (int i = 0; i < SET_COUNT; i++) {
+        char value[32];
+        TerraRandoSettingGet(&s, i, value, sizeof value);
+        out += Format("%s%s=%s", i ? ", " : "", kSettingName[i], value);
+    }
+    return out;
+}
+
+/* Everything random hangs on this. */
+std::string SeedKey(const TerraRandoSettings &s, const std::string &seed)
+{
+    return Format("v%d|", TERRA_RANDO_VERSION) + SettingsText(s) + "|" + seed;
+}
+
+/* One seed's frame. */
+struct Setup {
+    TerraRandoSettings settings;
+    const Start *start;         /* null: Ark's bed */
+    std::vector<int> have;      /* items in the inventory */
+    std::vector<int> up;        /* continents that are there without being found */
+    int portal;                 /* tile of the way out, -1: the cave */
+    bool voyage;                /* starts on the overworld, the cave is far */
+    bool Has(int item) const
+    {
+        return std::count(have.begin(), have.end(), item) || std::count(up.begin(), up.end(), item);
+    }
+    bool Above() const { return start && start->out_map == kOverworld; }
+};
+
+int Outside(const Start &s) { return At(s.out_x / 16, s.out_y / 16); }
+
+/* By sea or on foot, Ark can get from there to the portal cave. */
+bool HasCoast(const Start &s)
+{
+    const unsigned up = 1u << s.region | 1u << 2;
+    return Reach(Outside(s), up, true)[kCaveDoor] != 0;
+}
+
+Setup MakeSetup(const TerraRandoSettings &settings, const std::string &key)
+{
+    Setup su = {settings, nullptr, {}, {}, -1, false};
+    const std::string where = settings.start;
+    if (where == "all" || where == "underworld") {
+        std::vector<const Start *> list;
+        for (const Start &s : s_starts) {
+            if (settings.shuffle_revivals && s.inside && kGate.count(s.owner))
+                continue;       /* nobody is there yet */
+            if (s.out_map == kUnderworld ||
+                /* from inland no ship goes anywhere: too few places for what revives */
+                (where == "all" && ((settings.portal_near_start && !settings.shuffle_revivals) || HasCoast(s))))
+                list.push_back(&s);
+        }
+        su.start = list[Rng("start|" + key).Below(list.size())];
+    } else if (where != "off") {
+        su.start = StartById(where);
+    }
+    if (su.start && su.start->inside && su.start->map == kCrysta)
+        su.start = nullptr;
+
+    su.voyage = su.Above() && !settings.portal_near_start && HasCoast(*su.start);
+
+    if (settings.start_with_spear)
+        su.have.push_back(kCrySpear);
+    if (settings.start_with_box)
+        su.have.push_back(kBox);
+    if (settings.start_with_portal || (su.Above() && !su.voyage))
+        su.have.push_back(kPortal);
+    if (settings.start_gems)    /* BCD: the decimal digits read as hex */
+        su.have.push_back(kGems | (int)std::strtol(Format("%d", settings.start_gems).c_str(), nullptr, 16));
+
+    if (su.Above() && su.start->region)
+        su.up.push_back(kOurs | su.start->region);
+    std::vector<int> more;
+    for (int n = 1; n <= 5; n++)
+        if (!su.Has(kOurs | n))
+            more.push_back(kOurs | n);
+    Rng("continents|" + key).Shuffle(more);
+    for (int i = 0; i < settings.start_continents && i < (int)more.size(); i++)
+        su.up.push_back(more[i]);
+
+    if (su.Above() && !su.voyage)
+        su.portal = PortalTile(Outside(*su.start));
+    return su;
+}
+
+/* ---- places and shuffle -------------------------------------------------- */
+
+enum Kind { kTower, kChest, kRock, kGift, kEvent };
+enum Region { kRegionStart, kRegionUnder, kRegionSurface };
+const char *const kRegionName[] = {"Start", "Underworld", "Surface"};
+
+struct Place {
+    Kind kind;
+    int key;
+    Region region;
+    std::string name;
+    int vanilla, item;      /* item -1: still empty */
+    int shore;              /* kShoreChest, kShoreRock: the map there, or 0 */
+    int door = 0;           /* kKnown: the map behind the entrance, or 0 */
+    unsigned need = 0;
+};
+
+std::vector<Place> Places(const TerraRandoSettings &settings)
+{
+    std::vector<Place> out;
+    std::set<int> seen = kGhostChests;
+    auto key = [&](int item) {
+        return settings.shuffle_key_items && std::any_of(std::begin(kKeyItem), std::end(kKeyItem),
+            [&](const auto &k) { return k.item == item && !k.site; });
+    };
+    for (const Chest &c : Chests()) {
+        /* One place per chest flag (some chests appear on two map variants).
+         * Flag 0 marks unsaved pickups (the logs on map 722). Type $40, two
+         * contents depending on a flag, is not used in the EU ROM. */
+        if (c.flag == 0 || !seen.insert(c.flag).second || (c.type & 0x40) ||
+            (c.type == kKeyItemType && !key(c.item)))
+            continue;
+        const Region r = c.map == 11 ? kRegionStart
+                       : c.map >= 257 && c.map < 292 ? kRegionUnder : kRegionSurface;
+        const auto shore = kShoreChest.find(c.flag);
+        out.push_back({kChest, c.flag, r, MapName(c.map) + Format(" (%d,%d)", c.x, c.y), c.item, -1,
+                       shore == kShoreChest.end() ? 0 : shore->second});
+    }
+    if (settings.shuffle_gifts)
+        for (const auto &g : kSafeGifts)
+            out.push_back({kGift, g.site, kRegionSurface, "Gift " + ItemName(g.item), g.item, -1, 0});
+    if (settings.shuffle_key_items)
+        for (const auto &k : kKeyItem)
+            if (k.site)
+                out.push_back({kGift, k.site, kRegionSurface, k.name, k.item, -1, 0});
+    if (settings.starstones)
+        for (const auto &s : kStar)
+            out.push_back({kGift, s.site, kRegionSurface, s.name, kStarstone, -1, 0});
+    if (settings.shuffle_magirocks)
+        for (const Rock &r : Rocks())
+            out.push_back({kRock, r.n, kRegionSurface,
+                           "Crystal: " + MapName(r.map) + Format(" (%d,%d)", r.x, r.y), kMagirock, -1,
+                           kShoreRock.count(r.n) ? kShoreRock.at(r.n) : 0});
+    if (settings.shuffle_world) {
+        for (int n = 1; n <= 5; n++)
+            out.push_back({kTower, n, kRegionUnder, Format("Tower %d - top", n), kOurs | n, -1, 0});
+        for (const auto &c : kSealedChest)
+            out.push_back({kChest, c.flag, kRegionStart,
+                           MapName(kSealedRoom) + Format(" (%d,%d)", c.x, c.y), c.item, -1, 0});
+    }
+    if (settings.shuffle_revivals) {
+        for (int n = 1; n <= 5; n++)
+            out.push_back({kEvent, n, kRegionSurface, kDeed[n], kRevival | n, -1, 0});
+        auto know = [&](Place *p, int door, unsigned need) {
+            const auto gate = kGate.find(door);
+            p->door = door;
+            p->need = need | (gate == kGate.end() ? 0 : 1u << gate->second);
+        };
+        for (Place &p : out) {
+            for (const auto &s : kStar)
+                if (p.kind == kGift && p.key == s.site)
+                    know(&p, s.door, s.need);
+            for (const auto &k : kKnown) {
+                if (k.door == kAstarica && !settings.starstones)
+                    continue;
+                if (p.key == k.key && p.kind == (k.kind == 'c' ? kChest : k.kind == 'g' ? kGift :
+                                                 k.kind == 'r' ? kRock : kEvent))
+                    know(&p, k.door, k.need);
+            }
+            if (kGate.count(p.shore))
+                p.shore = 0;
+        }
+    }
+    return out;
+}
+
+/* Gifts always add to the inventory: no money, no item of our own. */
+bool Fits(const Place &p, int item)
+{
+    return p.kind != kGift || !(item & (kGems | kOurs));
+}
+
+bool Remove(std::vector<int> *pool, int item)
+{
+    auto at = std::find(pool->begin(), pool->end(), item);
+    if (at == pool->end())
+        return false;
+    pool->erase(at);
+    return true;
+}
+
+bool Put(std::vector<Place> *places, int item, Region last, Rng *rng)
+{
+    std::vector<Place *> spots;
+    for (Place &p : *places)
+        if (p.item < 0 && p.region <= last && Fits(p, item))
+            spots.push_back(&p);
+    if (spots.empty())
+        return false;
+    spots[rng->Below(spots.size())]->item = item;
+    return true;
+}
+
+/* The way to the portal cave: one item after the other goes where Ark gets
+ * with those before it. An item may only come next if something is left to
+ * search with it. What leads on but finds no place, he has from the start. */
+void FillVoyage(std::vector<Place> *places, Setup *su, Rng *rng)
+{
+    const int from = Outside(*su->start);
+    std::vector<int> left;
+    for (int item : {kPortal, kShip, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5})
+        if (!su->Has(item))
+            left.push_back(item);
+    std::set<int> have(su->have.begin(), su->have.end());
+    have.insert(su->up.begin(), su->up.end());
+
+    /* empty places in reach; -1: Ark is down in the Underworld */
+    auto search = [&](int with, std::vector<Place *> *spots) {
+        auto has = [&](int item) { return item == with || have.count(item); };
+        unsigned up = 0;
+        for (int n = 1; n <= 5; n++)
+            if (has(kOurs | n))
+                up |= 1u << n;
+        const std::vector<char> in = Reach(from, up, has(kShip));
+        if (has(kPortal) && in[kCaveDoor])
+            return -1;
+        int count = 0;
+        for (Place &p : *places) {
+            if (p.item < 0 && p.shore && ReachDoor(in, p.shore)) {
+                count++;
+                if (spots)
+                    spots->push_back(&p);
+            }
+        }
+        return count;
+    };
+    for (;;) {
+        std::vector<Place *> spots;
+        const int now = search(0, &spots);
+        if (now < 0)
+            return;
+        std::vector<int> next, gift;
+        for (int item : left) {
+            const int then = search(item, nullptr);
+            if (then < 0 || then > now)
+                gift.push_back(item);
+            /* one place fewer; what has to fit anyway may take it */
+            const bool must = item == kPortal || item == kShip || item == (kOurs | 2);
+            if (now > 0 && (then < 0 || then > now || (then > 1 && (must || now > 3))))
+                next.push_back(item);
+        }
+        int item;
+        if (!next.empty()) {
+            item = next[rng->Below(next.size())];
+            spots[rng->Below(spots.size())]->item = item;
+        } else {
+            /* The ship first: it is what every way there has in common. */
+            if (std::count(left.begin(), left.end(), kShip))
+                item = kShip;
+            else if (gift.size() > 1 || (gift.size() == 1 && gift[0] != kPortal))
+                do
+                    item = gift[rng->Below(gift.size())];
+                while (item == kPortal);
+            else
+                item = std::count(left.begin(), left.end(), kOurs | 2) ? kOurs | 2 : kPortal;
+            (item == kShip || item == kPortal ? su->have : su->up).push_back(item);
+        }
+        have.insert(item);
+        Remove(&left, item);
+    }
+}
+
+/* What brings life back and the key items (kKeyItem): each goes where
+ * Ark gets without it, when he has everything else that is still to place and
+ * whatever that opens. He has the world items by then: the way is free to
+ * every entrance that can be reached by ship or on foot. The airplane opens
+ * some that cannot. */
+bool FillRevivals(std::vector<Place> *places, std::vector<int> *pool, const Setup &su, Rng *rng)
+{
+    const int home = su.Above() && !su.voyage ? Outside(*su.start) : kCaveDoor;
+    std::vector<char> in[2][2];     /* humans, airplane */
+    for (int humans = 0; humans < 2; humans++)
+        for (int plane = 0; plane < 2; plane++)
+            in[humans][plane] = Reach(home, 0x3E, true, humans, plane);
+    auto reach = [&](int door, unsigned have) {
+        return ReachDoor(in[(have & NEED_HUMANS) != 0][(have & NEED_PLANE) != 0], door);
+    };
+    auto bit = [](int item) {
+        for (const auto &k : kKeyItem)
+            if (item == k.item)
+                return k.need;
+        if (item == kPlane)
+            return (unsigned)NEED_PLANE;
+        return item > kRevival && item <= kRevival + 5 ? 1u << (item - kRevival) : 0u;
+    };
+    auto open = [&](const Place &p, unsigned have) {
+        return p.region != kRegionSurface || (p.door && reach(p.door, have) && !(p.need & ~have));
+    };
+    std::vector<int> left = {kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5,
+                             kPlane};
+    if (su.settings.shuffle_key_items)
+        for (const auto &k : kKeyItem)
+            left.push_back(k.item);
+    if (su.settings.starstones)
+        left.insert(left.end(), std::size(kStar), kStarstone);
+    /* Else they are in their own places, with nothing but the gate before. */
+    auto own = [&](unsigned have) {
+        unsigned more = 0;
+        if (!su.settings.shuffle_key_items)
+            for (const auto &k : kKeyItem) {
+                const auto gate = kGate.find(k.door);
+                if (reach(k.door, have) && !(k.home & ~have) && (gate == kGate.end() || have >> gate->second & 1))
+                    more |= k.need;
+            }
+        return more;
+    };
+    rng->Shuffle(left);
+    while (!left.empty()) {
+        const int item = left.back();
+        left.pop_back();
+        unsigned have = 0, before;
+        for (int other : left)
+            have |= bit(other);
+        do {
+            before = have;
+            have |= own(have);
+            for (const Place &p : *places)
+                if (p.item >= 0 && bit(p.item) && open(p, have))
+                    have |= bit(p.item);
+        } while (have != before);
+        std::vector<Place *> spots;
+        for (Place &p : *places)
+            if (p.item < 0 && Fits(p, item) && open(p, have))
+                spots.push_back(&p);
+        if (spots.empty() || !Remove(pool, item))
+            return false;
+        spots[rng->Below(spots.size())]->item = item;
+    }
+    return true;
+}
+
+/* Gives every place an item; on a voyage it may add to what Ark has. */
+bool Fill(std::vector<Place> *places, Setup *setup, const std::string &key)
+{
+    Rng rng("fill|" + key);
+    if (setup->voyage)
+        FillVoyage(places, setup, &rng);
+    const Setup &su = *setup;
+    std::vector<int> pool;
+    for (const Place &p : *places)
+        pool.push_back(p.vanilla);
+    if (su.settings.shuffle_world) {
+        pool.push_back(kPortal);    /* has no place of its own */
+        if (su.voyage || su.settings.shuffle_revivals)
+            pool.push_back(kShip);
+        if (su.settings.shuffle_revivals)
+            pool.push_back(kPlane);
+        std::vector<int> there = su.have;
+        there.insert(there.end(), su.up.begin(), su.up.end());
+        for (int item : there)
+            if (!(item & kGems) && !Remove(&pool, item))
+                return false;
+        for (int i = 0; pool.size() < places->size(); i++)
+            pool.push_back(kFillers[i % 2]);
+        while (pool.size() > places->size()) {      /* a few small money chests give way */
+            int least = 0xFFFF;
+            for (int item : pool)
+                if (item & kGems)
+                    least = std::min(least, item);
+            if (!Remove(&pool, least))
+                return false;
+        }
+        for (const Place &p : *places)
+            if (p.item >= 0 && !Remove(&pool, p.item))
+                return false;
+        auto placed = [&](int item) {
+            return std::any_of(places->begin(), places->end(), [&](const Place &p) { return p.item == item; });
+        };
+        for (int item : {kBox, kCrySpear})
+            if (!su.Has(item) && (!Put(places, item, kRegionStart, &rng) || !Remove(&pool, item)))
+                return false;
+        std::vector<int> rest = {kPortal, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5};
+        if (su.voyage || su.settings.shuffle_revivals)
+            rest.push_back(kShip);
+        rng.Shuffle(rest);
+        for (int item : rest)
+            if (!su.Has(item) && !placed(item) && (!Put(places, item, kRegionUnder, &rng) || !Remove(&pool, item)))
+                return false;
+        if (su.settings.shuffle_revivals && !FillRevivals(places, &pool, su, &rng))
+            return false;
+    }
+    /* Gifts first, they take the fewest items. */
+    rng.Shuffle(pool);
+    for (bool gifts : {true, false}) {
+        for (Place &p : *places) {
+            if (p.item >= 0 || (p.kind == kGift) != gifts)
+                continue;
+            auto at = std::find_if(pool.begin(), pool.end(), [&](int item) { return Fits(p, item); });
+            if (at == pool.end())
+                return false;
+            p.item = *at;
+            pool.erase(at);
+        }
+    }
+    return pool.empty();
+}
+
+/* Two wares change places, many times, if neither list then has something
+ * twice; so every ware stays on sale as often as before, at its price. Rings
+ * and pins stay in the magic shops, which take gems and Magirocks. */
+std::map<int, Ware> ShuffleShops(int mode, const std::string &key)
+{
+    const int kBulb = 0x10, kLastHealing = 0x16, kCaravanCrystal = 0x55;
+    std::map<int, Ware> now;        /* address -> what is sold there */
+    if (mode == TERRA_SHOPS_OFF)
+        return now;
+    Rng rng("shops|" + key);
+    std::map<int, std::set<int>> stock;
+    std::map<int, int> home;
+    std::vector<int> slots[2];
+    for (const Shop &s : Shops()) {     /* some shops share a list */
+        const int list = s.wares[0].addr;
+        if (stock.count(list))
+            continue;
+        for (const Ware &w : s.wares) {
+            stock[list].insert(w.item);
+            if (w.item == kCaravanCrystal || w.item == kBulb ||
+                (mode == TERRA_SHOPS_GEAR && w.item > kBulb && w.item <= kLastHealing))
+                continue;
+            now[w.addr] = w;
+            home[w.addr] = list;
+            slots[s.magic].push_back(w.addr);
+        }
+    }
+    for (const std::vector<int> &group : slots) {
+        for (size_t i = 0; i < group.size() * 12; i++) {
+            const int a = group[rng.Below(group.size())], b = group[rng.Below(group.size())];
+            const int x = now[a].item, y = now[b].item, p = home[a], q = home[b];
+            if (p != q && x != y) {
+                if (stock[p].count(y) || stock[q].count(x))
+                    continue;
+                stock[p].erase(x);
+                stock[p].insert(y);
+                stock[q].erase(y);
+                stock[q].insert(x);
+            }
+            std::swap(now[a], now[b]);
+        }
+    }
+    return now;
+}
+
+/* ---- output -------------------------------------------------------------- */
+
+std::string SeedText(const std::vector<Place> &places, const std::map<int, Ware> &wares,
+                     const Setup &su, const std::string &seed)
+{
+    std::string out = "# Terranigma Randomizer seed\n# seed " + seed + "\n# settings: " +
+                      SettingsText(su.settings) + Format("\n# version: %d\n\n", TERRA_RANDO_VERSION);
+    if (su.settings.skip_scenes)
+        out += "skip crysta\nskip intro\n";
+    if (su.settings.open_towers)
+        out += "skip towers\n";
+    if (su.settings.scale_enemies)
+        out += Format("scale %d   # %s\n", su.settings.scale_enemies, kScaleMode[su.settings.scale_enemies]);
+    if (const Start *s = su.start)
+        out += Format("start %X %X %X %X %X %X %X %X   # %s\n", s->map, s->x, s->y, s->dir, s->b490,
+                      s->out_map, s->out_x, s->out_y, s->label.c_str());
+    if (su.portal >= 0)
+        out += Format("portal %X %X\n", su.portal & 255, su.portal >> 8);
+    if (su.voyage || su.settings.shuffle_revivals)
+        for (const Dock &d : s_world.docks)
+            out += Format("dock %X %X %d\n", d.x, d.y, d.north);
+    if (su.settings.shuffle_revivals)
+        for (const auto &g : kGate)
+            out += Format("gate %X %d   # %s: %s\n", g.first, g.second, MapName(g.first).c_str(),
+                          kRevived[g.second]);
+    if (su.settings.starstones)
+        out += Format("stars %d\n", su.settings.starstones);
+    for (int item : su.have)
+        out += Format("have %04X   # %s\n", item, ItemName(item).c_str());
+    static const char *const kLine[] = {"tower %d", "chest %03X", "rock %02X", "gift %06X", "event %d"};
+    for (int kind = kTower; kind <= kEvent; kind++) {
+        std::vector<const Place *> rows;
+        for (const Place &p : places)
+            if (p.kind == kind)
+                rows.push_back(&p);
+        std::sort(rows.begin(), rows.end(), [](const Place *a, const Place *b) { return a->key < b->key; });
+        if (!rows.empty())
+            out += "\n";
+        for (const Place *p : rows)
+            out += Format(kLine[kind], p->key) +
+                   Format(" %04X   # %s: %s -> %s\n", p->item, p->name.c_str(),
+                          ItemName(p->vanilla).c_str(), ItemName(p->item).c_str());
+    }
+    if (!wares.empty())
+        out += "\n";
+    for (const auto &w : wares)
+        out += Format("ware %06X %02X %X %X   # %s\n", w.first, w.second.item, w.second.price,
+                      w.second.limit, ItemName(w.second.item).c_str());
+    return out;
+}
+
+std::string SpoilerText(const std::vector<Place> &places, const std::map<int, Ware> &wares,
+                        const Setup &su, const std::string &seed)
+{
+    std::string out = "Terranigma Randomizer - spoiler log, seed " + seed + "\n\nSettings\n";
+    for (int i = 0; i < SET_COUNT; i++) {
+        char value[32];
+        TerraRandoSettingGet(&su.settings, i, value, sizeof value);
+        out += Format("  %-18s %s\n", kSettingName[i], value);
+    }
+    if (su.settings.shuffle_world) {
+        out += "\nStart: " + (su.start ? su.start->label : std::string("Crysta, Ark's bed")) + "\n";
+        if (su.portal >= 0) {
+            const int dx = (su.portal & 255) - su.start->out_x / 16;
+            const int dy = (su.portal >> 8) - su.start->out_y / 16;
+            std::string way;
+            if (dy)
+                way += Format("%d %s", std::abs(dy), dy > 0 ? "south" : "north");
+            if (dx)
+                way += Format("%s%d %s", dy ? ", " : "", std::abs(dx), dx > 0 ? "east" : "west");
+            out += "Portal cave: " + way + " of the place outside (tiles)\n";
+        }
+        if (su.voyage)
+            out += "Portal cave: where it always was, in the north of South America\n";
+        out += "\nImportant items\n";
+        for (int item : {kBox, kCrySpear, kPortal, kShip, kPlane, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5,
+                         kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5, kLeaves,
+                         kDewdrop, kClaws, kSnowgrass, kHolySeal, kProtectBell, kDogWhistle, kTowerKey,
+                         kRing, kAirHerb, kAnchor, kSewerKey}) {
+            if ((item == kShip && !su.voyage && !su.settings.shuffle_revivals) ||
+                (item == kPlane && !su.settings.shuffle_revivals) ||
+                ((item & ~7) == kRevival && !su.settings.shuffle_revivals) ||
+                (item <= kAirHerb && item != kCrySpear && !su.settings.shuffle_key_items))
+                continue;
+            std::string where = "from the start";
+            for (const Place &p : places)
+                if (p.item == item)
+                    where = p.name;
+            out += Format("  %-15s %s\n", ItemName(item).c_str(), where.c_str());
+        }
+        if (su.settings.starstones)
+            out += Format("\nStarstones (%d open the airship)\n", su.settings.starstones);
+        for (const Place &p : places)
+            if (su.settings.starstones && p.item == kStarstone)
+                out += "  " + p.name + "\n";
+    }
+    for (int region = kRegionStart; region <= kRegionSurface; region++) {
+        bool first = true;
+        for (const Place &p : places) {
+            if (p.region != region)
+                continue;
+            if (first)
+                out += Format("\n%s\n", kRegionName[region]);
+            first = false;
+            out += Format("  %-55s %s\n", p.name.c_str(), ItemName(p.item).c_str());
+        }
+    }
+    if (!wares.empty()) {
+        out += "\nShops\n";
+        for (const Shop &s : Shops()) {
+            out += "  " + MapName(s.map) + (s.flag ? Format(" (flag %03X)", s.flag) : "") + "\n    ";
+            for (size_t i = 0; i < s.wares.size(); i++) {
+                auto now = wares.find(s.wares[i].addr);
+                const Ware &w = now == wares.end() ? s.wares[i] : now->second;
+                out += Format("%s%s %X", i ? ", " : "", ItemName(w.item).c_str(), w.price);
+            }
+            out += "\n";
+        }
+    }
+    return out;
+}
+
+bool SaveText(const char *path, const std::string &text)
+{
+    FILE *f = std::fopen(path, "wb");
+    if (!f)
+        return false;
+    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+    return std::fclose(f) == 0 && ok;
+}
+
+} // namespace
+
+/* ---- interface ----------------------------------------------------------- */
+
+extern "C" bool TerraRandoInit(const uint8_t *rom, size_t size, const char *(*map_name)(int map))
+{
+    if (size < 0x400000)
+        return false;
+    s_rom.assign(rom, rom + 0x400000);
+    s_map_name = map_name;
+    for (const auto &g : kSafeGifts) {
+        if (B(g.site) != 0x02 || (B(g.site + 1) != 0x54 && B(g.site + 1) != 0x60) ||
+            B(g.site + 2) != g.item) {
+            s_rom.clear();
+            return false;
+        }
+    }
+    for (const auto &k : kKeyItem) {
+        if (k.site && (B(k.site) != 0x02 || B(k.site + 1) != 0x60 || B(k.site + 2) != k.item)) {
+            s_rom.clear();
+            return false;
+        }
+    }
+    for (const auto &s : kStar) {
+        if (!s.ours && (B(s.site) != 0x02 || B(s.site + 1) != 0x60 || B(s.site + 2) != kStarstone)) {
+            s_rom.clear();
+            return false;
+        }
+    }
+    LoadWorld();
+    FindStarts();
+    return true;
+}
+
+extern "C" void TerraRandoDefaults(TerraRandoSettings *s)
+{
+    *s = TerraRandoSettings();
+    std::snprintf(s->start, sizeof s->start, "all");
+    s->start_with_spear = s->start_with_box = true;
+    s->shuffle_world = s->shuffle_gifts = s->shuffle_magirocks = true;
+    s->shuffle_revivals = s->shuffle_key_items = true;
+    s->starstones = 5;
+    s->shuffle_shops = TERRA_SHOPS_ALL;
+    s->open_towers = s->skip_scenes = true;
+    s->scale_enemies = TERRA_SCALE_DOWN;
+}
+
+extern "C" int TerraRandoSettingCount(void) { return SET_COUNT; }
+extern "C" const char *TerraRandoSettingName(int i) { return kSettingName[i]; }
+
+extern "C" void TerraRandoSettingGet(const TerraRandoSettings *s, int i, char *out, size_t size)
+{
+    switch (i) {
+    case SET_START:
+        std::snprintf(out, size, "%s", s->start);
+        break;
+    case SET_CONTINENTS:
+        std::snprintf(out, size, "%d", s->start_continents);
+        break;
+    case SET_STARS:
+        std::snprintf(out, size, "%d", s->starstones);
+        break;
+    case SET_GEMS:
+        std::snprintf(out, size, "%d", s->start_gems);
+        break;
+    case SET_SHOPS:
+        std::snprintf(out, size, "%s", kShopMode[s->shuffle_shops]);
+        break;
+    case SET_SCALE:
+        std::snprintf(out, size, "%s", kScaleMode[s->scale_enemies]);
+        break;
+    default:
+        std::snprintf(out, size, "%s",
+                      *SettingSwitch(const_cast<TerraRandoSettings *>(s), i) ? "yes" : "no");
+    }
+}
+
+extern "C" bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, const char *value)
+{
+    int i = 0;
+    while (i < SET_COUNT && std::strcmp(kSettingName[i], name) != 0)
+        i++;
+    if (i == SET_COUNT)
+        return false;
+    const std::string v = value;
+    if (bool *on = SettingSwitch(s, i)) {
+        if (v != "yes" && v != "no")
+            return false;
+        *on = v == "yes";
+        return true;
+    }
+    if (i == SET_START) {
+        if (v != "off" && v != "underworld" && v != "all" && !StartById(v))
+            return false;
+        std::snprintf(s->start, sizeof s->start, "%s", value);
+        return true;
+    }
+    if (i == SET_SHOPS || i == SET_SCALE) {
+        for (int mode = 0; mode < 3; mode++) {
+            if (v == (i == SET_SHOPS ? kShopMode : kScaleMode)[mode]) {
+                (i == SET_SHOPS ? s->shuffle_shops : s->scale_enemies) = mode;
+                return true;
+            }
+        }
+        return false;
+    }
+    char *end;
+    const long n = std::strtol(value, &end, 10);
+    if (end == value || *end || n < 0 || n > (i == SET_GEMS ? 7999 : 5))
+        return false;
+    (i == SET_CONTINENTS ? s->start_continents : i == SET_STARS ? s->starstones : s->start_gems) = (int)n;
+    return true;
+}
+
+extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
+{
+    if (s->shuffle_world) {
+        s->skip_scenes = true;      /* the box may be in the elder's room */
+        if (!s->shuffle_revivals) {         /* the logic for them hangs on it */
+            s->shuffle_key_items = false;
+            s->starstones = 0;
+        }
+        return;
+    }
+    /* Nothing of this exists without the world items. */
+    std::snprintf(s->start, sizeof s->start, "off");
+    s->start_with_spear = s->start_with_box = s->start_with_portal = false;
+    s->portal_near_start = s->shuffle_revivals = s->shuffle_key_items = false;
+    s->start_continents = s->starstones = 0;
+}
+
+extern "C" int TerraRandoStartCount(void) { return (int)s_starts.size(); }
+extern "C" const char *TerraRandoStartId(int i) { return s_starts[i].id.c_str(); }
+extern "C" const char *TerraRandoStartLabel(int i) { return s_starts[i].label.c_str(); }
+
+extern "C" void TerraRandoContinents(uint8_t *mask)
+{
+    if (s_world.continent.empty())
+        std::memset(mask, 0, 0x10000);
+    else
+        std::memcpy(mask, s_world.continent.data(), 0x10000);
+}
+
+extern "C" uint32_t TerraRandoSeedId(const TerraRandoSettings *settings, const char *seed)
+{
+    TerraRandoSettings s = *settings;
+    TerraRandoNormalize(&s);
+    const uint64_t h = Hash(SeedKey(s, seed));
+    const uint32_t id = (uint32_t)(h ^ (h >> 32));
+    return id ? id : 1;
+}
+
+extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const char *seed,
+                                   const char *seed_path, const char *spoiler_path, char *error,
+                                   size_t error_size)
+{
+    if (s_rom.empty()) {
+        std::snprintf(error, error_size, "not the ROM this randomizer knows");
+        return false;
+    }
+    TerraRandoSettings s = *settings;
+    TerraRandoNormalize(&s);
+    const std::string key = SeedKey(s, seed);
+    const Setup setup = MakeSetup(s, key);
+    const std::vector<Place> empty = Places(s);
+    Setup su = setup;
+    std::vector<Place> places = empty;
+    /* An unlucky order can run out of places; then once more from scratch. */
+    const int kTries = 50;
+    bool filled = false;
+    if (!su.Above() || su.voyage || su.portal >= 0)
+        for (int n = 0; n < kTries && !filled; n++) {
+            su = setup;
+            places = empty;
+            filled = Fill(&places, &su, n ? key + Format("|%d", n) : key);
+        }
+    if (!filled) {
+        std::snprintf(error, error_size, su.Above() && s.shuffle_revivals && !HasCoast(*su.start)
+                                             ? "this start is cut off from the sea, choose another or turn Revivals off"
+                                             : "these settings leave no room for an item");
+        return false;
+    }
+    const std::map<int, Ware> wares = ShuffleShops(s.shuffle_shops, key);
+    if (!SaveText(seed_path, SeedText(places, wares, su, seed)) ||
+        !SaveText(spoiler_path, SpoilerText(places, wares, su, seed))) {
+        std::snprintf(error, error_size, "cannot write %s", seed_path);
+        return false;
+    }
+    return true;
+}

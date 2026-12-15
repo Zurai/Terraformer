@@ -8,6 +8,8 @@
  * the SDL_GL_SwapWindow wrapper (src/terra_gl_swap.c).
  */
 
+#include <stdbool.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -21,6 +23,13 @@ int TerraUiPollPause(int paused);
 /* After the machine is ready: load randomizer.ini and announce the menu. */
 void TerraUiMachineReady(void);
 void TerraUiShutdown(void);
+
+/* Makes a seed with the settings of the Randomizer menu and starts the new
+ * game with it (src/terra_newgame.h). False, with a message on the screen, if
+ * there is none with these settings. */
+bool TerraUiStartRandomizer(void);
+/* The seed typed in for the next new game, "" = random. */
+const char *TerraUiSeedName(void);
 
 /* Draws the overlay into the current back buffer. Called with the window's GL
  * context current, after the host has drawn the game and right before the

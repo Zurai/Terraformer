@@ -8,6 +8,8 @@
 #include "common_rtl.h"
 #include "snes_osd.h"
 #include "terra_maps.h"
+#include "terra_revive.h"
+#include "terra_rock.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_world.h"
@@ -40,9 +42,18 @@ static const char *const kContinent[6] = {
     "", "Eurasia", "South America", "Africa", "North America", "Australia",
 };
 
+#define HAS_BOX_FLAG   0x0FE
+#define SHIP_FLAG      0x0F4
+/* The airplane is no item: it stands wherever there is an airfield. These are
+ * the conditions $09 (Near East, Freedom) and $0F (Suncoast) of the tiles that
+ * draw them, $DA:0000. */
+#define AIRFIELDS_FLAG 0x409
+#define SUNCOAST_FLAG  0x40F
+
 static uint8 s_saved[6][10];
 static bool s_patched;
 static int s_last_map = -1;
+static bool s_new_seed;       /* the continents of the last one may still count */
 
 static void Put16(uint8 *p, int v)
 {
@@ -53,12 +64,26 @@ static void Put16(uint8 *p, int v)
 /* 1 collected, 0 not yet, -1 the seed does not place it. */
 static int Collected(uint16 item)
 {
-    int chest, tower;
-    if (!TerraSeedPlacedAt(item, &chest, &tower))
+    int key;
+    if (TerraSeedHas(item))
+        return 1;
+    switch (TerraSeedPlacedAt(item, &key)) {
+    case TERRA_PLACE_TOWER:
+        return TerraFlag(kTowers[key].flag);
+    case TERRA_PLACE_ROCK:
+        return TerraRockTaken(key);
+    case TERRA_PLACE_EVENT:
+        return TerraReviveDone(key);
+    case TERRA_PLACE_CHEST:
+        return TerraFlag(key + 0x500);   /* chest opened flag */
+    default:
         return -1;
-    if (tower > 0)
-        return TerraFlag(kTowers[tower].flag);
-    return TerraFlag(chest + 0x500);   /* chest opened flag */
+    }
+}
+
+int TerraItemCollected(uint16_t item)
+{
+    return Collected(item);
 }
 
 bool TerraTowerActive(void)
@@ -80,16 +105,67 @@ const char *TerraOurItemName(uint16_t item)
 {
     if (item == TERRA_ITEM_PORTAL)
         return "Portal";
+    if (item == TERRA_ITEM_BOX)
+        return "Box";
+    if (item == TERRA_ITEM_SHIP)
+        return "Ship";
+    if (item == TERRA_ITEM_PLANE)
+        return "Airplane";
+    if (item == TERRA_ITEM_MAGIROCK)
+        return "Magirock";
     if ((item & 0xFFF8u) == TERRA_ITEM_CONTINENT)
         return TerraContinentName(item & 7);
+    if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
+        return TerraReviveName(item & 7);
     return "?";
+}
+
+const char *TerraOurItemTextName(uint16_t item)
+{
+    static char name[24];
+    if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL) {
+        snprintf(name, sizeof name, "the %s", TerraOurItemName(item));
+        return name;
+    }
+    if (item == TERRA_ITEM_PORTAL)
+        return "the Portal";
+    if (item == TERRA_ITEM_BOX)
+        return "the Box";
+    if (item == TERRA_ITEM_SHIP)
+        return "the Ship";
+    if (item == TERRA_ITEM_PLANE)
+        return "the Airplane";
+    return TerraOurItemName(item);
+}
+
+static int s_cave_x = 208, s_cave_y = 141;
+
+/* The portal opens once the land it comes out on is there, else Ark would
+ * step out into the sea. */
+static bool PortalLandPresent(void)
+{
+    const int n = TerraWorldContinentAt(s_cave_x, s_cave_y);
+    return n == 0 || TerraContinentPresent(n);
 }
 
 const char *TerraOurItemMessage(uint16_t item)
 {
     static char msg[96];
-    if (item == TERRA_ITEM_PORTAL)
-        snprintf(msg, sizeof msg, "The portal to the surface is open!");
+    if (item == TERRA_ITEM_PORTAL && PortalLandPresent())
+        snprintf(msg, sizeof msg, "The portal is open!");
+    else if (item == TERRA_ITEM_PORTAL)
+        snprintf(msg, sizeof msg, "Portal: opens with %s",
+                 TerraContinentName(TerraWorldContinentAt(s_cave_x, s_cave_y)));
+    else if (item == TERRA_ITEM_MAGIROCK)
+        snprintf(msg, sizeof msg, "You found a Magirock.");
+    else if (item == TERRA_ITEM_BOX)
+        snprintf(msg, sizeof msg, "You found the box! SELECT opens it.");
+    else if (item == TERRA_ITEM_SHIP)
+        snprintf(msg, sizeof msg, "You found the ship!");
+    else if (item == TERRA_ITEM_PLANE)
+        snprintf(msg, sizeof msg, "You found the airplane! A on an airfield starts it.");
+    else if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
+        snprintf(msg, sizeof msg, "%s", TerraReviveMessage(item & 7));
     else
         snprintf(msg, sizeof msg, "%s rose from the sea!", TerraOurItemName(item));
     return msg;
@@ -107,13 +183,15 @@ const char *TerraOurItemMessage(uint16_t item)
  *   - the exit leads straight onto the overworld where 296 lets out,
  *   - walking back into that cave leads straight down again,
  *   - collecting it sets the story flags of the scenes this skips.
+ * A "portal" line in the seed moves the way out to another tile, where a cave
+ * mouth is drawn (on foot the cave in South America can only be reached from
+ * part of the Americas). The old cave then leads down as well.
  */
+#define MAP_CAVE           296         /* behind the cave mouth, while it is closed */
 #define PORTAL_FLAG        0x074
 #define PORTAL_ALT         0x81F046u   /* conditional exit of map 3 at (41,36) */
 #define PORTAL_TILE_X      208         /* the cave on the overworld (tile $65): */
 #define PORTAL_TILE_Y      141         /* 296 lets Ark out there, he walks a step down */
-#define PORTAL_SURFACE_X   3328
-#define PORTAL_SURFACE_Y   2272
 #define PORTAL_UNDER_X     656         /* below the Underworld entrance, as */
 #define PORTAL_UNDER_Y     592         /* 295's own way out leaves Ark */
 #define OW_TILE_X          0x0962u     /* player tile on the overworld, */
@@ -123,10 +201,27 @@ static uint8 s_portal_saved[10];
 static bool s_portal_patched;
 static bool s_portal_armed;
 
+static bool InCave(void)
+{
+    const int x = g_ram[OW_TILE_X], y = g_ram[OW_TILE_Y];
+    return (x == s_cave_x && y == s_cave_y) || (x == PORTAL_TILE_X && y == PORTAL_TILE_Y);
+}
+
 static void PortalPatch(bool on)
 {
+    if (on && TerraSeedPortal(&s_cave_x, &s_cave_y)) {
+        TerraWorldSetCave(s_cave_x, s_cave_y);
+    } else {
+        s_cave_x = PORTAL_TILE_X;
+        s_cave_y = PORTAL_TILE_Y;
+        TerraWorldSetCave(-1, 0);
+    }
+    if (s_portal_patched) {   /* the seed may have moved it */
+        memcpy(RomPtr(PORTAL_ALT), s_portal_saved, 10);
+        s_portal_patched = false;
+    }
     uint8 *p = RomPtr(PORTAL_ALT);
-    if (on && !s_portal_patched) {
+    if (on) {
         /* flag $0074, map $0127, dir 0, b490 $66, x 248, y 448 */
         if (p[0] != 0x74 || p[1] != 0x00 || p[2] != 0x27 || p[3] != 0x01) {
             fprintf(stderr, "[terra] portal: unexpected exit data at $81:F046, left alone\n");
@@ -137,14 +232,11 @@ static void PortalPatch(bool on)
         Put16(p + 2, MAP_OVERWORLD);
         p[4] = 0x00;
         p[5] = 0x55;   /* as 296's own exit onto the overworld */
-        Put16(p + 6, PORTAL_SURFACE_X);
-        Put16(p + 8, PORTAL_SURFACE_Y);
+        Put16(p + 6, s_cave_x * 16);
+        Put16(p + 8, (s_cave_y + 1) * 16);
         s_portal_patched = true;
         fprintf(stderr, "[terra] portal: Underworld exit leads straight to the overworld\n");
         fflush(stderr);
-    } else if (!on && s_portal_patched) {
-        memcpy(p, s_portal_saved, 10);
-        s_portal_patched = false;
     }
 }
 
@@ -164,8 +256,11 @@ static void PortalPoll(int map)
     const int got = Collected(TERRA_ITEM_PORTAL);
     if (got < 0 || !s_portal_patched)
         return;
-    if (TerraFlag(PORTAL_FLAG) != (got == 1))
-        TerraSetFlag(PORTAL_FLAG, got == 1);
+    if (!got && map == MAP_CAVE && prev != MAP_CAVE)
+        snes_osd_push("Closed: find the portal first", 5000);
+    const bool open = got == 1 && PortalLandPresent();
+    if (TerraFlag(PORTAL_FLAG) != open)
+        TerraSetFlag(PORTAL_FLAG, open);
     if (got != 1 || map != MAP_OVERWORLD) {
         s_portal_armed = false;
         return;
@@ -176,7 +271,7 @@ static void PortalPoll(int map)
      * after the portal Ark lands in the cave and walks a step out of it.
      * So: arm once Ark landed in the cave and then stood outside it;
      * walking back into the cave then leads down. */
-    const bool in_cave = g_ram[OW_TILE_X] == PORTAL_TILE_X && g_ram[OW_TILE_Y] == PORTAL_TILE_Y;
+    const bool in_cave = InCave();
     if (wait_landing) {
         if (in_cave)
             wait_landing = false;
@@ -190,19 +285,42 @@ static void PortalPoll(int map)
     }
 }
 
+/* The story may give ship and airplane, too: never take them away. */
+static void VehiclePoll(void)
+{
+    if (Collected(TERRA_ITEM_SHIP) == 1 && !TerraFlag(SHIP_FLAG))
+        TerraSetFlag(SHIP_FLAG, true);
+    if (Collected(TERRA_ITEM_PLANE) == 1 && !(TerraFlag(AIRFIELDS_FLAG) && TerraFlag(SUNCOAST_FLAG))) {
+        TerraSetFlag(AIRFIELDS_FLAG, true);
+        TerraSetFlag(SUNCOAST_FLAG, true);
+    }
+}
+
+static void OurItemCollected(uint16 item)
+{
+    if (item == TERRA_ITEM_PORTAL)
+        PortalCollected();
+    else if (item == TERRA_ITEM_BOX)
+        TerraSetFlag(HAS_BOX_FLAG, true);   /* the story takes it away later */
+    else if (item == TERRA_ITEM_MAGIROCK)
+        TerraRockAdd(1);
+}
+
 void TerraOurItemFromChest(uint16_t item)
 {
     snes_osd_push(TerraOurItemMessage(item), 5000);
-    if (item == TERRA_ITEM_PORTAL)
-        PortalCollected();
+    OurItemCollected(item);
 }
 
 /* ---- tower ends -------------------------------------------------------- */
 
 void TerraTowerInit(void)
 {
-    int chest, tower;
-    PortalPatch(TerraSeedPlacedAt(TERRA_ITEM_PORTAL, &chest, &tower));
+    int key;
+    PortalPatch(TerraSeedHas(TERRA_ITEM_PORTAL) ||
+                TerraSeedPlacedAt(TERRA_ITEM_PORTAL, &key) != TERRA_PLACE_NONE);
+
+    TerraWorldSetDocks(TerraSeedDocks(), TerraSeedDockCount());
 
     const bool want = TerraSeedTowerCount() > 0;
     for (int n = 1; n <= 5; n++) {
@@ -230,6 +348,7 @@ void TerraTowerInit(void)
         fflush(stderr);
     }
     s_patched = want;
+    s_new_seed = true;
 }
 
 static int Bcd(int v)
@@ -240,36 +359,42 @@ static int Bcd(int v)
     return out;
 }
 
-static void GiveTowerItem(int n)
+void TerraGiveItem(const char *from, uint16_t item)
 {
-    uint16 item;
     char msg[96];
-    if (!TerraSeedTower(n, &item))
-        return;
     if (TERRA_ITEM_IS_OURS(item)) {
-        /* Nothing to hand out: the tower flag is what counts. */
+        /* Nothing for the inventory: the place's flag is what counts. */
         snprintf(msg, sizeof msg, "%s", TerraOurItemMessage(item));
-        if (item == TERRA_ITEM_PORTAL)
-            PortalCollected();
+        OurItemCollected(item);
     } else if (item & TERRA_ITEM_GEMS) {
         int gems = Bcd(item & 0x7FFF);
         TerraSetGems(TerraGems() + gems);
-        snprintf(msg, sizeof msg, "Tower %d: %d gems", n, gems);
+        snprintf(msg, sizeof msg, "%s: %d gems", from, gems);
     } else if (item < TERRA_ITEM_COUNT) {
         int have = TerraInvCount(item);
         if (have < TerraInvMaxCount(item) && TerraInvSet(item, have + 1))
-            snprintf(msg, sizeof msg, "Tower %d: %s", n, TerraItemName(item));
+            snprintf(msg, sizeof msg, "%s: %s", from, TerraItemName(item));
         else
-            snprintf(msg, sizeof msg, "Tower %d: %s (no room)", n, TerraItemName(item));
+            snprintf(msg, sizeof msg, "%s: %s (no room)", from, TerraItemName(item));
     } else {
-        snprintf(msg, sizeof msg, "Tower %d: unknown item $%04X", n, item);
+        snprintf(msg, sizeof msg, "%s: unknown item $%04X", from, item);
     }
     snes_osd_push(msg, 5000);
     FILE *log = TerraItemLog();
     if (log) {
-        fprintf(log, "tower %d item=%04X (%s)\n", n, item, msg);
+        fprintf(log, "place %s item=%04X (%s)\n", from, item, msg);
         fflush(log);
     }
+}
+
+static void GiveTowerItem(int n)
+{
+    uint16 item;
+    char from[16];
+    if (!TerraSeedTower(n, &item))
+        return;
+    snprintf(from, sizeof from, "Tower %d", n);
+    TerraGiveItem(from, item);
 }
 
 void TerraTowerPoll(void)
@@ -288,11 +413,17 @@ void TerraTowerPoll(void)
     }
     s_last_map = map;
     PortalPoll(map);
+    VehiclePoll();
+    TerraWorldPoll(map);
 
     /* Sink or raise continents while the overworld is not on screen, so
-     * it reads the new tiles the next time it loads. */
-    if (s_patched && map != MAP_OVERWORLD && map != MAP_FLIGHT && TerraWorldReady()) {
+     * it reads the new tiles the next time it loads. Only a save state with
+     * another seed can make that too late; then at least what is drawn from
+     * now on is right. */
+    if ((s_new_seed || (s_patched && map != MAP_OVERWORLD && map != MAP_FLIGHT)) &&
+        TerraWorldReady()) {
         unsigned mask = 0;
+        s_new_seed = false;
         for (int n = 1; n <= 5; n++)
             if (!TerraContinentPresent(n))
                 mask |= 1u << n;

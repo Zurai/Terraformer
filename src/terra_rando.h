@@ -1,0 +1,76 @@
+#ifndef TERRA_RANDO_H
+#define TERRA_RANDO_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/*
+ * The randomizer itself: makes a seed file (format: src/terra_seed.h) and its
+ * spoiler log from settings and a seed name. Knows nothing of the running
+ * game: everything comes from the ROM it is given, so the same code also runs
+ * as a command line tool (tools/rando/cli.cpp). The independent check of what
+ * it makes is tools/rando/verify.py.
+ *
+ * The same seed name, settings and TERRA_RANDO_VERSION give the same seed on
+ * every computer.
+ */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Raise whenever the same seed name would give another result than before. */
+#define TERRA_RANDO_VERSION 12
+
+enum { TERRA_SHOPS_OFF, TERRA_SHOPS_GEAR, TERRA_SHOPS_ALL };
+
+typedef struct TerraRandoSettings {
+    char start[16];         /* off, underworld, all, or an id: 190, o190 */
+    bool start_with_spear, start_with_box, start_with_portal;
+    bool portal_near_start; /* overworld start: the portal's cave stands near it */
+    int start_continents;   /* 0-5 */
+    int start_gems;         /* 0-7999 */
+    bool shuffle_world;     /* towers, continents, portal, box */
+    bool shuffle_revivals;  /* plants, birds, wind, animals, humans (terra_revive.h) */
+    bool shuffle_key_items; /* kKeyItem: Giant Leaves, Holy Seal, ... */
+    int starstones;         /* 0-5: so many open the airship (terra_star.h); 0: no goal */
+    bool shuffle_gifts, shuffle_magirocks;
+    int shuffle_shops;      /* TERRA_SHOPS_... */
+    bool open_towers, skip_scenes;
+    int scale_enemies;      /* TERRA_SCALE_... (terra_scale.h) */
+} TerraRandoSettings;
+
+/* rom: the 4 MB of the EU ROM, unpatched; it is copied. map_name gives the
+ * names for the spoiler log. False if the ROM is not the one expected. */
+bool TerraRandoInit(const uint8_t *rom, size_t size, const char *(*map_name)(int map));
+
+void TerraRandoDefaults(TerraRandoSettings *s);
+/* Settings by name, as they stand in seed files and randomizer.ini. */
+int TerraRandoSettingCount(void);
+const char *TerraRandoSettingName(int i);
+void TerraRandoSettingGet(const TerraRandoSettings *s, int i, char *out, size_t size);
+/* False for an unknown name or a value that does not fit. */
+bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, const char *value);
+/* Settings that exclude each other: what the generator will really use. */
+void TerraRandoNormalize(TerraRandoSettings *s);
+
+/* Every place a game can begin, for the menu. */
+int TerraRandoStartCount(void);
+const char *TerraRandoStartId(int i);
+const char *TerraRandoStartLabel(int i);
+
+/* Continent 0-5 of every overworld tile, 256 x 256 (src/terra_world.c). */
+void TerraRandoContinents(uint8_t *mask);
+
+/* The number a seed is known by: seeds/<id>.txt, and in the save. Never 0. */
+uint32_t TerraRandoSeedId(const TerraRandoSettings *s, const char *seed);
+/* Writes both files. False: error holds why. */
+bool TerraRandoGenerate(const TerraRandoSettings *s, const char *seed, const char *seed_path,
+                        const char *spoiler_path, char *error, size_t error_size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

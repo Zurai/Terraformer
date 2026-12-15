@@ -18,8 +18,9 @@
  * sits at $38:$36 - 3. That ROM address is the key in the seed file
  * ("gift <site> <item>"), in $C0-$FF bank form.
  *
- * Only inventory items are handed over: a seed value with bit 15 (money)
- * is ignored here, because these commands always add to the inventory.
+ * Only inventory items are handed over: a seed value with bit 15 (money) or
+ * bit 14 (randomizer-only item) is ignored here, because these commands
+ * always add to the inventory.
  *
  *   TERRA_GIFT_ITEM=<hex>   test override: every gift gives this item
  *   TERRA_CHEST_LOG=1       gifts are logged to chest_log.txt as well
@@ -32,13 +33,13 @@
 #include <stdlib.h>
 
 #include "mod_hook.h"
+#include "terra_revive.h"
 #include "terra_seed.h"
 
 #define TERRA_GIFT_SILENT_PC  0x8099F3u
 #define TERRA_GIFT_TEXT_PC    0x809A0Cu
 
 static int s_override = -1;
-static bool s_enabled = true;   /* menu: Randomizer > on/off */
 
 static uint32 GiftSite(const CpuState *cpu)
 {
@@ -62,10 +63,11 @@ static uint32 GiftHook(CpuState *cpu, const char *kind)
     if (s_override >= 0) {
         given = (uint16)s_override;
         source = "override";
-    } else if (s_enabled && TerraSeedGift(site, &seeded) && !(seeded & 0x8000)) {
+    } else if (TerraSeedGift(site, &seeded) && !(seeded & 0xC000)) {
         given = (uint16)(seeded & 0xFF);
         source = "seed";
     }
+    TerraReviveGift(site);
     cpu->A = given;
     cpu->_flag_N = 0;
     cpu->_flag_Z = (given == 0) ? 1 : 0;
@@ -98,17 +100,7 @@ void TerraGiftInstall(void)
     if (item && item[0])
         s_override = (int)(strtol(item, NULL, 16) & 0xFF);
     TerraSeedLoad();
-    /* Always armed, like the chest hook: the menu toggles seed and log. */
+    /* Always armed, like the chest hook. */
     snes_mod_hook_arm(TERRA_GIFT_SILENT_PC, true);
     snes_mod_hook_arm(TERRA_GIFT_TEXT_PC, true);
-}
-
-void TerraGiftSetEnabled(bool on)
-{
-    s_enabled = on;
-}
-
-bool TerraGiftEnabled(void)
-{
-    return s_enabled;
 }

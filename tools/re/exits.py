@@ -50,13 +50,13 @@ class Rom:
         return self.d[o] | (self.d[o + 1] << 8)
 
 
-def exits(rom, m):
+def exits(rom, m, most=256):     # the overworld has 87
     ptr = rom.w(EXIT_TABLE + 2 * m)
     if ptr < 0x8000:
         return []
     a = 0x810000 | ptr
     out = []
-    for _ in range(64):
+    for _ in range(most):
         if rom.b(a) == 0xFF:
             break
         e = dict(src=m, x=rom.b(a), y=rom.b(a + 1), w=rom.b(a + 2), h=rom.b(a + 3),

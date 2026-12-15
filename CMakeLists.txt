@@ -49,16 +49,43 @@ add_executable(TerranigmaSNESRecomp
     src/terra_maps.c
     src/terra_state.c
     src/terra_world.c
+    src/terra_look.c
     src/terra_tower.c
+    src/terra_story.c
+    src/terra_rock.c
+    src/terra_shop.c
+    src/terra_scale.c
+    src/terra_revive.c
+    src/terra_star.c
     src/terra_editor.cpp
     src/terra_seed.c
+    src/terra_rando.cpp
+    src/terra_newgame.c
+    src/terra_select.c
     src/gen_stubs.c
 )
+
+# The seed generator on its own, for tools/rando/verify.py. Not part of a
+# normal build: cmake --build <build> --target terra_rando
+add_executable(terra_rando EXCLUDE_FROM_ALL tools/rando/cli.cpp src/terra_rando.cpp)
+target_include_directories(terra_rando PRIVATE src)
+target_compile_definitions(terra_rando PRIVATE
+    TERRA_MAP_NAMES="${CMAKE_SOURCE_DIR}/data/maps.txt")
 
 # The in-game overlay (src/terra_ui.cpp) draws itself right before each buffer
 # swap: the framework's OpenGL presenter has no hook between drawing the game
 # and SDL_GL_SwapWindow, so the link wraps that one call
 # (src/terra_gl_swap.c) instead of patching the snesrecomp submodule.
+# A window program: no console opens beside the game. Its messages go to
+# logs/session-*.log; a logging.ini next to the executable with
+#   [Logging]
+#   Console=1
+# brings the console back.
+if(WIN32)
+    set_target_properties(TerranigmaSNESRecomp PROPERTIES WIN32_EXECUTABLE TRUE)
+    target_sources(TerranigmaSNESRecomp PRIVATE ${SNESRECOMP_ROOT}/runner/src/desktop/winmain.c)
+endif()
+
 # GNU ld / lld only; without the wrap the menu reports that it cannot draw.
 if(NOT MSVC)
     target_sources(TerranigmaSNESRecomp PRIVATE src/terra_gl_swap.c)

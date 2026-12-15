@@ -1,0 +1,60 @@
+#ifndef TERRA_NEWGAME_H
+#define TERRA_NEWGAME_H
+
+#include <stdbool.h>
+
+#include "cpu_state.h"
+#include "types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * Which seed a game belongs to, and the choice at "New Game".
+ *
+ * Every save has its own seed. Its number (TerraRandoSeedId) stands in six
+ * bytes of the part of RAM that the game saves and never uses ($07D3-$07D8:
+ * the number, then a check word), so it goes wherever the save goes: into
+ * the slot, through "Copy Data", into save states and the rewind. Zero, as in
+ * every save of the vanilla game, means a normal game. Whenever the number in
+ * RAM changes, that seed's file (seeds/<number>.txt) is loaded and the ROM
+ * patched for it, or back to the vanilla game.
+ *
+ * On the save screen every new game comes through $87:822F ("New Game" and
+ * empty slots). There the game goes on showing the save screen, drawn as
+ * "Select Game" (terra_select.h): left and right choose between the normal
+ * game and the randomizer, A starts it, B goes back to the list. The seed is
+ * made when the randomizer is started.
+ *
+ * Dev switches: with TERRA_SEED set that file counts for every game and
+ * nothing is asked. TERRA_NEW_GAME=normal or =<seed name> answers the
+ * question by itself (automation; see terra_ui.cpp).
+ */
+
+void TerraNewGameInstall(void);
+
+/* Once per frame: follows the number. */
+void TerraNewGamePoll(void);
+void TerraNewGameStateLoaded(void);
+
+/* Draws the picture while "Select Game" is up, else returns false. */
+bool TerraNewGameDraw(void);
+
+/* "Select Game" is up and waits for an answer. */
+bool TerraNewGameWaiting(void);
+void TerraNewGameStart(uint32 seed_id);     /* 0: normal game */
+
+/* Gives the running game a seed, e.g. one that was made elsewhere. */
+void TerraNewGameAdopt(uint32 seed_id);
+
+/* mod_hooks in bank $87, see recomp/bankc7.cfg. */
+uint32 TerraNewGameIdle(CpuState *cpu, uint32 pc24);
+uint32 TerraNewGameAsk(CpuState *cpu, uint32 pc24);
+uint32 TerraNewGameReady(CpuState *cpu, uint32 pc24);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

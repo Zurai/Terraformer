@@ -38,7 +38,10 @@
 #include "terra_chest.h"
 #include "terra_cop_trace.h"
 #include "terra_gift.h"
+#include "terra_newgame.h"
 #include "terra_region.h"
+#include "terra_rock.h"
+#include "terra_story.h"
 
 static void GameInitialize(void)
 {
@@ -49,6 +52,15 @@ static void GameInitialize(void)
     /* Chest hook: logging / test override, off unless configured. */
     TerraChestInstall();
     TerraGiftInstall();
+    TerraStoryInstall();
+    TerraRockInstall();
+    TerraNewGameInstall();
+}
+
+static void GameStateLoaded(uint32_t version)
+{
+    snes_beam_frame_driver_state_loaded(version);
+    TerraNewGameStateLoaded();  /* it may be of a game with another seed */
 }
 
 void GameRunOneFrame(void)
@@ -58,7 +70,8 @@ void GameRunOneFrame(void)
 
 void GameDrawPpuFrame(void)
 {
-    snes_beam_frame_driver_draw_ppu_frame();
+    if (!TerraNewGameDraw())
+        snes_beam_frame_driver_draw_ppu_frame();
 }
 
 void GameSessionReset(void)
@@ -80,7 +93,7 @@ const RtlGameInfo kGameInfo = {
     .hardware_reset = &GameSessionReset,
     .state_save_extra = &snes_beam_frame_driver_state_save,
     .state_load_extra = &snes_beam_frame_driver_state_load,
-    .on_state_loaded = &snes_beam_frame_driver_state_loaded,
+    .on_state_loaded = &GameStateLoaded,
     .snapshot_guard_identity = &snes_beam_frame_driver_state_identity,
     .snapshot_preflight = &snes_beam_frame_driver_state_preflight,
 };
