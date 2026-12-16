@@ -51,30 +51,45 @@ static void PutWord(uint32 addr, int v)
 
 /* like: the item whose picture it has; name: if its own is too long here. */
 static const struct { uint16 item; uint8 like; const char *name; } kOurs[] = {
-    {TERRA_ITEM_CONTINENT | 1, 0x37}, {TERRA_ITEM_CONTINENT | 2, 0x37, "S. Amer."},
+    {TERRA_ITEM_CONTINENT | 1, 0x37}, {TERRA_ITEM_CONTINENT | 2, 0x37, "S. America"},
     {TERRA_ITEM_CONTINENT | 3, 0x37},
-    {TERRA_ITEM_CONTINENT | 4, 0x37, "N. Amer."},
-    {TERRA_ITEM_CONTINENT | 5, 0x37, "Austral."},                                           /* Sapphire */
+    {TERRA_ITEM_CONTINENT | 4, 0x37, "N. America"},
+    {TERRA_ITEM_CONTINENT | 5, 0x37},                                                       /* Sapphire */
     {TERRA_ITEM_PORTAL, 0x38}, {TERRA_ITEM_BOX, 0x7A}, {TERRA_ITEM_SHIP, 0x38},             /* Black Opal */
-    {TERRA_ITEM_PLANE, 0x38}, {TERRA_ITEM_BOMBS, 0x48, "7 Bombs"},
+    {TERRA_ITEM_PLANE, 0x38}, {TERRA_ITEM_BOMBS, 0x48},
     {TERRA_ITEM_REVIVAL | 1, 0x3A}, {TERRA_ITEM_REVIVAL | 2, 0x3A}, {TERRA_ITEM_REVIVAL | 3, 0x3A},
     {TERRA_ITEM_REVIVAL | 4, 0x3A}, {TERRA_ITEM_REVIVAL | 5, 0x3A},                         /* Topaz */
     {TERRA_ITEM_MAGIROCK, 0x55},
 };
 #define OURS (int)(sizeof kOurs / sizeof kOurs[0])
 
-/* A shop has room for eight letters, spaces not counted; more of them overwrite
- * the first. */
+/* A shop has room for eleven letters, spaces not counted; more of them
+ * overwrite the first. */
 static const struct { uint8 item; const char *name; } kShort[] = {
-    {0x17, "STR Pot."}, {0x18, "DEF Pot."}, {0x19, "Luck Pot."}, {0x1A, "Life Pot."},
-    {0x33, "SnowLeaf"}, {0x36, "Bell"}, {0x3F, "Dewdrop"}, {0x43, "DogWhstl"}, {0x49, "Anchor"},
-    {0x4A, "EngaRing"}, {0x4C, "StrStone"}, {0x7C, "GiantLvs"}, {0x7D, "Claws"},
+    {0x33, "Snow Leaf"}, {0x4A, "Engag. Ring"},
 };
+
+/* The game has room for eight: 16 tiles each from tile $C0 on. Behind that
+ * come pictures that some maps need, but the last three places are free in
+ * every map with a shop. */
+#define LETTERS        0x92A42Au   /* how many, in the text that names a ware */
+#define LETTERS_OURS   16
+#define LETTER_PLACE   0x09A5u
+#define LETTER_PLACES  0x09A3u
+
+uint32 TerraShopLetter(CpuState *cpu, uint32 pc24)
+{
+    (void)cpu;
+    (void)pc24;
+    if (g_ram[LETTER_PLACES] == LETTERS_OURS && g_ram[LETTER_PLACES - 1] == 0x4C && g_ram[LETTER_PLACE] == 8)
+        g_ram[LETTER_PLACE] = 13;
+    return 0;
+}
 
 /* These and sums of money get an id as they come; no map has more than two
  * checks. */
 #define SPARES      2
-#define SPARE_ROOM  13
+#define SPARE_ROOM  15
 #define MONEY_LIKE  0x39        /* Ruby */
 static uint16 s_spare[SPARES];
 static int s_spares_at;         /* where their names go, in bank $D2 */
@@ -121,6 +136,28 @@ static int ShownAs(uint16 item)
         return FIRST_ID + OURS + i;
     }
     return -1;
+}
+
+/* A = where the picked ware's name begins; a long one starts further left near
+ * the right edge of the picture. */
+uint32 TerraShopNameAt(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    if (!TerraSeedStallCount())
+        return 0;
+    const int id = g_ram[0x0DD0];
+    int length = 0;
+    if (id >= FIRST_ID && id < FIRST_ID + OURS + SPARES) {
+        const uint8 *p = RomPtr(0xD20000u | (unsigned)Word(NAMES_TEXT + 2u * (unsigned)id));
+        while (length < SPARE_ROOM && p[length] != 0xD4)
+            length++;
+    } else {
+        length = (int)strlen(TerraItemName(id));
+    }
+    const int last = 244 - 12 * length;
+    if (cpu->A > last && last > 0)
+        cpu->A = (uint16)last;
+    return 0;
 }
 
 static void NameOurs(void)
@@ -208,6 +245,7 @@ void TerraShopInit(void)
     }
     memcpy(s_wares, rom, sizeof s_wares);
     *RomPtr(MAGE_TALKS) = TerraSeedStallCount() ? 0x80 : 0xD0;      /* BRA, BNE */
+    *RomPtr(LETTERS) = TerraSeedStallCount() ? LETTERS_OURS : 8;
     if (TerraSeedStallCount())
         NameOurs();
     s_map = -1;                 /* TerraShopPoll puts the checks in */
@@ -339,7 +377,8 @@ uint32 TerraShopSell(CpuState *cpu, uint32 pc24)
 
 void TerraShopInstall(void)
 {
-    static const uint32 kHook[] = {0x92E34Du, 0x92E3EEu, 0x92E4BCu, 0x92E6E7u, 0x92E729u, 0x92E78Du, 0x92E795u};
+    static const uint32 kHook[] = {0x92E34Du, 0x92E3EEu, 0x92E4BCu, 0x92E6E7u, 0x92E729u, 0x92E78Du,
+                                   0x92E795u, 0x92E85Du, 0x8590E9u};
     for (int i = 0; i < (int)(sizeof kHook / sizeof kHook[0]); i++)
         snes_mod_hook_arm(kHook[i], true);
 }
