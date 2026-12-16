@@ -119,11 +119,13 @@ static void Label(TerraCheck *c)
 {
     uint16 item;
     int price;
-    if (c->name->kind == 's' && TerraShopSeen(c->name->key) && TerraSeedShop(c->name->key, &item, &price))
+    if (c->name->kind != 's' || !TerraShopSeen(c->name->key) || !TerraSeedShop(c->name->key, &item, &price))
+        snprintf(c->label, sizeof c->label, "%s", c->name->name);
+    else if (item & TERRA_ITEM_GEMS)
+        snprintf(c->label, sizeof c->label, "%s: %X Gems for %X", c->name->name, item & 0x7FFFu, (unsigned)price);
+    else
         snprintf(c->label, sizeof c->label, "%s: %s %X", c->name->name,
                  TERRA_ITEM_IS_OURS(item) ? TerraOurItemName(item) : TerraItemName(item), (unsigned)price);
-    else
-        snprintf(c->label, sizeof c->label, "%s", c->name->name);
 }
 
 void TerraChecksUpdate(void)

@@ -231,8 +231,7 @@ static void ReadSeedFile(void)
             s_ware[s_ware_count++] = (TerraWare){a, (int)b, (int)price, (int)limit};
         } else if (Keyword(&p, "shop")) {
             unsigned price;
-            if (sscanf(p, "%x %x %x", &a, &b, &price) != 3 || !a || a >= TERRA_MAX_SHOPS || price > 0x9999 ||
-                (b & TERRA_ITEM_GEMS)) {
+            if (sscanf(p, "%x %x %x", &a, &b, &price) != 3 || !a || a >= TERRA_MAX_SHOPS || price > 0x9999) {
                 fprintf(stderr, "terra: %s:%d: bad shop line\n", path, lineno);
                 continue;
             }

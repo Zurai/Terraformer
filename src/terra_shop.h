@@ -23,8 +23,8 @@ extern "C" {
  * gems only, even in a magic shop, and is sold once. Some shops share a list,
  * so the items are put there when Ark is in the shop's map.
  *
- * What is no item of the game (a continent, the ship) is shown as one of the
- * ids $1B-$29, which the game has no use for; we give them name and icon.
+ * What is no item of the game (a continent, the ship, money) is shown as one of the
+ * ids $1B-$2C, which the game has no use for; we give them name and icon.
  */
 
 /* Patches the wares as the seed asks. After the seed is (re)loaded. */

@@ -412,8 +412,6 @@ def check_settings(seed, far, all_starts):
 
 def fits(place, item):
     """Gifts always add to the inventory: no money, no item of our own."""
-    if place.kind == "shop":
-        return not item & GEMS and item != MAGIROCK and item not in (0x10, 0x11, 0x12, 0x13)
     return place.kind != "gift" or not item & 0xC000
 
 
@@ -425,7 +423,13 @@ def shop_places(rom, seed):
         assert not seed.stalls and not seed.prices, "checks in shops"
         return gone
     assert set(seed.prices) == set(SHOPS) and \
-        all(p.isdigit() and 50 <= int(p) <= 600 for p in seed.prices.values()), "prices"
+        all(p.isdigit() and 10 <= int(p) <= 600 for p in seed.prices.values()), "prices"
+    for n, price in seed.prices.items():
+        item = seed.items["shop", n]
+        filler = item & GEMS or item == MAGIROCK or item in (0x10, 0x11, 0x12, 0x13)
+        assert not filler or seed.settings["shop_no_fillers"] == "no", f"filler in shop {n}"
+        assert int(price) >= 50 or item & GEMS, "too cheap"
+        assert not item & GEMS or 2 * int(price) <= int(f"{item & 0x7FFF:X}"), "money costs too much"
     left = dict(seed.stalls)
     for n, (_, _, where) in SHOPS.items():
         for m, magic, before in where:

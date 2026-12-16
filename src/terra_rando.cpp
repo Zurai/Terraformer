@@ -982,13 +982,13 @@ void FindStarts()
 enum {
     SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD,
     SET_REVIVALS, SET_KEYS, SET_STARS, SET_DRYVALE, SET_BOMBS, SET_GIFTS,
-    SET_MAGIROCKS, SET_SHOPS, SET_SHOP_CHECKS, SET_TOWERS, SET_SCENES, SET_SCALE, SET_COUNT
+    SET_MAGIROCKS, SET_SHOPS, SET_SHOP_CHECKS, SET_SHOP_FILLERS, SET_TOWERS, SET_SCENES, SET_SCALE, SET_COUNT
 };
 const char *const kSettingName[SET_COUNT] = {
     "random_start", "start_with_spear", "start_with_box", "start_with_portal", "portal_near_start",
     "start_continents", "start_gems", "shuffle_world", "shuffle_revivals", "shuffle_key_items", "starstones",
     "skip_dryvale", "time_bombs", "shuffle_gifts",
-    "shuffle_magirocks", "shuffle_shops", "shop_checks", "open_towers", "skip_scenes",
+    "shuffle_magirocks", "shuffle_shops", "shop_checks", "shop_no_fillers", "open_towers", "skip_scenes",
     "scale_enemies",
 };
 const char *const kShopMode[] = {"off", "gear", "all"};
@@ -1009,6 +1009,7 @@ bool *SettingSwitch(TerraRandoSettings *s, int i)
     case SET_GIFTS: return &s->shuffle_gifts;
     case SET_MAGIROCKS: return &s->shuffle_magirocks;
     case SET_SHOP_CHECKS: return &s->shop_checks;
+    case SET_SHOP_FILLERS: return &s->shop_no_fillers;
     case SET_TOWERS: return &s->open_towers;
     case SET_SCENES: return &s->skip_scenes;
     default: return nullptr;
@@ -1128,6 +1129,7 @@ struct Place {
     unsigned need = 0;
     int map = 0;            /* chests and crystals */
     int price = 0;          /* shops: gems, BCD */
+    bool picky = false;     /* shops: no fillers */
 };
 
 const char kKindLetter[] = "tcrges";     /* of every Kind */
@@ -1255,13 +1257,18 @@ std::vector<int> Bombs(const TerraRandoSettings &s)
                                                 : std::vector<int>(kBombCount, kTimeBomb);
 }
 
-/* Gifts always add to the inventory: no money, no item of our own. Nobody
- * sells money, and Magirocks or what is cheap in every shop would be dull
- * things to buy there. */
+/* What "shop_no_fillers" keeps out of the shops: gems, Magirocks, Bulbs and
+ * P. Cures. */
+bool Filler(int item)
+{
+    return (item & kGems) || item == kMagirock || (item >= 0x10 && item <= 0x13);
+}
+
+/* Gifts always add to the inventory: no money, no item of our own. */
 bool Fits(const Place &p, int item)
 {
-    if (p.kind == kShopWare)
-        return !(item & kGems) && item != kMagirock && !(item >= 0x10 && item <= 0x13);
+    if (p.picky && Filler(item))
+        return false;
     return p.kind != kGift || !(item & (kGems | kOurs));
 }
 
@@ -1482,9 +1489,10 @@ bool Fill(std::vector<Place> *places, Setup *setup, const std::string &key)
         if (su.settings.shuffle_revivals && !FillRevivals(places, &pool, su, &rng))
             return false;
     }
-    /* Gifts first, they take the fewest items; then the shops. */
-    rng.Shuffle(pool);
+    /* Gifts first, they take the fewest items; then the shops. What one turn
+     * could not take must not be the first choice of the next. */
     for (int turn = 0; turn < 3; turn++) {
+        rng.Shuffle(pool);
         for (Place &p : *places) {
             if (p.item >= 0 || turn != (p.kind == kGift ? 0 : p.kind == kShopWare ? 1 : 2))
                 continue;
@@ -1741,6 +1749,7 @@ extern "C" void TerraRandoDefaults(TerraRandoSettings *s)
     s->starstones = 5;
     s->shuffle_shops = TERRA_SHOPS_ALL;
     s->shop_checks = true;
+    s->shop_no_fillers = false;
     s->open_towers = s->skip_scenes = true;
     s->scale_enemies = TERRA_SCALE_DOWN;
 }
@@ -1817,6 +1826,8 @@ extern "C" bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, co
 
 extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
 {
+    if (!s->shop_checks)
+        s->shop_no_fillers = false;
     if (s->shuffle_world) {
         s->skip_scenes = true;      /* the box may be in the elder's room */
         if (!s->shuffle_revivals) {         /* the logic for them hangs on it */
@@ -1978,6 +1989,7 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
             if (p.kind == kShopWare && p.key == shop.key) {
                 const int tens = shop.dear ? 10 + prices.Below(51) : 5 + prices.Below(26);
                 p.price = (tens / 10 % 10) << 8 | (tens % 10) << 4;
+                p.picky = s.shop_no_fillers;
             }
     Setup su = setup;
     std::vector<Place> places = empty;
@@ -1996,6 +2008,11 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
                                              : "these settings leave no room for an item");
         return false;
     }
+    for (Place &p : places)         /* money costs half of itself at most */
+        if (p.kind == kShopWare && (p.item & kGems)) {
+            const int tens = std::max(1, std::atoi(Format("%X", p.item & 0x7FFF).c_str()) / 20);
+            p.price = std::min(p.price, (int)std::strtol(Format("%d0", tens).c_str(), nullptr, 16));
+        }
     if (!SaveText(seed_path, SeedText(places, wares, stalls, su, seed)) ||
         !SaveText(spoiler_path, SpoilerText(places, wares, stalls, su, seed))) {
         std::snprintf(error, error_size, "cannot write %s", seed_path);

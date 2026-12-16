@@ -30,7 +30,7 @@
  *   rock  <n> <item>        what Magirock crystal n gives (terra_rock.h)
  *   ware  <address> <item> <price> <limit>
  *                           what a shop sells (terra_shop.h)
- *   shop  <n> <item> <price> shop n sells this once (no gems)
+ *   shop  <n> <item> <price> shop n sells this once
  *   stall <head> <n> <address>
  *                           it lies there in the list of this shop head
  *   portal <x> <y>          where the portal comes out on the overworld

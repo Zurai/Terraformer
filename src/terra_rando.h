@@ -41,6 +41,7 @@ typedef struct TerraRandoSettings {
     bool shuffle_gifts, shuffle_magirocks;
     int shuffle_shops;      /* TERRA_SHOPS_... */
     bool shop_checks;       /* one ware of each shop is a place of the seed */
+    bool shop_no_fillers;   /* but no Bulbs, P. Cures, Magirocks or gems there */
     bool open_towers, skip_scenes;
     int scale_enemies;      /* TERRA_SCALE_... (terra_scale.h) */
 } TerraRandoSettings;

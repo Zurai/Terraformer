@@ -579,6 +579,11 @@ void NewGamePage()
                      "28 shops sell one thing that can be anything, once and for gems only:\n"
                      "50 to 300 in the first ones, 100 to 600 in the towns. Their other wares\n"
                      "stay as above.");
+    ImGui::BeginDisabled(!r->shop_checks);
+    changed |= Check("Remove Bulbs, P. Cures, Magirocks, gems", &r->shop_no_fillers,
+                     "From the shops: the one thing of the seed that a shop sells is then none\n"
+                     "of these. The other wares stay, also the Bulbs and P. Cures among them.");
+    ImGui::EndDisabled();
 
     NextColumn(columns);
     Group("Start");
