@@ -103,7 +103,8 @@ const float kBaseFontPx = 18.0f;
 struct Settings {
     TerraRandoSettings rando = {}; /* for new games */
     bool pause = true;
-    bool armor_colors = true; /* Ark in the colors of his armor */
+    int ark_look = TERRA_LOOK_ARMOR; /* the colors of his clothes */
+    uint32_t ark_colors[TERRA_PARTS] = {kTerraArkColors[0], kTerraArkColors[1], kTerraArkColors[2]};
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
@@ -136,6 +137,8 @@ struct ContextScope {
     ~ContextScope() { ImGui::SetCurrentContext(prev); }
 };
 
+const char *const kLookKeys[TERRA_LOOKS] = {"original", "armor", "custom"};
+
 /* ── Settings file ─────────────────────────────────────────────────────── */
 
 void SaveSettings()
@@ -154,7 +157,11 @@ void SaveSettings()
     std::fprintf(f,
         "\n"
         "[Enhancements]\n"
-        "ArmorColors = %d\n"
+        "# original, armor or custom: the three colors below\n"
+        "ArkColors = %s\n"
+        "ArkTrousers = %06X\n"
+        "ArkShoulders = %06X\n"
+        "ArkHair = %06X\n"
         "LessSlowdown = %d\n"
         "\n"
         "[Menu]\n"
@@ -164,11 +171,18 @@ void SaveSettings()
         "Scale = %d\n"
         "# Button of the controller that opens it, - = none\n"
         "PadButton = %s\n",
-        s_settings.armor_colors ? 1 : 0, s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
+        kLookKeys[s_settings.ark_look], (unsigned)s_settings.ark_colors[TERRA_PART_TROUSERS],
+        (unsigned)s_settings.ark_colors[TERRA_PART_SHOULDERS], (unsigned)s_settings.ark_colors[TERRA_PART_HAIR],
+        s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.show_map ? 1 : 0, s_settings.scale_pct,
         TerraPadMenuButton()[0] ? TerraPadMenuButton() : "-");
     TrackerSettingsWrite(f);
     std::fclose(f);
+}
+
+uint32_t ColorOf(const char *text)
+{
+    return (uint32_t)std::strtoul(text, nullptr, 16) & 0xFFFFFFu;
 }
 
 void LoadSettings()
@@ -184,7 +198,16 @@ void LoadSettings()
             continue;
         const int value = std::atoi(text);
         if (!std::strcmp(key, "PauseWhileOpen"))      s_settings.pause = value != 0;
-        else if (!std::strcmp(key, "ArmorColors"))    s_settings.armor_colors = value != 0;
+        else if (!std::strcmp(key, "ArmorColors"))    /* until Ark had colors of his own */
+            s_settings.ark_look = value ? TERRA_LOOK_ARMOR : TERRA_LOOK_ORIGINAL;
+        else if (!std::strcmp(key, "ArkColors")) {
+            for (int i = 0; i < TERRA_LOOKS; i++)
+                if (!std::strcmp(text, kLookKeys[i]))
+                    s_settings.ark_look = i;
+        }
+        else if (!std::strcmp(key, "ArkTrousers"))    s_settings.ark_colors[TERRA_PART_TROUSERS] = ColorOf(text);
+        else if (!std::strcmp(key, "ArkShoulders"))   s_settings.ark_colors[TERRA_PART_SHOULDERS] = ColorOf(text);
+        else if (!std::strcmp(key, "ArkHair"))        s_settings.ark_colors[TERRA_PART_HAIR] = ColorOf(text);
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
         else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
@@ -788,12 +811,138 @@ void ThisGamePage()
     EndColumns(columns);
 }
 
+const struct ArkPalette { const char *name; uint32_t color[TERRA_PARTS]; } kArkPalettes[] = {
+    {"Forest", {0x2E8B3A, 0xC8A050, 0x9A6228}}, {"Ocean",  {0x1E64D0, 0x48C8D8, 0xF0D890}},
+    {"Frost",  {0x90C8F8, 0xF0F8FF, 0x78A8E8}}, {"Ember",  {0xE03010, 0x584048, 0xF06020}},
+    {"Royal",  {0x6A30C0, 0xF0C030, 0x6A4430}}, {"Rose",   {0xE85A90, 0xFFD0E0, 0xF8D890}},
+    {"Gold",   {0xD89018, 0xF8E080, 0xF8F0D0}}, {"Night",  {0x304080, 0x6888D8, 0x585868}},
+    {"Toxic",  {0x7ACC20, 0x7048A0, 0xB8F040}}, {"Shadow", {0x484858, 0x8A48C8, 0xC8C8D8}},
+    {"Mint",   {0x30B890, 0xF0F0E0, 0xF08850}}, {"Mono",   {0x707078, 0xD8D8E0, 0xA0A0A8}},
+};
+
+/* Ark from all sides, each of his pixels a square. */
+void ArkPicture()
+{
+    uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W];
+    if (!TerraLookPicture(0, pixels))
+        return;
+    const float gap = ImGui::GetFontSize() * 0.6f;
+    const int units = TERRA_ARK_VIEWS * TERRA_ARK_W;
+    const float room = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 18.0f);
+    const float size = std::max(1.0f, std::floor((room - gap * (TERRA_ARK_VIEWS + 1)) / units));
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 all(size * units + gap * (TERRA_ARK_VIEWS + 1), size * TERRA_ARK_H + gap * 2.0f);
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(at, ImVec2(at.x + all.x, at.y + all.y), IM_COL32(0x4C, 0x68, 0x58, 0xFF), 4.0f);
+    for (int view = 0; view < TERRA_ARK_VIEWS && TerraLookPicture(view, pixels); view++) {
+        const float left = std::floor(at.x + gap + view * (size * TERRA_ARK_W + gap)), top = std::floor(at.y + gap);
+        for (int y = 0; y < TERRA_ARK_H; y++) {
+            for (int x = 0, end; x < TERRA_ARK_W; x = end) {
+                for (end = x + 1; end < TERRA_ARK_W && pixels[y][end] == pixels[y][x]; end++) {}
+                if (pixels[y][x])
+                    draw->AddRectFilled(ImVec2(left + x * size, top + y * size),
+                                        ImVec2(left + end * size, top + (y + 1) * size), pixels[y][x]);
+            }
+        }
+    }
+    ImGui::Dummy(all);
+}
+
+bool ArkColor(const char *label, uint32_t *color, const char *tip)
+{
+    if (!Shown(label, tip))
+        return false;
+    float rgb[3] = {(*color >> 16 & 255) / 255.0f, (*color >> 8 & 255) / 255.0f, (*color & 255) / 255.0f};
+    ImGui::PushID(label);
+    Above(label, tip);
+    const bool changed = ImGui::ColorEdit3("##color", rgb, ImGuiColorEditFlags_PickerHueWheel);
+    ImGui::PopID();
+    if (changed) {
+        *color = 0;
+        for (float v : rgb)
+            *color = *color << 8 | (uint32_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f);
+    }
+    return changed;
+}
+
+/* A button with the three colors; true: pressed. */
+bool ArkPaletteButton(const ArkPalette &p, float width)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
+    const bool pressed = ImGui::Button(p.name, ImVec2(width, 0.0f));
+    ImGui::PopStyleVar();
+    const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+    const float edge = (high.y - low.y) * 0.22f, box = high.y - low.y - edge * 2.0f;
+    for (int i = 0; i < TERRA_PARTS; i++) {
+        const float x = high.x - edge - (TERRA_PARTS - i) * box;
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, low.y + edge), ImVec2(x + box, high.y - edge),
+            IM_COL32(p.color[i] >> 16 & 255, p.color[i] >> 8 & 255, p.color[i] & 255, 255));
+    }
+    return pressed;
+}
+
 void CosmeticsPage()
 {
-    if (Check("Armor changes Ark's colors", &s_settings.armor_colors,
-              "Every armor has its own colors for trousers, shoulders and boots.")) {
-        TerraLookSetEnabled(s_settings.armor_colors);
+    static const char *const kLooks[TERRA_LOOKS] = {"His own", "Those of his armor", "Custom"};
+    static bool unsaved;
+    bool changed = false;
+    uint32_t *color = s_settings.ark_colors;
+
+    Group("Ark");
+    const bool columns = BeginColumns(2);
+    changed |= Pick("Colors of Ark's clothes", &s_settings.ark_look, kLooks, TERRA_LOOKS,
+                    "Armor: every armor has its own colors for trousers, shoulders and boots.\n"
+                    "Custom: the colors that you pick, whatever he wears.");
+    const bool custom = s_settings.ark_look == TERRA_LOOK_CUSTOM;
+    if (s_query.empty())
+        ArkPicture();   /* on the left, where the color wheels do not cover it */
+    if (custom || !s_query.empty()) {
+        ImGui::BeginDisabled(!custom);
+        changed |= ArkColor("Trousers and headband", &color[TERRA_PART_TROUSERS],
+                            "A click on the field shows all colors. The darker shades follow from it.");
+        changed |= ArkColor("Shoulders, gloves and boots", &color[TERRA_PART_SHOULDERS], "The sash, too.");
+        changed |= ArkColor("Hair and vest", &color[TERRA_PART_HAIR],
+                            "They share their colors in the game's pictures, so both change.");
+        if (Action("Random colors", "Three colors by chance.")) {
+            static const bool seeded = (std::srand((unsigned)SDL_GetPerformanceCounter()), true);
+            (void)seeded;
+            for (int i = 0; i < TERRA_PARTS; i++) {
+                float rgb[3];
+                ImGui::ColorConvertHSVtoRGB(std::rand() % 360 / 360.0f, 0.25f + std::rand() % 70 / 100.0f,
+                                            0.55f + std::rand() % 45 / 100.0f, rgb[0], rgb[1], rgb[2]);
+                color[i] = (uint32_t)(rgb[0] * 255) << 16 | (uint32_t)(rgb[1] * 255) << 8 | (uint32_t)(rgb[2] * 255);
+            }
+            changed = true;
+        }
+        if (Action("Ark's own colors", "Back to those of the game, to start from them.")) {
+            std::copy(kTerraArkColors, kTerraArkColors + TERRA_PARTS, color);
+            changed = true;
+        }
+        ImGui::EndDisabled();
+    }
+    NextColumn(columns);
+    if (s_query.empty() && custom) {
+        ImGui::TextUnformatted("Ready-made");
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const float room = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 18.0f);
+        for (int i = 0; i < IM_ARRAYSIZE(kArkPalettes); i++) {
+            if (i % 2)
+                ImGui::SameLine();
+            if (ArkPaletteButton(kArkPalettes[i], (room - gap) / 2.0f)) {
+                std::copy(kArkPalettes[i].color, kArkPalettes[i].color + TERRA_PARTS, color);
+                changed = true;
+            }
+        }
+    }
+    EndColumns(columns);
+
+    if (changed) {
+        TerraLookSet(s_settings.ark_look, color);
+        unsaved = true;
+    }
+    if (unsaved && !ImGui::IsAnyItemActive()) { /* not for every step of a drag */
         SaveSettings();
+        unsaved = false;
     }
 }
 
@@ -1702,7 +1851,7 @@ extern "C" void TerraUiMachineReady(void)
     }
     TerraUiLoadSettings();
     TerraPadStart();
-    TerraLookSetEnabled(s_settings.armor_colors);
+    TerraLookSet(s_settings.ark_look, s_settings.ark_colors);
     TerraSpeedSetEnabled(s_settings.less_slowdown);
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");

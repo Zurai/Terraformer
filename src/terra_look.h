@@ -2,23 +2,37 @@
 #define TERRA_LOOK_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /*
- * Ark wears the colors of his armor (Enhancements menu).
+ * The colors of Ark's clothes (Enhancements menu): his own, those of the
+ * armor he wears, or what the player picks.
  *
  * Vanilla tints the weapon by its kind but never Ark. His sprites always use
- * OBJ palette 0, read from $B3:DDB2 into the palette shadow at $7F:0600. Two
- * groups of its colors are clothes: 3-5 trousers and headband (red), 11-14
- * shoulders, gloves, sash and boots (purple). The vest shares its golden
- * colors with the hair, so it stays. $7E:064C holds the armor worn, 0 none.
+ * OBJ palette 0, read from $B3:DDB2 into the palette shadow at $7F:0600. Its
+ * colors are, by part: 3-5 trousers and headband (red), 11-14 shoulders,
+ * gloves, sash and boots (purple), 6-10 hair and vest (gold; the two share
+ * them, so the armors leave them alone). $7E:064C holds the armor worn, 0 none.
  */
-void TerraLookSetEnabled(bool on);
+enum { TERRA_LOOK_ORIGINAL, TERRA_LOOK_ARMOR, TERRA_LOOK_CUSTOM, TERRA_LOOKS };
+enum { TERRA_PART_TROUSERS, TERRA_PART_SHOULDERS, TERRA_PART_HAIR, TERRA_PARTS };
+
+/* Ark's own colors as 0xRRGGBB; a part in just this color is as in vanilla. */
+extern const uint32_t kTerraArkColors[TERRA_PARTS];
+
+/* custom: 0xRRGGBB for every part, the darker shades follow from it. */
+void TerraLookSet(int look, const uint32_t custom[TERRA_PARTS]);
 /* Once per frame. */
 void TerraLookPoll(void);
+
+/* A picture of Ark as he looks now, from the front, the sides and the back;
+ * 0xAABBGGRR, 0 where he is not. false: there is none. */
+enum { TERRA_ARK_VIEWS = 4, TERRA_ARK_W = 18, TERRA_ARK_H = 35 };
+bool TerraLookPicture(int view, uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W]);
 
 #ifdef __cplusplus
 }
