@@ -36,12 +36,11 @@
 #define FLAG_GIFT         0x3E8
 #define GIFTS             20
 
-/* Storkolm: the last scene, and that the door there opened. "THE END" follows,
- * and there the game stays for ever. */
+/* Storkolm: the last scene, and that the door there opened. The picture goes dark,
+ * then the original writes "THE END" and stays there for ever. */
 #define FLAG_ENDING       0x1B4
 #define FLAG_DOOR         0x001
-#define THE_END_SHOWN     900       /* frames after that */
-#define THE_END_OVER      1500
+#define FADE_IN           40        /* frames */
 
 #define SAVE_EVERY        600       /* frames */
 
@@ -278,22 +277,28 @@ void TerraRunDraw(void)
         snprintf(text, sizeof text, "%u", (unsigned)rows[i].n);
         Row(&y, rows[i].label, text);
     }
-    Centered(196, "Thanks for playing! - Zurai", GOLD);
+    Centered(196, "Thanks for playing!", GOLD);
+    if (s_shown < FADE_IN) {
+        uint8 *p = g_ppu->renderBuffer;
+        for (size_t i = 0; i < (size_t)g_ppu->renderPitch * 224; i++)
+            if (i % 4 != 3)
+                p[i] = (uint8)(p[i] * s_shown / FADE_IN);
+    }
 }
 
 static void LastScreen(void)
 {
-    static int held, since;
+    static int held;
     const int pads = Word(PADS), fresh = pads & ~held;
     held = pads;
     if (Word(MAP_NOW) != MAP_THE_END || !TerraFlag(FLAG_ENDING) || !TerraFlag(FLAG_DOOR)) {
-        s_shown = since = 0;
+        s_shown = 0;
         return;
     }
-    since++;
-    if (!s_shown)
-        s_shown = since >= THE_END_OVER || (since >= THE_END_SHOWN && fresh);
-    else if (++s_shown > 120 && fresh) {
+    /* The picture goes dark behind Elle; the numbers come instead of "THE END". */
+    if (!s_shown && PPU_brightness(g_ppu))
+        return;
+    if (++s_shown > 120 && fresh) {
         s_shown = 0;
         RtlReset(1);    /* to the title, as the player would do here */
     }

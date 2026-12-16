@@ -14,7 +14,7 @@
  * itself, they belong to the save.
  *
  * They are shown at the end: the rolling credits get a page for the randomizer
- * and one with the numbers, and after "THE END" they stay on the screen until a
+ * and one with the numbers, and instead of "THE END" they stay on the screen until a
  * button is pressed, which leads to the title.
  */
 
