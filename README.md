@@ -3,7 +3,7 @@
 A native recompilation of **Terranigma** (EUR), built on
 [snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp).
 
-_Add a short description here._
+
 
 
 
