@@ -24,6 +24,7 @@ typedef struct TerraCheck {
     int state;              /* TERRA_CHECK_... */
     const char *hint;
     bool done, skipped;
+    char label[80];         /* the name; a shop Ark looked at: also item and price */
 } TerraCheck;
 
 /* Looks again; what TerraCheckAt gave before is no longer good. */

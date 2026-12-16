@@ -11,6 +11,7 @@
 #include "terra_revive.h"
 #include "terra_rock.h"
 #include "terra_seed.h"
+#include "terra_shop.h"
 #include "terra_state.h"
 #include "terra_world.h"
 #include "types.h"
@@ -74,6 +75,8 @@ static int Collected(uint16 item)
         return TerraRockTaken(key);
     case TERRA_PLACE_EVENT:
         return TerraReviveDone(key);
+    case TERRA_PLACE_SHOP:
+        return TerraShopSold(key);
     case TERRA_PLACE_CHEST:
         return TerraFlag(key + 0x500);   /* chest opened flag */
     default:

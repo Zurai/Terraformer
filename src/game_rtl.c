@@ -42,6 +42,7 @@
 #include "terra_region.h"
 #include "terra_rock.h"
 #include "terra_run.h"
+#include "terra_shop.h"
 #include "terra_story.h"
 
 static void GameInitialize(void)
@@ -55,6 +56,7 @@ static void GameInitialize(void)
     TerraGiftInstall();
     TerraStoryInstall();
     TerraRockInstall();
+    TerraShopInstall();
     TerraNewGameInstall();
 }
 

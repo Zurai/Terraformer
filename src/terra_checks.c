@@ -8,6 +8,7 @@
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
+#include "terra_shop.h"
 #include "terra_star.h"
 #include "terra_state.h"
 #include "terra_tower.h"
@@ -102,13 +103,27 @@ static bool Has(int item)
 static bool InSeed(const TerraRandoCheck *c)
 {
     uint16 item;
+    int price;
     switch (c->kind) {
     case 'c': return TerraSeedChest((uint16)c->key, &item);
     case 'r': return TerraSeedRock(c->key, &item);
     case 't': return TerraSeedTower(c->key, &item);
     case 'e': return TerraSeedEvent(c->key, &item);
+    case 's': return TerraSeedShop(c->key, &item, &price);
     default: return TerraSeedGift((uint32)c->key, &item);
     }
+}
+
+/* A shop tells what it sells once Ark has looked. */
+static void Label(TerraCheck *c)
+{
+    uint16 item;
+    int price;
+    if (c->name->kind == 's' && TerraShopSeen(c->name->key) && TerraSeedShop(c->name->key, &item, &price))
+        snprintf(c->label, sizeof c->label, "%s: %s %X", c->name->name,
+                 TERRA_ITEM_IS_OURS(item) ? TerraOurItemName(item) : TerraItemName(item), (unsigned)price);
+    else
+        snprintf(c->label, sizeof c->label, "%s", c->name->name);
 }
 
 void TerraChecksUpdate(void)
@@ -138,8 +153,9 @@ void TerraChecksUpdate(void)
         for (int i = 0; i < n; i++)
             if (all[i].kind == kPlaceName[k].kind && all[i].key == kPlaceName[k].key && InSeed(&all[i])) {
                 const TerraCheck c = {&kPlaceName[k], all[i].state, all[i].hint,
-                                      TerraRunDone(all[i].kind, all[i].key), s_skip[k]};
-                s_check[s_count++] = c;
+                                      TerraRunDone(all[i].kind, all[i].key), s_skip[k], ""};
+                s_check[s_count] = c;
+                Label(&s_check[s_count++]);
                 break;
             }
 }

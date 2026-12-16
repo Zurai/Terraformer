@@ -71,7 +71,8 @@ int main(int argc, char **argv)
             if (!(in >> word))
                 continue;
             in >> std::hex;
-            if (word == "chest" || word == "rock" || word == "gift" || word == "event" || word == "tower") {
+            if (word == "chest" || word == "rock" || word == "gift" || word == "event" || word == "tower" ||
+                word == "shop") {
                 in >> a >> b;
                 place[Key(word[0], a)] = b;
                 placed.insert(b);

@@ -433,7 +433,7 @@ static bool ShownHere(const TerraCheck &c)
 static void CheckRow(int i, const TerraCheck &c)
 {
     const float fs = ImGui::GetFontSize(), width = ImGui::GetContentRegionAvail().x, dent = std::floor(fs * 0.9f);
-    const ImVec2 text = ImGui::CalcTextSize(c.name->name, nullptr, false, width - dent);
+    const ImVec2 text = ImGui::CalcTextSize(c.label, nullptr, false, width - dent);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::PushID(i);
     if (ImGui::InvisibleButton("##check", ImVec2(std::max(width, 1.0f), text.y)))
@@ -464,7 +464,7 @@ static void CheckRow(int i, const TerraCheck &c)
         draw->AddText(ImVec2(at.x + fs * 0.25f, at.y), color, mark);
     else
         draw->AddCircleFilled(ImVec2(at.x + fs * 0.4f, at.y + fs * 0.55f), fs * 0.13f, color);
-    draw->AddText(ImGui::GetFont(), fs, ImVec2(at.x + dent, at.y), color, c.name->name, nullptr, width - dent);
+    draw->AddText(ImGui::GetFont(), fs, ImVec2(at.x + dent, at.y), color, c.label, nullptr, width - dent);
     if (c.skipped) {
         const float y = std::floor(at.y + fs * 0.55f);
         draw->AddLine(ImVec2(at.x + dent, y), ImVec2(at.x + dent + std::min(text.x, width - dent), y), color);

@@ -12,6 +12,7 @@
 #include "terra_revive.h"
 #include "terra_rock.h"
 #include "terra_seed.h"
+#include "terra_shop.h"
 #include "terra_select.h"
 #include "terra_state.h"
 #include "terra_tower.h"
@@ -134,6 +135,8 @@ static int Found(int *found, int count)
         GAVE(TerraSeedChest((uint16)i, &item), TerraFlag(i + 0x500));
     for (int i = 0; i < 0x100; i++)
         GAVE(TerraSeedRock(i, &item), TerraRockTaken(i));
+    for (int i = 1, price; i < TERRA_MAX_SHOPS; i++)
+        GAVE(TerraSeedShop(i, &item, &price), TerraShopSold(i));
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
         GAVE(TerraSeedGift(TerraSeedGiftSite(i), &item), TerraFlag(FLAG_GIFT + i));
 #undef GAVE
@@ -147,6 +150,7 @@ bool TerraRunDone(char kind, int key)
     case 'r': return TerraRockTaken(key);
     case 't': return TerraTowerDone(key);
     case 'e': return TerraReviveDone(key);
+    case 's': return TerraShopSold(key);
     }
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
         if (TerraSeedGiftSite(i) == (uint32)key)

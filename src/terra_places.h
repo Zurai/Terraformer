@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 typedef struct TerraPlaceName {
-    char kind;              /* chest, rock, gift, event, tower: the first letter */
+    char kind;              /* chest, rock, gift, event, tower, shop: the first letter */
     int key;                /* as in the seed file */
     const char *area, *name;
 } TerraPlaceName;

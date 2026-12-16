@@ -1,4 +1,4 @@
-/* Shop wares, see terra_shop.h. */
+/* Shop wares and the shops as places of the seed, see terra_shop.h. */
 
 #include "terra_shop.h"
 
@@ -6,14 +6,142 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "mod_hook.h"
 #include "terra_seed.h"
-#include "types.h"
+#include "terra_state.h"
+#include "terra_tower.h"
 
+#define HEADS       0x99CE26u
 #define WARES_FIRST 0x99D04Du   /* right behind the shop heads */
 #define WARES_END   0x99D4E7u   /* one past the last list's $FF */
 
+/* The save has room for these flags, the game uses none above $5FF and clears
+ * them for a new game. */
+#define FLAG_SOLD   0x600       /* + n */
+#define FLAG_SEEN   0x640
+
+#define MAP_NOW     0x047Eu
+
 static uint8 s_vanilla[WARES_END - WARES_FIRST];
+static uint8 s_wares[WARES_END - WARES_FIRST];  /* with those of the seed */
 static bool s_saved;
+static int s_map = -1;          /* whose checks are in the lists */
+
+static int Word(uint32 addr)
+{
+    const uint8 *p = RomPtr(addr);
+    return p[0] | p[1] << 8;
+}
+
+static void PutWord(uint32 addr, int v)
+{
+    uint8 *p = RomPtr(addr);
+    p[0] = (uint8)v;
+    p[1] = (uint8)(v >> 8);
+}
+
+/* ---- items that the game does not know ---------------------------------- */
+
+#define NAMES       0xD281A4u   /* words: where the name is, in bank $D2 */
+#define NAMES_TEXT  0xD283A4u   /* the same behind their first two bytes, for texts */
+#define NAMES_ROOM  (0x8799 - 0x86C7)   /* the names "Item 27" to "Item 47" */
+#define ICONS       0xAA8000u   /* words: + $8000 a record, its 2nd word the picture */
+#define PALETTES    0xF3DFB2u
+#define FIRST_ID    0x1B
+
+/* like: the item whose picture it has; name: if its own is too long here. */
+static const struct { uint16 item; uint8 like; const char *name; } kOurs[] = {
+    {TERRA_ITEM_CONTINENT | 1, 0x37}, {TERRA_ITEM_CONTINENT | 2, 0x37, "S. America"},
+    {TERRA_ITEM_CONTINENT | 3, 0x37},
+    {TERRA_ITEM_CONTINENT | 4, 0x37, "N. America"}, {TERRA_ITEM_CONTINENT | 5, 0x37},                     /* Sapphire */
+    {TERRA_ITEM_PORTAL, 0x38}, {TERRA_ITEM_BOX, 0x7A}, {TERRA_ITEM_SHIP, 0x38},             /* Black Opal */
+    {TERRA_ITEM_PLANE, 0x38}, {TERRA_ITEM_BOMBS, 0x48, "Time Bombs"},
+    {TERRA_ITEM_REVIVAL | 1, 0x3A}, {TERRA_ITEM_REVIVAL | 2, 0x3A}, {TERRA_ITEM_REVIVAL | 3, 0x3A},
+    {TERRA_ITEM_REVIVAL | 4, 0x3A}, {TERRA_ITEM_REVIVAL | 5, 0x3A},                         /* Topaz */
+};
+#define OURS (int)(sizeof kOurs / sizeof kOurs[0])
+
+/* The id that stands for item in a shop; -1: none can. */
+static int ShownAs(uint16 item)
+{
+    if (item > 0 && item < TERRA_ITEM_COUNT)
+        return item;
+    for (int i = 0; i < OURS; i++)
+        if (kOurs[i].item == item)
+            return FIRST_ID + i;
+    return -1;
+}
+
+static void NameOurs(void)
+{
+    static bool done;
+    if (done)
+        return;     /* nothing else looks at these ids */
+    done = true;
+    int at = Word(NAMES + 2 * FIRST_ID);
+    const int end = at + NAMES_ROOM;
+    for (int i = 0; i < OURS; i++) {
+        const int id = FIRST_ID + i, like = kOurs[i].like;
+        const char *name = kOurs[i].name ? kOurs[i].name : TerraOurItemName(kOurs[i].item);
+        if (at + (int)strlen(name) + 3 > end)
+            break;
+        PutWord(NAMES + 2u * (unsigned)id, at);
+        PutWord(NAMES_TEXT + 2u * (unsigned)id, at + 2);
+        uint8 *p = RomPtr(0xD20000u | (unsigned)at);
+        *p++ = 0xC9;            /* as every name begins */
+        *p++ = strlen(name) > 8 ? 2 : 6;        /* how far right it begins, * 4 pixels */
+        for (const char *c = name; *c; c++)
+            *p++ = (uint8)(*c == ' ' ? 0x20 : *c == '.' ? 0x7F : *c >= '0' && *c <= '9' ? *c - '0' + 0x63 : *c - 0x20);
+        *p = 0xD4;
+        at += (int)strlen(name) + 3;
+        const uint32 bank = ICONS & 0xFF0000u;
+        const uint32 to = bank | (uint16)(Word(ICONS + 2u * (unsigned)id) + 0x8000);
+        const uint32 from = bank | (uint16)(Word(ICONS + 2u * (unsigned)like) + 0x8000);
+        PutWord(to + 2, Word(from + 2));
+        *RomPtr(PALETTES + (unsigned)id) = *RomPtr(PALETTES + (unsigned)like);
+    }
+}
+
+/* The mage in Crysta only talks while Ark has no Magirock; that of the seed
+ * costs none. */
+#define MAGE_TALKS  0x88D74Cu   /* LDA $07ED / BNE "he sells" */
+
+/* ---- wares --------------------------------------------------------------- */
+
+static int HeadMap(int head)
+{
+    return Word(HEADS + 9u * (unsigned)head);
+}
+
+/* Puts the checks of this map's shops into their lists. */
+static void Stock(int map)
+{
+    s_map = map;
+    if (!TerraSeedStallCount())
+        return;
+    memcpy(RomPtr(WARES_FIRST), s_wares, sizeof s_wares);
+    for (int i = 0; i < TerraSeedStallCount(); i++) {
+        const TerraStall *s = TerraSeedStall(i);
+        uint16 item;
+        int price;
+        if (HeadMap(s->head) != map || !TerraSeedShop(s->shop, &item, &price) || ShownAs(item) < 0)
+            continue;
+        uint8 *p = RomPtr(s->addr);
+        p[0] = (uint8)ShownAs(item);
+        p[1] = (uint8)price;
+        p[2] = (uint8)(price >> 8);
+        p[3] = 1;               /* one at a time, and it asks us below */
+    }
+}
+
+/* The shop whose check lies at this address, 0: an ordinary ware. */
+static int CheckAt(uint32 addr)
+{
+    for (int i = 0; i < TerraSeedStallCount(); i++)
+        if (TerraSeedStall(i)->addr == addr && HeadMap(TerraSeedStall(i)->head) == s_map)
+            return TerraSeedStall(i)->shop;
+    return 0;
+}
 
 void TerraShopInit(void)
 {
@@ -39,8 +167,127 @@ void TerraShopInit(void)
         rom[at + 3] = (uint8)w->limit;
         done++;
     }
-    if (TerraSeedWareCount()) {
-        fprintf(stderr, "[terra] %d shop wares placed\n", done);
+    memcpy(s_wares, rom, sizeof s_wares);
+    *RomPtr(MAGE_TALKS) = TerraSeedStallCount() ? 0x80 : 0xD0;      /* BRA, BNE */
+    if (TerraSeedStallCount())
+        NameOurs();
+    s_map = -1;                 /* TerraShopPoll puts the checks in */
+    if (TerraSeedWareCount() || TerraSeedStallCount()) {
+        fprintf(stderr, "[terra] %d shop wares placed, %d with a check\n", done, TerraSeedStallCount());
         fflush(stderr);
     }
+}
+
+void TerraShopPoll(void)
+{
+    const int map = g_ram[MAP_NOW] | g_ram[MAP_NOW + 1] << 8;
+    if (map != s_map)
+        Stock(map);
+}
+
+bool TerraShopSold(int n)
+{
+    return TerraFlag(FLAG_SOLD + n);
+}
+
+bool TerraShopSeen(int n)
+{
+    return TerraFlag(FLAG_SEEN + n);
+}
+
+/* ---- the shop's script ($92:E2F7) ---------------------------------------- */
+
+/* The actor x is the shop: $7F201A,x its list, $0016,x the cursor. */
+static uint32 WareOf(uint16 x)
+{
+    const uint8 *list = &g_ram[0x10000u + (uint16)(x + 0x201A)];
+    return HEADS + (uint16)((list[0] | list[1] << 8) + 4 * (g_ram[(uint16)(x + 0x16)] | g_ram[(uint16)(x + 0x17)] << 8));
+}
+
+/* The shop looks up its list: the checks must be in it. */
+uint32 TerraShopAppears(CpuState *cpu, uint32 pc24)
+{
+    (void)cpu;
+    (void)pc24;
+    Stock(g_ram[MAP_NOW] | g_ram[MAP_NOW + 1] << 8);
+    return 0;
+}
+
+/* Ark opens the shop. */
+uint32 TerraShopOpens(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    const uint8 *list = &g_ram[0x10000u + (uint16)(cpu->X + 0x201A)];
+    uint32 at = HEADS + (uint32)(list[0] | list[1] << 8);
+    for (; *RomPtr(at) != 0xFF; at += 4)
+        if (CheckAt(at))
+            TerraSetFlag(FLAG_SEEN + CheckAt(at), true);
+    return 0;
+}
+
+/* Is the ware at X still for sale? The game asks how many Ark has. */
+static uint32 ForSale(const CpuState *cpu, uint32 yes, uint32 no)
+{
+    const int n = CheckAt(HEADS + cpu->X);
+    return !n ? 0 : TerraShopSold(n) ? no : yes;
+}
+
+uint32 TerraShopCursor(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    return ForSale(cpu, 0x92E6F1u, 0x92E6EDu);
+}
+
+uint32 TerraShopFirst(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    return ForSale(cpu, 0x92E738u, 0x92E72Fu);
+}
+
+/* A = its price in Magirocks; the shop's actor lies on the stack. */
+uint32 TerraShopMagirocks(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    const uint16 x = (uint16)(g_ram[(uint16)(cpu->S + 1)] | g_ram[(uint16)(cpu->S + 2)] << 8);
+    if (CheckAt(WareOf(x)))
+        cpu->A = 0;
+    return 0;
+}
+
+/* Is there room in the pack? What is no item needs none. */
+uint32 TerraShopRoom(CpuState *cpu, uint32 pc24)
+{
+    uint16 item;
+    int price;
+    (void)pc24;
+    const int n = CheckAt(WareOf(cpu->X));
+    return n && TerraSeedShop(n, &item, &price) && TERRA_ITEM_IS_OURS(item) ? 0x92E7A0u : 0;
+}
+
+/* Sold: the item in A goes into the pack. */
+uint32 TerraShopSell(CpuState *cpu, uint32 pc24)
+{
+    uint16 item;
+    int price;
+    (void)pc24;
+    const int n = CheckAt(WareOf(cpu->X));
+    FILE *log = TerraItemLog();
+    if (log) {
+        fprintf(log, "shop map=%d shown=%02X check=%02X\n", s_map, cpu->A, n);
+        fflush(log);
+    }
+    if (!n || !TerraSeedShop(n, &item, &price))
+        return 0;
+    TerraSetFlag(FLAG_SOLD + n, true);
+    if (!TERRA_ITEM_IS_OURS(item))
+        return 0;
+    TerraGiveItem("Shop", item);
+    return 0x92E4C3u;
+}
+
+void TerraShopInstall(void)
+{
+    static const uint32 kHook[] = {0x92E34Du, 0x92E3EEu, 0x92E4BCu, 0x92E6E7u, 0x92E729u, 0x92E78Du, 0x92E795u};
+    for (int i = 0; i < (int)(sizeof kHook / sizeof kHook[0]); i++)
+        snes_mod_hook_arm(kHook[i], true);
 }

@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 /* Raise whenever the same seed name would give another result than before. */
-#define TERRA_RANDO_VERSION 14
+#define TERRA_RANDO_VERSION 15
 
 enum { TERRA_SHOPS_OFF, TERRA_SHOPS_GEAR, TERRA_SHOPS_ALL };
 enum { TERRA_BOMBS_OFF, TERRA_BOMBS_TOGETHER, TERRA_BOMBS_SINGLE };
@@ -40,6 +40,7 @@ typedef struct TerraRandoSettings {
     int time_bombs;         /* TERRA_BOMBS_...: the seven for the airship are items */
     bool shuffle_gifts, shuffle_magirocks;
     int shuffle_shops;      /* TERRA_SHOPS_... */
+    bool shop_checks;       /* one ware of each shop is a place of the seed */
     bool open_towers, skip_scenes;
     int scale_enemies;      /* TERRA_SCALE_... (terra_scale.h) */
 } TerraRandoSettings;

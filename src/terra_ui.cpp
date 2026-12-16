@@ -575,6 +575,10 @@ void NewGamePage()
     changed |= Pick("Shops", &r->shuffle_shops, kShops, 3,
         "Wares change places among the shops and keep their price. S.Bulbs stay\n"
         "where they are, rings and pins stay in magic shops.");
+    changed |= Check("Shops sell items of the seed", &r->shop_checks,
+                     "28 shops sell one thing that can be anything, once and for gems only:\n"
+                     "50 to 300 in the first ones, 100 to 600 in the towns. Their other wares\n"
+                     "stay as above.");
 
     NextColumn(columns);
     Group("Start");
