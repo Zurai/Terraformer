@@ -136,6 +136,10 @@ static void Letter(int ch, uint16 ink[16], uint16 shadow[16])
         code = 0x7C;
     else if (ch == '.')
         code = 0x7F;
+    else if (ch == '!')
+        code = 0x6D;
+    else if (ch == ':')
+        code = 0x6F;
     else if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'))
         code = ch - 32;
     else
@@ -145,10 +149,13 @@ static void Letter(int ch, uint16 ink[16], uint16 shadow[16])
         shadow[y] = code ? (uint16)~(Rom(at) << 8 | Rom(at + 16)) : 0;
         ink[y] = code ? (uint16)~(Rom(at + 1) << 8 | Rom(at + 17)) : 0;
     }
+    for (int y = 2; ch == '/' && y < 14; y++) {     /* not among them */
+        ink[y] = (uint16)(0xC000u >> (13 - y) / 2);
+        shadow[y] = (uint16)(ink[y] >> 1);
+    }
 }
 
-/* Draws the text, or with draw = false only measures it. */
-static int Text(int x, int y, const char *text, int color, int shade, bool draw)
+int TerraText(int x, int y, const char *text, int color, int shade, TerraPlot plot)
 {
     const int from = x;
     for (; *text; text++) {
@@ -165,12 +172,12 @@ static int Text(int x, int y, const char *text, int color, int shade, bool draw)
             first++;
         while (!(all & 0x8000u >> last))
             last--;
-        for (int row = 0; draw && row < 16; row++) {
+        for (int row = 0; plot && row < 16; row++) {
             for (int col = first; col < 16; col++) {
                 if (ink[row] & 0x8000u >> col)
-                    Plot(x + col - first, y + row, PAL_TEXT, color);
+                    plot(x + col - first, y + row, color);
                 else if (shadow[row] & 0x8000u >> col)
-                    Plot(x + col - first, y + row, PAL_TEXT, shade);
+                    plot(x + col - first, y + row, shade);
             }
         }
         x += last - first + 4;
@@ -178,9 +185,14 @@ static int Text(int x, int y, const char *text, int color, int shade, bool draw)
     return x - from - 3;
 }
 
+static void PlotText(int x, int y, int ink)
+{
+    Plot(x, y, PAL_TEXT, ink);
+}
+
 static void Centered(int y, const char *text, int color, int shade)
 {
-    Text((W - Text(0, 0, text, 0, 0, false)) / 2, y, text, color, shade, true);
+    TerraText((W - TerraText(0, 0, text, 0, 0, NULL)) / 2, y, text, color, shade, PlotText);
 }
 
 static void Arrow(int x, int y, int dir)

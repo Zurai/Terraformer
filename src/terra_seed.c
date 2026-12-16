@@ -26,9 +26,9 @@ static uint8 s_event_has[6];
 #define TERRA_MAX_GATES 64
 static int s_gate_map[TERRA_MAX_GATES], s_gate_event[TERRA_MAX_GATES];
 static int s_gate_count;
-static int s_stars;
+static int s_stars, s_bombs;
 
-static bool s_skip_crysta, s_skip_intro, s_skip_towers;
+static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale;
 static int s_scale;
 
 static TerraStart s_start;
@@ -74,8 +74,8 @@ static void ReadSeedFile(void)
     memset(s_tower_has, 0, sizeof s_tower_has);
     memset(s_event_has, 0, sizeof s_event_has);
     s_gate_count = 0;
-    s_stars = 0;
-    s_skip_crysta = s_skip_intro = s_skip_towers = false;
+    s_stars = s_bombs = 0;
+    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = false;
     s_scale = 0;
     s_has_start = false;
     s_have_count = 0;
@@ -167,6 +167,12 @@ static void ReadSeedFile(void)
                 continue;
             }
             s_stars = (int)a;
+        } else if (Keyword(&p, "bombs")) {
+            if (sscanf(p, "%x", &a) != 1 || a < 1 || a > 2) {
+                fprintf(stderr, "terra: %s:%d: bad bombs line\n", path, lineno);
+                continue;
+            }
+            s_bombs = (int)a;
         } else if (Keyword(&p, "skip")) {
             char what[16] = "";
             sscanf(p, "%15s", what);
@@ -176,6 +182,8 @@ static void ReadSeedFile(void)
                 s_skip_intro = true;
             else if (strcmp(what, "towers") == 0)
                 s_skip_towers = true;
+            else if (strcmp(what, "dryvale") == 0)
+                s_skip_dryvale = true;
             else
                 fprintf(stderr, "terra: %s:%d: unknown skip\n", path, lineno);
         } else if (Keyword(&p, "start")) {
@@ -386,6 +394,31 @@ bool TerraSeedGift(uint32 site, uint16 *item)
         }
     }
     return false;
+}
+
+int TerraSeedBombs(void)
+{
+    return s_bombs;
+}
+
+bool TerraSeedSkipDryvale(void)
+{
+    return s_skip_dryvale;
+}
+
+int TerraSeedPlaceCount(void)
+{
+    int n = s_chest_count + s_gift_count;
+    for (int i = 1; i <= 5; i++)
+        n += s_tower_has[i] + s_event_has[i];
+    for (int i = 0; i < 0x100; i++)
+        n += s_rock_has[i];
+    return n;
+}
+
+uint32 TerraSeedGiftSite(int n)
+{
+    return n >= 0 && n < s_gift_count ? s_gift_site[n] : 0;
 }
 
 bool TerraSeedSkipCrysta(void)

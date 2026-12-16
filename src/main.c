@@ -31,6 +31,7 @@
 #include "terra_maps.h"
 #include "terra_newgame.h"
 #include "terra_revive.h"
+#include "terra_run.h"
 #include "terra_star.h"
 #include "terra_state.h"
 #include "terra_story.h"
@@ -63,6 +64,7 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraTowerPoll();
     TerraRevivePoll();
     TerraStarPoll();
+    TerraRunPoll();
     TerraScalePoll();
     TerraLookPoll();
 }

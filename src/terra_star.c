@@ -9,26 +9,36 @@
 #include "common_rtl.h"
 #include "snes_osd.h"
 #include "terra_maps.h"
+#include "terra_run.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_story.h"
+#include "terra_tower.h"
 
 #define MAP_CRYSTA        10
 #define MAP_DRYVALE       517
 #define MAP_SWITCH        623     /* the last of four switches in the Labtower */
+#define MAP_DARK_GAIA     640
+#define MAP_ENDING        38      /* the bird's flight with the credits */
 
 #define ITEM_STARSTONE    0x4C
 #define STARS             5
+#define ITEM_TIME_BOMB    0x48
+#define BOMBS             7
 
 /* The game's. */
 #define FLAG_BOX_SHUT     0x0FF   /* no menu: a fight or a scene */
 #define FLAG_HELD_UP      0x179   /* + 0-4: the places in Dryvale */
+#define FLAG_BOMB_SET     0x188   /* + 0-6: the computers in the airship */
 #define FLAG_BERUGA       0x196   /* the airship is over, the finale begins */
+#define FLAG_ENDING       0x1B4   /* Storkolm: the last scene */
 /* Ours, see terra_revive.c for the others. */
 #define FLAG_ALWAYS       0x3DE
 #define FLAG_STARS        0x3E3   /* enough of them were held up */
+#define FLAG_BOMBS_GIVEN  0x3E6   /* the seven of $4014 are in the pack */
 #define FLAG_GOBLET       0x3E5   /* the goblet in Astarica gave its item */
 
+#define WORD(v) (uint8)(v), (uint8)((v) >> 8)
 #define FLAG_WORD(f, on) (uint8)(f), (uint8)((f) >> 8 | ((on) ? 0x80 : 0))
 
 /* ---- scripts ------------------------------------------------------------ */
@@ -44,6 +54,7 @@ typedef struct Patch {
     int len;
     uint8 check[4];     /* what the game has there */
     uint8 ours[80];
+    bool bombs;         /* only with the Time Bombs as items */
 } Patch;
 
 static const Patch kPatch[] = {
@@ -88,9 +99,30 @@ static const Patch kPatch[] = {
     {0x978651, 18, {0x02, 0xC1, 0x58, 0x02},
      {0x02, 0xC1, 0x3C, 0x00, 0x02, 0x07, FLAG_WORD(FLAG_STARS, 1),
       0x02, 0x14, 0x02, 0x00, 0x00, 0x56, 0xE0, 0x08, 0xC0, 0x0E}},
-    /* Beruga is gone: to Crysta, as from the Underworld. */
+    /* Beruga: one text instead of three, a shorter wait after his end, and from
+     * there to Dark Gaia as from the endless stairs. */
+    {0x93CA65, 2, {0x02, 0xC1, 0x3C, 0x00}, {0x80, 0x08}},
+    {0x93CA7C, 2, {0x02, 0xC1, 0x78, 0x00}, {0x80, 0x08}},
+    {0x93CAE9, 4, {0x02, 0xC1, 0xF0, 0x00}, {0x02, 0xC1, 0x78, 0x00}},
     {0x93CAF4, 10, {0x02, 0x14, 0x8C, 0x02},
-     {0x02, 0x14, MAP_CRYSTA, 0x00, 0x00, 0x66, 0xF0, 0x01, 0xC0, 0x03}},
+     {0x02, 0x14, WORD(MAP_DARK_GAIA), 0x01, 0x02, 0x78, 0x00, 0xC0, 0x03}},
+    /* Dark Gaia: he begins when Ark is at row $3A, the upper edge of the
+     * platform. The wait lies in a part of the ROM that nothing uses. */
+    {0x8FDAFF, 5, {0x02, 0x07, 0xFF, 0x80}, {0x02, 0xBF, 0x10, 0xF0, 0x97}},
+    {0x97F010, 31, {0xFF, 0xFF, 0xFF, 0xFF},
+     {0x02, 0xC1, 0x1E, 0x00,  0x02, 0xBC,
+      0x02, 0x0C, 0x7F, 0x00, 0x10, 0x20, 0x3B, 0x20, 0xF0,  0x6B,
+      0x02, 0x07, 0xFF, 0x80,  0x02, 0xB3, 0x08, 0x00, 0xE8, 0xFF,     /* $F020 */
+      0x02, 0xBF, 0x09, 0xDB, 0x8F}},
+    /* His last form: after "Defeated Dark Gaia!" the ending. */
+    {0x8FC6F8, 1, {0xC8, 0x06, 0xC0, 0xC7}, {0xD7}},
+    {0x8FC67D, 17, {0xAC, 0xEA, 0x0D, 0xB9},
+     {0x02, 0x07, FLAG_WORD(FLAG_ENDING, 1),
+      0x02, 0x14, WORD(MAP_ENDING), 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  0x02, 0xBC, 0x6B}},
+    /* The airship: the computer is explained, but no bombs are handed out. Nor
+     * is it taken for explained because Ark has some. */
+    {0x93D924, 5, {0x02, 0x57, ITEM_TIME_BOMB, 0x2F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA}, true},
+    {0x93D8AB, 2, {0x02, 0x56, ITEM_TIME_BOMB, 0x0B}, {0x80, 0x37}, true},
     /* The Elder: a save continues in Crysta, not at the portal above, which the
      * seed may not have opened. */
     {0x9799DE, 16, {0x02, 0x19, 0x28, 0x01},
@@ -106,6 +138,7 @@ typedef struct Text {
     uint32 addr, site;
     int room;
     const char *text;
+    bool bombs;         /* as in Patch */
 } Text;
 
 static const Text kText[] = {
@@ -131,8 +164,9 @@ static const Text kText[] = {
      "{C4 01 C1}This is the switch/for the shutters.|The airship waits/behind them. There/is no way back."},
     {0x93CB0A, 0, 250,
      "{C4 01 C1 C6 04}Beruga{6F C6 00}/You have done/remarkably well.|But I am a/scientist. My shoes/can fly."},
-    {0x93CC54, 0, 250,
-     "{C4 01 C1}And your rocket/belts are dead.|Farewell forever!"},
+    {0x93D936, 0, 250,
+     "{C4 01 C1 D2 08}/{ark}!/Seven computers/run this ship.|"
+     "Put a Time Bomb on/each, then come to/the bridge.|Good luck!", true},
 };
 #define TEXTS (int)(sizeof kText / sizeof kText[0])
 #define TEXT_ROOM 256
@@ -153,7 +187,8 @@ static void PatchIn(void)
     for (int i = 0; i < PATCHES; i++) {
         uint8 *p = RomPtr(kPatch[i].addr);
         memcpy(s_code[i], p, kPatch[i].len);
-        memcpy(p, kPatch[i].ours, kPatch[i].len);
+        if (!kPatch[i].bombs || TerraSeedBombs())
+            memcpy(p, kPatch[i].ours, kPatch[i].len);
     }
     for (int i = 0; i < TEXTS; i++) {
         const Text *t = &kText[i];
@@ -161,6 +196,8 @@ static void PatchIn(void)
         uint16 item = ITEM_STARSTONE;
         char line[TEXT_ROOM];
         memcpy(s_words[i], p, t->room);
+        if (t->bombs && !TerraSeedBombs())
+            continue;
         if (t->site)
             TerraSeedGift(t->site, &item);
         snprintf(line, sizeof line, t->text, TerraItemName(item));
@@ -214,6 +251,70 @@ static int HeldUp(void)
     return n;
 }
 
+static int Bombs(void)
+{
+    int n = TerraInvCount(ITEM_TIME_BOMB);
+    for (int i = 0; i < BOMBS; i++)
+        n += TerraFlag(FLAG_BOMB_SET + i);
+    return n;
+}
+
+bool TerraStarMayBoard(void)
+{
+    return TerraFlag(FLAG_STARS) && (!TerraSeedBombs() || Bombs() >= BOMBS);
+}
+
+/* The seven Time Bombs of one place. They wait while the pack is full. */
+static void GiveBombs(void)
+{
+    if (TerraFlag(FLAG_BOMBS_GIVEN) || TerraItemCollected(TERRA_ITEM_BOMBS) != 1)
+        return;
+    if (TerraInvSet(ITEM_TIME_BOMB, BOMBS))
+        TerraSetFlag(FLAG_BOMBS_GIVEN, true);
+}
+
+/* Without them the seed has no end, so what was thrown away comes back. The
+ * wait is for the moment between a chest's flag and its item. */
+static void GiveBack(int item, int have, int found, int *missing)
+{
+    *missing = have < found ? *missing + 1 : 0;
+    if (*missing < 300)
+        return;
+    *missing = 0;
+    TerraInvSet(item, TerraInvCount(item) + found - have);
+}
+
+static void KeepThem(void)
+{
+    static int stars, bombs;
+    GiveBack(ITEM_STARSTONE, TerraInvCount(ITEM_STARSTONE) + HeldUp(), TerraRunFound(ITEM_STARSTONE), &stars);
+    if (TerraSeedBombs())
+        GiveBack(ITEM_TIME_BOMB, Bombs(),
+                 TerraRunFound(ITEM_TIME_BOMB) + (TerraFlag(FLAG_BOMBS_GIVEN) ? BOMBS : 0), &bombs);
+}
+
+/* How many Starstones and single Time Bombs there are, when one more is found. */
+static void Count(void)
+{
+    static int stars = 99, bombs = 99;
+    char msg[80];
+    const int n = TerraInvCount(ITEM_STARSTONE) + HeldUp(), b = Bombs();
+    if (n == stars + 1 && !TerraFlag(FLAG_STARS)) {
+        snprintf(msg, sizeof msg, "Starstones: %d of %d", n, s_stars);
+        snes_osd_push(msg, 5000);
+    }
+    if (b == bombs + 1 && TerraSeedBombs() == 2) {
+        snprintf(msg, sizeof msg, "Time Bombs: %d of %d", b, BOMBS);
+        snes_osd_push(msg, 5000);
+    }
+    stars = n;
+    bombs = b;
+    if (TerraSeedSkipDryvale() && n >= s_stars && !TerraFlag(FLAG_STARS)) {
+        TerraSetFlag(FLAG_STARS, true);
+        snes_osd_push("The stars know you: the last switch in the Labtower works now", 8000);
+    }
+}
+
 void TerraStarPoll(void)
 {
     static int last_map = -1, last_n;
@@ -221,6 +322,9 @@ void TerraStarPoll(void)
     last_map = map;
     if (!s_stars || map <= 1)
         return;
+    GiveBombs();
+    KeepThem();
+    Count();
     const bool open = TerraFlag(FLAG_STARS);
     char msg[80];
     if (map == MAP_DRYVALE && !open) {
@@ -235,9 +339,19 @@ void TerraStarPoll(void)
                 TerraSetFlag(FLAG_HELD_UP + i, true);
     }
     if (map == MAP_SWITCH && prev != map && !open) {
-        snprintf(msg, sizeof msg, "The switch needs %d Starstones, held up in Dryvale", s_stars);
+        snprintf(msg, sizeof msg, "The switch needs %d Starstones%s", s_stars,
+                 TerraSeedSkipDryvale() ? "" : ", held up in Dryvale");
+        snes_osd_push(msg, 5000);
+    } else if (map == MAP_SWITCH && prev != map && !TerraStarMayBoard()) {
+        snprintf(msg, sizeof msg, "The switch needs %d Time Bombs, you have %d", BOMBS, Bombs());
         snes_osd_push(msg, 5000);
     }
+    if (map == MAP_DARK_GAIA && prev != map) {
+        TerraSetFlag(FLAG_BOX_SHUT, false);
+        TerraStoryPlaceAt(MAP_DARK_GAIA, 0x02, 120, 960);
+        snes_osd_push("Dark Gaia waits: save now if you like, then walk up to him", 8000);
+    }
+    /* From a save of an older version, or by a warp: the long way round. */
     if (map == MAP_CRYSTA && prev != map && TerraFlag(FLAG_BERUGA)) {
         TerraSetFlag(FLAG_BOX_SHUT, false);
         TerraStoryPlaceCrysta();    /* else a save would go on in the airship */

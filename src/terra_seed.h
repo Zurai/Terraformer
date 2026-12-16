@@ -41,6 +41,11 @@
  *   stars <n>               the goal: so many Starstones open the airship
  *                           (terra_star.h)
  *
+ *   bombs <mode>            the Time Bombs for the airship are items of the seed:
+ *                           1 all seven in one place, 2 each on its own
+ *
+ *   skip dryvale            enough Starstones in the pack open the airship,
+ *                           nobody holds them up
  *   skip intro              no chapter card and no talk with Elle at the start
  *   skip towers             every tower is open, not one after the other
  *   skip crysta             open the start of the game, and no remarks on rooms
@@ -54,7 +59,7 @@
  * 3 Africa, 4 North America, 5 Australia); $4010 is the portal between the
  * Underworld and the overworld (terra_tower.h); $4011 is the box, i.e. the
  * game's menu on SELECT (terra_story.h); $4012 is the ship (terra_tower.h);
- * $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
+ * $4014 are seven Time Bombs (terra_star.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
  * humans (terra_revive.h). Gifts cannot hold money or
  * randomizer-only items.
  *
@@ -88,6 +93,7 @@ const char *TerraSeedName(void);
 #define TERRA_ITEM_BOX       0x4011u
 #define TERRA_ITEM_SHIP      0x4012u
 #define TERRA_ITEM_PLANE     0x4013u
+#define TERRA_ITEM_BOMBS     0x4014u
 #define TERRA_ITEM_MAGIROCK  0x4020u
 #define TERRA_ITEM_REVIVAL   0x4030u   /* | 1-5 */
 /* Randomizer-only items: the game never sees them. */
@@ -104,6 +110,13 @@ int TerraSeedEventCount(void);
 int TerraSeedGate(int map);
 /* Starstones the goal wants, 1-5; 0: the airship stays shut. */
 int TerraSeedStars(void);
+/* Time Bombs: 0 Ark gets them in the airship, 1 and 2 as the "bombs" line. */
+int TerraSeedBombs(void);
+bool TerraSeedSkipDryvale(void);
+/* Places of the seed: all of them, and the nth one that a script gives
+ * (its address, 0 past the end). */
+int TerraSeedPlaceCount(void);
+uint32 TerraSeedGiftSite(int n);
 
 typedef enum TerraPlaceKind {
     TERRA_PLACE_NONE, TERRA_PLACE_CHEST, TERRA_PLACE_TOWER, TERRA_PLACE_ROCK, TERRA_PLACE_EVENT

@@ -1,0 +1,53 @@
+#ifndef TERRA_RUN_H
+#define TERRA_RUN_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/*
+ * What happened in a game with a seed: time, deaths, jumps and so on.
+ *
+ * The numbers stand beside the seed (seeds/<id>.run), not in the save: a save
+ * or a save state that is loaded again does not take back a death. A new game
+ * with the seed starts them again. Only the checks are read from the game
+ * itself, they belong to the save.
+ *
+ * They are shown at the end: the rolling credits get a page for the randomizer
+ * and one with the numbers, and after "THE END" they stay on the screen until a
+ * button is pressed, which leads to the title.
+ */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct TerraRunStats {
+    uint32_t frames;        /* fields of 1/60 s while the game ran, menus included */
+    uint32_t deaths, jumps, enemies, hits, rooms;
+} TerraRunStats;
+
+/* Another seed was chosen: reads its numbers, patches the credits. */
+void TerraRunInit(void);
+/* A new game begins. */
+void TerraRunReset(void);
+/* Once per frame. */
+void TerraRunPoll(void);
+/* Paints the last screen over the frame that was just drawn. */
+void TerraRunDraw(void);
+
+const TerraRunStats *TerraRunGet(void);
+/* Places of the seed that gave their item, and all of them. */
+void TerraRunChecks(int *done, int *all);
+/* Those of them that gave this item, e.g. a Time Bomb; -1: any. */
+int TerraRunFound(int item);
+/* "12:34:56" */
+void TerraRunTime(char *out, size_t size);
+/* Ark got the gift at this address of a script (terra_gift.c). */
+void TerraRunGift(uint32_t site);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

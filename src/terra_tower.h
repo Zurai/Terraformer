@@ -37,6 +37,8 @@ extern "C" {
 void TerraTowerInit(void);
 /* Once per frame, after TerraMapsPoll. */
 void TerraTowerPoll(void);
+/* Its end was reached and gave its item. */
+bool TerraTowerDone(int n);
 
 /* 1: Ark has found this item, 0: not yet, -1: the seed does not place it. For
  * items with a place that the game remembers (not for script gifts). */

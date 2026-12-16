@@ -79,6 +79,8 @@ bool TerraStoryCanWarp(void);
 void TerraStoryWarpToCrysta(void);
 /* A save continues at Crysta's gate. */
 void TerraStoryPlaceCrysta(void);
+/* A save continues there; b490 as a script's COP 14 has it. */
+void TerraStoryPlaceAt(int map, int b490, int x, int y);
 void TerraStoryWarpToStart(void);
 /* mod_hook at $8D:912E, map load, right before the chest tiles are set. */
 uint32 TerraStoryMapChests(CpuState *cpu, uint32 pc24);

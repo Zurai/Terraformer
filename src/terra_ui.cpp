@@ -69,11 +69,13 @@ extern "C" {
 #include "snes_osd.h"
 #include "terra_cop_trace.h"
 #include "terra_look.h"
+#include "terra_speed.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
 #include "terra_rando.h"
 #include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_run.h"
 #include "terra_shop.h"
 #include "terra_story.h"
 #include "terra_revive.h"
@@ -92,6 +94,7 @@ struct Settings {
     TerraRandoSettings rando = {}; /* for new games */
     bool pause = true;
     bool armor_colors = true; /* Ark in the colors of his armor */
+    bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
 };
@@ -142,13 +145,15 @@ void SaveSettings()
         "\n"
         "[Enhancements]\n"
         "ArmorColors = %d\n"
+        "LessSlowdown = %d\n"
         "\n"
         "[Menu]\n"
         "PauseWhileOpen = %d\n"
         "ShowMapNumber = %d\n"
         "# UI scale in percent, 0 = follow the window size\n"
         "Scale = %d\n",
-        s_settings.armor_colors ? 1 : 0, s_settings.pause ? 1 : 0, s_settings.show_map ? 1 : 0, s_settings.scale_pct);
+        s_settings.armor_colors ? 1 : 0, s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
+        s_settings.show_map ? 1 : 0, s_settings.scale_pct);
     std::fclose(f);
 }
 
@@ -166,6 +171,7 @@ void LoadSettings()
         const int value = std::atoi(text);
         if (!std::strcmp(key, "PauseWhileOpen"))      s_settings.pause = value != 0;
         else if (!std::strcmp(key, "ArmorColors"))    s_settings.armor_colors = value != 0;
+        else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
         else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
         else TerraRandoSettingSet(&s_settings.rando, key, text);
@@ -411,6 +417,17 @@ void RandoSettings()
         "a skull), then the last switch in the Labtower opens the airship and the way\n"
         "to the end.\n"
         "Off: the airship stays shut, the seed has no end.");
+    ImGui::BeginDisabled(!r->starstones);
+    changed |= Check("Skip holding them up in Dryvale", &r->skip_dryvale,
+                     "The switch in the Labtower works as soon as Ark has enough Starstones.\n"
+                     "The way through Dryvale is not needed.");
+    static const char *const kBombs[] = {"In the airship, as in the vanilla game", "Item: all seven in one place",
+                                         "Items: each of the seven on its own"};
+    changed |= ImGui::Combo("Time Bombs", &r->time_bombs, kBombs, 3);
+    Tip("The seven bombs for the computers of the airship. As items they can be\n"
+        "anywhere, the last switch in the Labtower then wants all seven, too, and\n"
+        "small money chests give way to them.");
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     changed |= Check("Magirock crystals", &r->shuffle_magirocks,
@@ -579,6 +596,15 @@ void RandomizerMenu()
         ImGui::TextColored(Rgb(0xFF, 0x60, 0x50), "%s is missing", TerraSeedPath());
     else
         ImGui::TextDisabled("Normal game");
+    if (playing && TerraSeedActive()) {
+        const TerraRunStats *run = TerraRunGet();
+        char time[16];
+        int done, all;
+        TerraRunTime(time, sizeof time);
+        TerraRunChecks(&done, &all);
+        ImGui::TextDisabled("Time %s, checks %d/%d, deaths %u, jumps %u", time, done, all,
+                            (unsigned)run->deaths, (unsigned)run->jumps);
+    }
     ImGui::Separator();
     ImGui::MenuItem("Settings for new games", nullptr, &s_rando_open);
     ImGui::SetItemTooltip("They count for the next new game; a running one keeps its own.\n"
@@ -621,6 +647,12 @@ void EnhancementsMenu()
     if (Toggle("Armor changes Ark's colors", &s_settings.armor_colors,
                "Every armor has its own colors for trousers, shoulders and boots.")) {
         TerraLookSetEnabled(s_settings.armor_colors);
+        SaveSettings();
+    }
+    if (Toggle("Less slowdown", &s_settings.less_slowdown,
+               "The game gets a faster CPU than the console's and so drops no frames,\n"
+               "above all in the last fight.")) {
+        TerraSpeedSetEnabled(s_settings.less_slowdown);
         SaveSettings();
     }
     ImGui::EndMenu();
@@ -1054,6 +1086,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraReviveInit();
     TerraStarInit();
     TerraShopInit();
+    TerraRunInit();
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
      * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */
     const char *logs = std::getenv("TERRA_DEV_LOGS");
@@ -1063,6 +1096,7 @@ extern "C" void TerraUiMachineReady(void)
     }
     LoadSettings();
     TerraLookSetEnabled(s_settings.armor_colors);
+    TerraSpeedSetEnabled(s_settings.less_slowdown);
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
     s_open_on_first_frame = open && open[0] == '1';

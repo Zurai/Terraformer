@@ -24,6 +24,12 @@ typedef struct TerraSelectView {
     const char *seed;       /* typed in for the next game, "" = random */
 } TerraSelectView;
 
+/* A line in the game's big letters, 16 pixels high: A-Z a-z 0-9 - . : ! and /.
+ * Calls plot for every pixel of them and their shadow; returns the width. NULL
+ * only measures. */
+typedef void (*TerraPlot)(int x, int y, int color);
+int TerraText(int x, int y, const char *text, int color, int shade, TerraPlot plot);
+
 /* Draws this frame's picture in place of the frame driver. */
 void TerraSelectDraw(const TerraSelectView *view);
 

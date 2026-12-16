@@ -34,6 +34,7 @@
 
 #include "mod_hook.h"
 #include "terra_revive.h"
+#include "terra_run.h"
 #include "terra_seed.h"
 
 #define TERRA_GIFT_SILENT_PC  0x8099F3u
@@ -68,6 +69,7 @@ static uint32 GiftHook(CpuState *cpu, const char *kind)
         source = "seed";
     }
     TerraReviveGift(site);
+    TerraRunGift(site);
     cpu->A = given;
     cpu->_flag_N = 0;
     cpu->_flag_Z = (given == 0) ? 1 : 0;

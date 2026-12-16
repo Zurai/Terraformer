@@ -23,7 +23,8 @@ They shut the entrances in GATES. They, the Giant Leaves and the Ra Dewdrop
 may lie in Start, Underworld or where AREAS says what is needed, and every one
 of them has to come up in the rounds.
 With "starstones" so do the five Starstones; Dryvale, where Ark holds them up,
-and the Labtower have to be in reach as well.
+and the Labtower have to be in reach as well ("skip_dryvale": only the latter).
+With "time_bombs" so do the seven Time Bombs, as one item or as seven.
 
 Usage:
   terra_rando ROM --many 1000 [--set ...] | verify.py ROM
@@ -49,6 +50,7 @@ BOX = 0x4011
 SHIP = 0x4012
 PLANE = 0x4013
 MAGIROCK = 0x4020
+TIME_BOMB, TIME_BOMBS = 0x48, 0x4014
 CRYSPEAR = 0x81
 CONTINENTS = {0x4001: "Eurasia", 0x4002: "South America", 0x4003: "Africa",
               0x4004: "North America", 0x4005: "Australia"}
@@ -136,7 +138,7 @@ UNDERWORLD_MAPS = range(257, 292)    # the five towers
 Place = collections.namedtuple("Place", "kind key region name vanilla door need", defaults=(None, None))
 # One seed as read from its file. have: items in the inventory; up: continents
 # that are there without being found; start None = Ark's bed.
-Seed = collections.namedtuple("Seed", "name settings skip start portal docks have up items wares gates stars")
+Seed = collections.namedtuple("Seed", "name settings skip start portal docks have up items wares gates stars bombs")
 
 # The two chests src/terra_story.c adds in map 33, with what the scene they
 # replace gives. (flag, x, y, item)
@@ -161,6 +163,8 @@ def label(rom, item):
         return REVIVALS[item]
     if item == MAGIROCK:
         return "Magirock"
+    if item == TIME_BOMBS:
+        return "7 Time Bombs"
     if item & GEMS:
         return f"{item & 0x7FFF:X} Gems"     # the amount is BCD
     return decode_name(rom, item) or f"item ${item:02X}"
@@ -248,6 +252,7 @@ def places(rom, settings):
 # ---- reading ----------------------------------------------------------------
 
 SCALES = "off", "down", "match"
+BOMBS = {"off": [], "together": [TIME_BOMBS], "single": [TIME_BOMB] * 7}
 
 
 def read(text, all_starts):
@@ -255,7 +260,7 @@ def read(text, all_starts):
     settings = dict(p.split("=") for p in head["settings"].split(", "))
     skip, start, portal, docks, have, items, wares = set(), None, None, set(), [], {}, {}
     gates = collections.defaultdict(set)
-    scale, stars = "off", 0
+    scale, stars, bombs = "off", 0, "off"
     for line in text.splitlines():
         word, *v = line.partition("#")[0].split() or [""]
         if word == "skip":
@@ -275,6 +280,8 @@ def read(text, all_starts):
             scale = SCALES[int(v[0])]
         elif word == "stars":
             stars = int(v[0])
+        elif word == "bombs":
+            bombs = list(BOMBS)[int(v[0])]
         elif word == "have":
             have.append(int(v[0], 16))
         elif word == "ware":
@@ -288,7 +295,7 @@ def read(text, all_starts):
     assert scale == settings["scale_enemies"], "enemy scaling"
     up = [c for c in CONTINENTS if c not in items.values()] if settings["shuffle_world"] == "yes" else []
     return Seed(head["seed"], settings, skip, start, portal, docks, have, up, items, wares,
-                dict(gates), stars)
+                dict(gates), stars, bombs)
 
 
 def voyage(overworld, seed):
@@ -330,6 +337,9 @@ def check_settings(seed, far, all_starts):
         assert far or not above or "portal_near_start" in on, "start without a coast"
     assert seed.stars == int(seed.settings["starstones"]) and \
         (not seed.stars or "shuffle_revivals" in on), "starstones"
+    assert seed.bombs == seed.settings["time_bombs"] and (seed.stars or seed.bombs == "off"), "time bombs"
+    assert ("dryvale" in seed.skip) == ("skip_dryvale" in on) and \
+        (seed.stars or "skip_dryvale" not in on), "dryvale"
     assert seed.gates == (GATES if "shuffle_revivals" in on else {}), "gates"
     if "shuffle_revivals" in on and where in ("all", "underworld"):
         assert not seed.start or not seed.start.inside or \
@@ -447,8 +457,11 @@ def verify(rom, overworld, all_starts, all_places, seed):
     assert count[STARSTONE] == (5 if stars else 0), "Starstones"
     if stars:
         in_reach(overworld, seed, far, {*seed.have, *seed.up, *(result[p] for p in got)})
-        assert in_reach.door(DRYVALE) and in_reach.door(LABTOWER), "no way to the goal"
-    vital = {*stars, *OURS, CRYSPEAR, SHIP, PLANE, *REVIVALS, *keys}
+        assert ("dryvale" in seed.skip or in_reach.door(DRYVALE)) and in_reach.door(LABTOWER), "no way to the goal"
+    bombs = BOMBS[seed.bombs]
+    assert count[TIME_BOMB] + 7 * count[TIME_BOMBS] == (7 if bombs else 0) and \
+        all(count[i] == bombs.count(i) for i in bombs), "time bombs"
+    vital = {*stars, *bombs, *OURS, CRYSPEAR, SHIP, PLANE, *REVIVALS, *keys}
     for p, i in result.items():
         if i in vital:
             assert p in got, f"{label(rom, i)} out of reach at {p.name}"
@@ -466,9 +479,10 @@ def verify(rom, overworld, all_starts, all_places, seed):
     want[PORTAL] += 1
     want[SHIP] += far or alive
     want[PLANE] += alive
+    want.update(bombs)
     lost, new = want - count, count - want
     assert all(i in there or i & GEMS for i in lost), f"items lost: {lost}"
-    assert sum(v for i, v in lost.items() if i & GEMS) <= 1 + (far or alive) + alive, f"money lost: {lost}"
+    assert sum(v for i, v in lost.items() if i & GEMS) <= 1 + (far or alive) + alive + len(bombs), f"money lost: {lost}"
     assert set(new) <= FILLERS, f"items appeared: {new}"
     if seed.start and seed.start.out_map == S.OVERWORLD:
         assert 0x4000 | seed.start.region in there, "Ark stands on a sunk continent"

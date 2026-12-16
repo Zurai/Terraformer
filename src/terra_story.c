@@ -599,6 +599,11 @@ void TerraStoryWarpToCrysta(void)
     TerraMapsWarpToAt(MAP_CRYSTA, 496, 960, 0, 0x66);
 }
 
+void TerraStoryPlaceAt(int map, int b490, int x, int y)
+{
+    PutPlace(SAVED_PLACE, map, b490, x, y);
+}
+
 void TerraStoryPlaceCrysta(void)
 {
     PutPlace(SAVED_PLACE, MAP_CRYSTA, 0x66, 496, 960);

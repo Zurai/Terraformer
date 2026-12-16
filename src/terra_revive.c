@@ -10,6 +10,7 @@
 #include "terra_maps.h"
 #include "terra_rock.h"
 #include "terra_seed.h"
+#include "terra_star.h"
 #include "terra_state.h"
 #include "terra_tower.h"
 #include "terra_world.h"
@@ -42,9 +43,8 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define FLAG_FEAST        0x3E0   /* and to the eating contest in Loire Castle */
 #define FLAG_PORTRAIT     0x3E1   /* Ark saw the portrait in Storkolm */
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
-#define FLAG_STARS        0x3E3   /* terra_star.c: the airship may be opened */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
-/* 0x3E5: terra_star.c */
+/* 0x3E3, 0x3E5, 0x3E6: terra_star.c; from 0x3E8 on: terra_run.c */
 
 #define FLAG_LABTOWER     0x40A   /* the overworld shows it (condition $0A of $DA:0000) */
 #define FLAG_KING_SPOKE   0x041   /* King of Birds asked for the wind */
@@ -469,7 +469,7 @@ void TerraRevivePoll(void)
     OncePoll();
     SetIf(FLAG_ALWAYS, true);
     SetIf(FLAG_LABTOWER, true);
-    SetIf(FLAG_NO_SWITCH, !TerraFlag(FLAG_STARS) || TerraFlag(0x2A8));
+    SetIf(FLAG_NO_SWITCH, !TerraStarMayBoard() || TerraFlag(0x2A8));
     LuminaPoll(map, prev);
     LouranPoll(map, prev);
     CastlePoll();

@@ -31,7 +31,9 @@
  * without the item itself.
  * With "starstones" the same goes for the five Starstones, and the places
  * where the game has them are places, too (kStar). So many of them open the
- * airship, which leads to the end of the game.
+ * airship, which leads to the end of the game. With "time_bombs" the seven bombs
+ * for the airship are items as well, in one place or in seven, and money chests
+ * give way to them.
  * The Underworld is one piece on foot, so every start there reaches Crysta,
  * the towers and the portal.
  *   Voyage      a start on the overworld reaches nothing of that: the portal
@@ -74,7 +76,7 @@ const int kPortal = 0x4010, kBox = 0x4011, kShip = 0x4012, kPlane = 0x4013, kMag
 const int kRevival = 0x4030, kLeaves = 0x7C, kDewdrop = 0x3F, kClaws = 0x7D, kSnowgrass = 0x33;
 const int kHolySeal = 0x35, kProtectBell = 0x36, kDogWhistle = 0x43, kTowerKey = 0x3E;
 const int kRing = 0x4A, kAirHerb = 0x7E, kAnchor = 0x49, kSewerKey = 0x4B;
-const int kStarstone = 0x4C;
+const int kStarstone = 0x4C, kTimeBomb = 0x48, kTimeBombs = 0x4014, kBombCount = 7;
 const int kKeyItemType = 0x08;
 const int kFillers[] = {0x10, 0x11};   /* S.Bulb, M.Bulb */
 const char *const kContinentName[6] = {"", "Eurasia", "South America", "Africa",
@@ -384,6 +386,8 @@ std::string ItemName(int item)
         return "Ship";
     if (item == kPlane)
         return "Airplane";
+    if (item == kTimeBombs)
+        return "7 Time Bombs";
     if (item == kMagirock)
         return "Magirock";
     if (item > kOurs && item <= kOurs + 5)
@@ -901,16 +905,18 @@ void FindStarts()
 
 enum {
     SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD,
-    SET_REVIVALS, SET_KEYS, SET_STARS, SET_GIFTS,
+    SET_REVIVALS, SET_KEYS, SET_STARS, SET_DRYVALE, SET_BOMBS, SET_GIFTS,
     SET_MAGIROCKS, SET_SHOPS, SET_TOWERS, SET_SCENES, SET_SCALE, SET_COUNT
 };
 const char *const kSettingName[SET_COUNT] = {
     "random_start", "start_with_spear", "start_with_box", "start_with_portal", "portal_near_start",
-    "start_continents", "start_gems", "shuffle_world", "shuffle_revivals", "shuffle_key_items", "starstones", "shuffle_gifts",
+    "start_continents", "start_gems", "shuffle_world", "shuffle_revivals", "shuffle_key_items", "starstones",
+    "skip_dryvale", "time_bombs", "shuffle_gifts",
     "shuffle_magirocks", "shuffle_shops", "open_towers", "skip_scenes",
     "scale_enemies",
 };
 const char *const kShopMode[] = {"off", "gear", "all"};
+const char *const kBombMode[] = {"off", "together", "single"};
 const char *const kScaleMode[] = {"off", "down", "match"};
 
 bool *SettingSwitch(TerraRandoSettings *s, int i)
@@ -923,6 +929,7 @@ bool *SettingSwitch(TerraRandoSettings *s, int i)
     case SET_WORLD: return &s->shuffle_world;
     case SET_REVIVALS: return &s->shuffle_revivals;
     case SET_KEYS: return &s->shuffle_key_items;
+    case SET_DRYVALE: return &s->skip_dryvale;
     case SET_GIFTS: return &s->shuffle_gifts;
     case SET_MAGIROCKS: return &s->shuffle_magirocks;
     case SET_TOWERS: return &s->open_towers;
@@ -1113,6 +1120,15 @@ std::vector<Place> Places(const TerraRandoSettings &settings)
     return out;
 }
 
+/* What the Time Bombs add to the items. */
+std::vector<int> Bombs(const TerraRandoSettings &s)
+{
+    if (s.time_bombs == TERRA_BOMBS_OFF)
+        return {};
+    return s.time_bombs == TERRA_BOMBS_TOGETHER ? std::vector<int>{kTimeBombs}
+                                                : std::vector<int>(kBombCount, kTimeBomb);
+}
+
 /* Gifts always add to the inventory: no money, no item of our own. */
 bool Fits(const Place &p, int item)
 {
@@ -1242,6 +1258,8 @@ bool FillRevivals(std::vector<Place> *places, std::vector<int> *pool, const Setu
             left.push_back(k.item);
     if (su.settings.starstones)
         left.insert(left.end(), std::size(kStar), kStarstone);
+    const std::vector<int> bombs = Bombs(su.settings);
+    left.insert(left.end(), bombs.begin(), bombs.end());
     /* Else they are in their own places, with nothing but the gate before. */
     auto own = [&](unsigned have) {
         unsigned more = 0;
@@ -1294,6 +1312,8 @@ bool Fill(std::vector<Place> *places, Setup *setup, const std::string &key)
             pool.push_back(kShip);
         if (su.settings.shuffle_revivals)
             pool.push_back(kPlane);
+        const std::vector<int> bombs = Bombs(su.settings);
+        pool.insert(pool.end(), bombs.begin(), bombs.end());
         std::vector<int> there = su.have;
         there.insert(there.end(), su.up.begin(), su.up.end());
         for (int item : there)
@@ -1416,6 +1436,10 @@ std::string SeedText(const std::vector<Place> &places, const std::map<int, Ware>
                           kRevived[g.second]);
     if (su.settings.starstones)
         out += Format("stars %d\n", su.settings.starstones);
+    if (su.settings.skip_dryvale)
+        out += "skip dryvale\n";
+    if (su.settings.time_bombs)
+        out += Format("bombs %d   # %s\n", su.settings.time_bombs, kBombMode[su.settings.time_bombs]);
     for (int item : su.have)
         out += Format("have %04X   # %s\n", item, ItemName(item).c_str());
     static const char *const kLine[] = {"tower %d", "chest %03X", "rock %02X", "gift %06X", "event %d"};
@@ -1483,6 +1507,11 @@ std::string SpoilerText(const std::vector<Place> &places, const std::map<int, Wa
             out += Format("\nStarstones (%d open the airship)\n", su.settings.starstones);
         for (const Place &p : places)
             if (su.settings.starstones && p.item == kStarstone)
+                out += "  " + p.name + "\n";
+        if (su.settings.time_bombs)
+            out += "\nTime Bombs (the airship needs all seven)\n";
+        for (const Place &p : places)
+            if (p.item == kTimeBomb || p.item == kTimeBombs)
                 out += "  " + p.name + "\n";
     }
     for (int region = kRegionStart; region <= kRegionSurface; region++) {
@@ -1588,6 +1617,9 @@ extern "C" void TerraRandoSettingGet(const TerraRandoSettings *s, int i, char *o
     case SET_SHOPS:
         std::snprintf(out, size, "%s", kShopMode[s->shuffle_shops]);
         break;
+    case SET_BOMBS:
+        std::snprintf(out, size, "%s", kBombMode[s->time_bombs]);
+        break;
     case SET_SCALE:
         std::snprintf(out, size, "%s", kScaleMode[s->scale_enemies]);
         break;
@@ -1617,10 +1649,10 @@ extern "C" bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, co
         std::snprintf(s->start, sizeof s->start, "%s", value);
         return true;
     }
-    if (i == SET_SHOPS || i == SET_SCALE) {
+    if (i == SET_SHOPS || i == SET_SCALE || i == SET_BOMBS) {
         for (int mode = 0; mode < 3; mode++) {
-            if (v == (i == SET_SHOPS ? kShopMode : kScaleMode)[mode]) {
-                (i == SET_SHOPS ? s->shuffle_shops : s->scale_enemies) = mode;
+            if (v == (i == SET_SHOPS ? kShopMode : i == SET_SCALE ? kScaleMode : kBombMode)[mode]) {
+                (i == SET_SHOPS ? s->shuffle_shops : i == SET_SCALE ? s->scale_enemies : s->time_bombs) = mode;
                 return true;
             }
         }
@@ -1642,13 +1674,18 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
             s->shuffle_key_items = false;
             s->starstones = 0;
         }
+        if (!s->starstones) {               /* no airship */
+            s->skip_dryvale = false;
+            s->time_bombs = TERRA_BOMBS_OFF;
+        }
         return;
     }
     /* Nothing of this exists without the world items. */
     std::snprintf(s->start, sizeof s->start, "off");
     s->start_with_spear = s->start_with_box = s->start_with_portal = false;
     s->portal_near_start = s->shuffle_revivals = s->shuffle_key_items = false;
-    s->start_continents = s->starstones = 0;
+    s->skip_dryvale = false;
+    s->start_continents = s->starstones = s->time_bombs = 0;
 }
 
 extern "C" int TerraRandoStartCount(void) { return (int)s_starts.size(); }

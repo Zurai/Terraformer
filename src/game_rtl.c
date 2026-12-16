@@ -41,6 +41,7 @@
 #include "terra_newgame.h"
 #include "terra_region.h"
 #include "terra_rock.h"
+#include "terra_run.h"
 #include "terra_story.h"
 
 static void GameInitialize(void)
@@ -72,6 +73,7 @@ void GameDrawPpuFrame(void)
 {
     if (!TerraNewGameDraw())
         snes_beam_frame_driver_draw_ppu_frame();
+    TerraRunDraw();
 }
 
 void GameSessionReset(void)

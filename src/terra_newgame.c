@@ -13,6 +13,7 @@
 #include "terra_shop.h"
 #include "terra_story.h"
 #include "terra_revive.h"
+#include "terra_run.h"
 #include "terra_star.h"
 #include "terra_tower.h"
 #include "terra_ui.h"
@@ -99,6 +100,7 @@ void TerraNewGamePoll(void)
     TerraReviveInit();
     TerraStarInit();
     TerraShopInit();
+    TerraRunInit();
     if (id)
         Announce();
 }
@@ -186,11 +188,14 @@ uint32 TerraNewGameReady(CpuState *cpu, uint32 pc24)
     (void)pc24;
     if (TerraSeedFixed())
         return 0;
-    if (s_state == CHOSEN)
+    const bool chosen = s_state == CHOSEN;
+    if (chosen)
         WriteNumber(s_choice);
     s_state = IDLE;
     const uint32 before = TerraSeedId();
     TerraNewGamePoll();
+    if (chosen)
+        TerraRunReset();
     if (TerraSeedId() == before || !TerraSeedId())
         Announce();     /* else the poll did */
     return 0;

@@ -81,6 +81,11 @@ static int Collected(uint16 item)
     }
 }
 
+bool TerraTowerDone(int n)
+{
+    return TerraFlag(kTowers[n].flag);
+}
+
 int TerraItemCollected(uint16_t item)
 {
     return Collected(item);
@@ -111,6 +116,8 @@ const char *TerraOurItemName(uint16_t item)
         return "Ship";
     if (item == TERRA_ITEM_PLANE)
         return "Airplane";
+    if (item == TERRA_ITEM_BOMBS)
+        return "7 Time Bombs";
     if (item == TERRA_ITEM_MAGIROCK)
         return "Magirock";
     if ((item & 0xFFF8u) == TERRA_ITEM_CONTINENT)
@@ -164,6 +171,8 @@ const char *TerraOurItemMessage(uint16_t item)
         snprintf(msg, sizeof msg, "You found the ship!");
     else if (item == TERRA_ITEM_PLANE)
         snprintf(msg, sizeof msg, "You found the airplane! A on an airfield starts it.");
+    else if (item == TERRA_ITEM_BOMBS)
+        snprintf(msg, sizeof msg, "You found the Time Bombs for the airship!");
     else if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
         snprintf(msg, sizeof msg, "%s", TerraReviveMessage(item & 7));
     else
