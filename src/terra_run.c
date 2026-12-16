@@ -140,6 +140,20 @@ static int Found(int *found, int count)
     return n;
 }
 
+bool TerraRunDone(char kind, int key)
+{
+    switch (kind) {
+    case 'c': return TerraFlag(key + 0x500);
+    case 'r': return TerraRockTaken(key);
+    case 't': return TerraTowerDone(key);
+    case 'e': return TerraReviveDone(key);
+    }
+    for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
+        if (TerraSeedGiftSite(i) == (uint32)key)
+            return TerraFlag(FLAG_GIFT + i);
+    return false;
+}
+
 int TerraRunFound(int want)
 {
     int found[0xC0] = {0};

@@ -16,12 +16,12 @@
  *               CrySpear are here unless Ark has them from the start: the
  *               spear is the first weapon, and without the box there is no
  *               menu to equip it.
- *   Underworld  needs the box and the CrySpear. Tower chests and tower ends.
+ *   Underworld  needs the box and the CrySpear. Tower chests, crystals and
+ *               tower ends.
  *               The portal and all continents are in Start or here.
  *   Surface     needs the portal and all continents. Nothing that logic
  *               depends on is placed here, until we know which place needs
- *               which continent. The Magirocks in the towers count as
- *               Surface, too: some cannot be had on the first visit.
+ *               which continent.
  * With "shuffle_revivals" the five deeds that bring life back (terra_revive.h)
  * are places, and the plants, birds, wind, animals and humans are items. They
  * shut the entrances of kGate until they are found, and some places need them
@@ -53,6 +53,7 @@
  */
 
 #include "terra_rando.h"
+#include "terra_places.h"
 #include "terra_scale.h"
 
 #include <algorithm>
@@ -84,13 +85,11 @@ const char *const kContinentName[6] = {"", "Eurasia", "South America", "Africa",
 
 /* Script gifts (COP $54/$60) that are safe to shuffle without logic:
  * equipment handed out once, not a story requirement, no second variant. */
+const int kElleCape = 0xC8C9C8, kBonePin = 0xC98429, kWaterPin = 0xCC806F;
+const int kHornPin = 0xCFA6E8, kGrassPin = 0xD68324, kWindPin = 0xD894A3;
 const struct { int site, item; } kSafeGifts[] = {
-    {0xC8C9C8, 0xBF},   /* ElleCape */
-    {0xC98429, 0x0D},   /* Bone Pin */
-    {0xCC806F, 0x0F},   /* WaterPin */
-    {0xCFA6E8, 0x0E},   /* Horn Pin */
-    {0xD68324, 0x0B},   /* GrassPin */
-    {0xD894A3, 0x0C},   /* Wind Pin */
+    {kElleCape, 0xBF}, {kBonePin, 0x0D}, {kWaterPin, 0x0F},
+    {kHornPin, 0x0E}, {kGrassPin, 0x0B}, {kWindPin, 0x0C},
 };
 
 /* The two chests terra_story.c adds in map 33, with what the scene they
@@ -122,7 +121,8 @@ const std::map<int, int> kGate = {
 };
 
 enum {
-    NEED_PLANTS = 1 << 1, NEED_BIRDS = 1 << 2, NEED_ANIMALS = 1 << 4, NEED_HUMANS = 1 << 5,
+    NEED_PLANTS = 1 << 1, NEED_BIRDS = 1 << 2, NEED_WIND = 1 << 3, NEED_ANIMALS = 1 << 4,
+    NEED_HUMANS = 1 << 5,
     NEED_LEAVES = 1 << 6, NEED_DEWDROP = 1 << 7,
     NEED_CLAWS = 1 << 8, NEED_SNOWGRASS = 1 << 9,
     NEED_SEAL = 1 << 10, NEED_BELL = 1 << 11, NEED_WHISTLE = 1 << 12,
@@ -168,8 +168,11 @@ const struct { int site, door; const char *name; unsigned need; bool ours; } kSt
 /* In the lists, but not in the rooms: a chest opens only where the map has its
  * tile ($F0) or one to search (value >> 9 = 4, $87:C7F0), and these have
  * neither in any version of their room. Louran, Safarium, Ra Tree, Astarica,
- * Mermaid Tower. */
-const std::set<int> kGhostChests = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0FF};
+ * Mermaid Tower. The last three lie in rooms that nothing leads to. */
+const std::set<int> kGhostChests = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0FF,
+                                    0x0AF, 0x0B1, 0x0B3};
+/* And a crystal with them: nothing in the game leads to the rooms 385 and 387. */
+const int kGhostRock = 0x1B;
 
 /* With the humans the game opens mountain passes: to Louran, into Persia, and
  * the bridge to the Lab (condition 0 of the tile swaps at $9A:0000). */
@@ -248,6 +251,55 @@ const struct { char kind; int key, door; unsigned need; } kKnown[] = {
     {'c', 0x0DC, 701, 0}, {'c', 0x0DD, 701, 0}, {'c', 0x0DE, 702, 0}, {'c', 0x0DF, 702, 0},
     {'c', 0x0E0, 703, 0}, {'c', 0x0E1, 707, 0}, {'c', 0x0E2, 707, 0}, {'c', 0x0E3, 708, 0},
     {'c', 0x0E4, 709, NEED_LEAVES}, {'c', 0x0E5, 709, NEED_LEAVES}, {'c', 0x0E7, 713, 0},
+    {'c', 0x0E8, 716, 0}, {'c', 0x0E9, 716, 0}, {'c', 0x0EE, 719, 0},
+    {'c', 0x0EF, 730, 0}, {'c', 0x0F0, 730, 0}, {'c', 0x0F1, 732, 0},   /* South Pole, Australia */
+    {'r', 0x02C, 723, 0}, {'r', 0x02D, 725, 0}, {'r', 0x02E, 726, 0}, {'r', 0x02F, 727, 0},
+    {'r', 0x030, 736, 0},
+    {'r', 0x00D, kLumina, NEED_LEAVES}, {'r', 0x00E, kLumina, NEED_LEAVES},
+    {'r', 0x00F, kGrecliff, NEED_CLAWS}, {'r', 0x010, kGrecliff, NEED_CLAWS},
+    {'r', 0x011, kGrecliff, NEED_CLAWS}, {'r', 0x012, kGrecliff, NEED_CLAWS},
+    {'r', 0x013, kGrecliff, NEED_CLAWS},
+    {'r', 0x017, kEklemata, 0}, {'r', 0x018, kEklemata, NEED_SNOWGRASS},
+    {'r', 0x019, kEklemata, NEED_SNOWGRASS}, {'r', 0x01A, kEklemata, NEED_SNOWGRASS},
+    {'r', 0x048, 149, 0},               /* an igloo in Penginea */
+    {'c', 0x011, 942, 0},               /* old Nirlake, see TownsWait in terra_revive.c */
+    {'c', 0x012, 937, 0},               /* the ship in Litz's harbour */
+    {'r', 0x04A, 938, 0}, {'r', 0x057, 956, 0}, {'r', 0x058, 968, 0}, {'r', 0x056, 1004, 0},
+    {'r', 0x062, 1036, 0},
+    {'g', kWaterPin, kMermaids, 0},     /* the mermaids at the entrance, freed with Nana */
+    {'g', kWindPin, 76, NEED_BIRDS | NEED_WIND},        /* King of Birds */
+    {'g', kGrassPin, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_PLANTS},    /* the Ra Tree's spirit */
+    {'g', kBonePin, 121, NEED_HUMANS},  /* Kumari in Lhasa */
+};
+
+/* More places, for the tracker only: the generator puts nothing that counts
+ * there. Either the story has a say (flag: what must have happened; hint: how
+ * that comes about), or it is not proven that the way is free (sure: false). */
+const struct { char kind; int key, door; unsigned need; int flag; bool sure; const char *hint; } kQuest[] = {
+    {'r', 0x05F, 73, 0, 0x24A, true, "Prize of the maze"},
+    {'r', 0x05D, 83, NEED_HUMANS, 0x248, true, "Prize of the game in the cave"},
+    {'r', 0x05E, 189, NEED_HUMANS, 0x249, true,
+     "Prize of the eating contest. It starts once Loire Castle is empty and Ark was in Toll"},
+    {'r', 0x05C, 956, 0, 0x24B, true, "Prize of Cream-a-Cat"},
+    {'r', 0x05B, kNeotokio, 0, 0x24C, true, "Prize of the noodle contest"},
+    {'r', 0x063, 76, NEED_BIRDS, 0x258, true,
+     "Behind the King of Birds. Buy him at the black market of the grown Freedom"},
+    {'r', 0x055, 120, NEED_HUMANS, 0x2B1, true,
+     "Talk to the men at Freedom Harbour. The bridge needs the logs from Gumin Forest"},
+    {'r', 0x054, 843, 0, 0x207, true, "Carry the letters between Sam and Amanda in Nirlake"},
+    {'r', 0x050, 968, 0, 0x201, true, "The family wants the Pretty Flower of the nomads"},
+    {'r', 0x04E, 843, 0, 0x404, true, "Comes when Freedom grows"},
+    {'r', 0x04F, 910, 0, 0x415, true, "Comes when Litz grows"},
+    {'r', 0x060, 910, 0, 0x415, true, "Comes when Litz grows"},
+    {'r', 0x04B, 942, 0, 0x0EC, true, "Comes when Nirlake grows"},
+    {'c', 0x0EA, 730, 0, 0x11F, false, "On Mu, once it has risen from the sea"},     /* 717 is not there yet */
+    {'c', 0x0EB, 730, 0, 0x11F, false, "On Mu, once it has risen from the sea"},
+    {'c', 0x0C1, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C2, 1054, NEED_HUMANS, 0, true, ""},
+    {'c', 0x0C3, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C4, 1054, NEED_HUMANS, 0, true, ""},
+    {'r', 0x04D, 1054, NEED_HUMANS, 0, true, ""}, {'r', 0x052, 1054, NEED_HUMANS, 0, true, ""},
+    {'r', 0x053, 1054, NEED_HUMANS, 0, true, ""},
+    {'g', kHornPin, kLakes, NEED_LAKES | NEED_ANCHOR, 0, false, "After the boss Hitoderon"},
+    {'g', kElleCape, kCrysta, 0, 0x107, false, "From Melina in Crysta, with the Crystal Thread, after all towers"},
 };
 
 /* No start, after a new game at every one of them. */
@@ -1049,7 +1101,10 @@ struct Place {
     int shore;              /* kShoreChest, kShoreRock: the map there, or 0 */
     int door = 0;           /* kKnown: the map behind the entrance, or 0 */
     unsigned need = 0;
+    int map = 0;            /* chests and crystals */
 };
+
+const char kKindLetter[] = "tcrge";      /* of every Kind */
 
 std::vector<Place> Places(const TerraRandoSettings &settings)
 {
@@ -1070,7 +1125,7 @@ std::vector<Place> Places(const TerraRandoSettings &settings)
                        : c.map >= 257 && c.map < 292 ? kRegionUnder : kRegionSurface;
         const auto shore = kShoreChest.find(c.flag);
         out.push_back({kChest, c.flag, r, MapName(c.map) + Format(" (%d,%d)", c.x, c.y), c.item, -1,
-                       shore == kShoreChest.end() ? 0 : shore->second});
+                       shore == kShoreChest.end() ? 0 : shore->second, 0, 0, c.map});
     }
     if (settings.shuffle_gifts)
         for (const auto &g : kSafeGifts)
@@ -1084,9 +1139,10 @@ std::vector<Place> Places(const TerraRandoSettings &settings)
             out.push_back({kGift, s.site, kRegionSurface, s.name, kStarstone, -1, 0});
     if (settings.shuffle_magirocks)
         for (const Rock &r : Rocks())
-            out.push_back({kRock, r.n, kRegionSurface,
-                           "Crystal: " + MapName(r.map) + Format(" (%d,%d)", r.x, r.y), kMagirock, -1,
-                           kShoreRock.count(r.n) ? kShoreRock.at(r.n) : 0});
+            if (r.n != kGhostRock)
+                out.push_back({kRock, r.n, r.map >= 257 && r.map < 292 ? kRegionUnder : kRegionSurface,
+                               "Crystal: " + MapName(r.map) + Format(" (%d,%d)", r.x, r.y), kMagirock, -1,
+                               kShoreRock.count(r.n) ? kShoreRock.at(r.n) : 0, 0, 0, r.map});
     if (settings.shuffle_world) {
         for (int n = 1; n <= 5; n++)
             out.push_back({kTower, n, kRegionUnder, Format("Tower %d - top", n), kOurs | n, -1, 0});
@@ -1117,6 +1173,9 @@ std::vector<Place> Places(const TerraRandoSettings &settings)
                 p.shore = 0;
         }
     }
+    for (Place &p : out)
+        if (const TerraPlaceName *name = TerraPlaceNameOf(kKindLetter[p.kind], p.key))
+            p.name = std::string(name->area) + " - " + name->name;
     return out;
 }
 
@@ -1225,6 +1284,17 @@ void FillVoyage(std::vector<Place> *places, Setup *su, Rng *rng)
     }
 }
 
+/* Which of the NEED_ bits the items stand for. */
+unsigned NeedBit(int item)
+{
+    for (const auto &k : kKeyItem)
+        if (item == k.item)
+            return k.need;
+    if (item == kPlane)
+        return NEED_PLANE;
+    return item > kRevival && item <= kRevival + 5 ? 1u << (item - kRevival) : 0u;
+}
+
 /* What brings life back and the key items (kKeyItem): each goes where
  * Ark gets without it, when he has everything else that is still to place and
  * whatever that opens. He has the world items by then: the way is free to
@@ -1240,14 +1310,7 @@ bool FillRevivals(std::vector<Place> *places, std::vector<int> *pool, const Setu
     auto reach = [&](int door, unsigned have) {
         return ReachDoor(in[(have & NEED_HUMANS) != 0][(have & NEED_PLANE) != 0], door);
     };
-    auto bit = [](int item) {
-        for (const auto &k : kKeyItem)
-            if (item == k.item)
-                return k.need;
-        if (item == kPlane)
-            return (unsigned)NEED_PLANE;
-        return item > kRevival && item <= kRevival + 5 ? 1u << (item - kRevival) : 0u;
-    };
+    const auto bit = NeedBit;
     auto open = [&](const Place &p, unsigned have) {
         return p.region != kRegionSurface || (p.door && reach(p.door, have) && !(p.need & ~have));
     };
@@ -1691,6 +1754,100 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
 extern "C" int TerraRandoStartCount(void) { return (int)s_starts.size(); }
 extern "C" const char *TerraRandoStartId(int i) { return s_starts[i].id.c_str(); }
 extern "C" const char *TerraRandoStartLabel(int i) { return s_starts[i].label.c_str(); }
+
+extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, int max, bool *labtower)
+{
+    *labtower = false;
+    if (s_rom.empty())
+        return 0;
+    static const std::vector<Place> all = [] {
+        TerraRandoSettings s;
+        TerraRandoDefaults(&s);
+        return Places(s);
+    }();
+
+    unsigned have = 0, up = 0;
+    for (const auto &k : kKeyItem)
+        if (now->has(k.item))
+            have |= k.need;
+    for (int item : {kPlane, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
+        if (now->has(item))
+            have |= NeedBit(item);
+    for (int n = 1; n <= 5; n++)
+        if (now->has(kOurs | n))
+            up |= 1u << n;
+
+    /* Where Ark gets on the overworld: from the place where the game began, and
+     * from the portal, if he can use it. */
+    static std::vector<char> in;
+    static bool below;
+    static unsigned long long known = ~0ull;
+    const bool ship = now->has(kShip), portal = now->has(kPortal);
+    const unsigned long long state = (unsigned long long)(now->start + 1) << 40 | (unsigned long long)(now->portal + 1) << 20 |
+        up << 4 | (unsigned)ship << 3 | (unsigned)portal << 2 | (unsigned)((have & NEED_HUMANS) != 0) << 1 |
+        (unsigned)((have & NEED_PLANE) != 0);
+    if (state != known) {
+        known = state;
+        const int cave = now->portal >= 0 ? std::min(now->portal + 256, 0xFFFF) : kCaveDoor;
+        auto from = [&](int tile) {
+            const int c = s_world.continent[tile];
+            if (c && !(up >> c & 1))
+                return;
+            const std::vector<char> more = Reach(tile, up, ship, have & NEED_HUMANS, have & NEED_PLANE);
+            for (size_t t = 0; t < more.size(); t++)
+                in[t] |= more[t];
+        };
+        in.assign(0x10000, 0);
+        below = now->start < 0;
+        if (!below)
+            from(now->start);
+        if (portal && (below || in[cave])) {
+            below = true;
+            from(cave);
+        }
+    }
+
+    auto opened = [&](int door, unsigned need) {
+        const auto gate = kGate.find(door);
+        if (gate != kGate.end())
+            need |= 1u << gate->second;
+        if (door == kCrysta)
+            return below;
+        return !(need & ~have) && ReachDoor(in, door);
+    };
+    auto tower = [&](int n) {
+        return below && now->has(kBox) && now->has(kCrySpear) &&
+               (now->open_towers || n == 1 || now->flag(0x0FF + 2 * (n - 1)));
+    };
+    int count = 0;
+    for (const Place &p : all) {
+        if (count == max)
+            break;
+        TerraRandoCheck c = {kKindLetter[p.kind], p.key, TERRA_CHECK_SHUT, ""};
+        bool open = false;
+        if (p.region == kRegionStart)
+            open = below;
+        else if (p.kind == kTower)
+            open = tower(p.key);
+        else if (p.region == kRegionUnder)
+            open = tower(p.map < 263 ? 1 : p.map < 270 ? 2 : p.map < 277 ? 3 : p.map < 284 ? 4 : 5);
+        else if (p.door)
+            open = opened(p.door, p.need);
+        if (open)       /* Astarica without the goal is as the story has it */
+            c.state = p.door == kAstarica && !now->stars ? TERRA_CHECK_UNSURE : TERRA_CHECK_OPEN;
+        for (const auto &q : kQuest) {
+            if (q.kind != c.kind || q.key != c.key)
+                continue;
+            c.hint = q.hint;
+            if (opened(q.door, q.need))
+                c.state = q.flag && !now->flag(q.flag) ? TERRA_CHECK_QUEST
+                        : q.sure ? TERRA_CHECK_OPEN : TERRA_CHECK_UNSURE;
+        }
+        out[count++] = c;
+    }
+    *labtower = opened(kLabtower, 0);
+    return count;
+}
 
 extern "C" void TerraRandoContinents(uint8_t *mask)
 {

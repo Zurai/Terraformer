@@ -65,7 +65,9 @@ KEY_HOME = {LEAVES: 70, DEWDROP: 70, CLAWS: 327, SNOWGRASS: 370, SEAL: 420, BELL
             RING: 540, SEWERKEY: 984}
 # The Dog Whistle lies behind what the Protect Bell opens, Air Herb and Magic
 # Anchor behind Servas, who wants the Engagement Ring.
-GHOST_CHESTS = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0FF}     # listed, but no version of the room has them
+# Listed, but no version of the room has them, or nothing leads to the room.
+GHOST_CHESTS = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0FF, 0x0AF, 0x0B1, 0x0B3}
+GHOST_ROCKS = {0x1B}
 # Script gives that join them: site -> item, map, name
 KEY_GIFTS = {0xD7C2DD: (DEWDROP, 318, "Ra Tree - spring"), 0xD0A844: (CLAWS, 325, "Grecliff - nest"),
              0xD0DFC1: (SNOWGRASS, 394, "Eklemata - Snowgrass"),
@@ -107,7 +109,7 @@ AREAS = [
     ([72], 72, {LEAVES, DEWDROP, ANIMALS}),
     ([328, 335], 327, set()), (range(325, 348), 327, {CLAWS}),
     ([352], 350, set()), ([356], 350, {CLAWS}), (range(350, 369), 350, {CLAWS, LEAVES}),
-    ([383, 386], 370, set()), ([373, 374, 381], 370, {SNOWGRASS}),
+    ([370, 383, 386], 370, set()), ([373, 374, 377, 379, 381], 370, {SNOWGRASS}),
     ([709], 709, {LEAVES}),
     ([424, 460, 461, 462, 464, 466], 420, {SEAL}), (range(421, 456), 420, set()), ([108], 420, set()),
     ([174, 185], 156, set()), ([404], 418, set()), (range(406, 417), 418, {BELL}),
@@ -118,11 +120,18 @@ AREAS = [
     ([594, 997], 984, set()), ([595, 596, 597, 598], 984, {SEWERKEY}),
     ([552, 558], 551, set()), ([608, 621], 600, set()),
     ([521], 521, {CLAWS}), ([636], 293, set()),        # with "starstones"
-    *(([m], m, set()) for m in (149, 293, 634, 701, 702, 703, 707, 708, 713, 714, 910)),
+    ([150], 149, set()), ([731], 730, set()), ([948], 942, set()), ([1053], 937, set()),
+    ([1051], 938, set()), ([959], 956, set()), ([968], 968, set()), ([1016], 1004, set()),
+    ([1044], 1036, set()),
+    *(([m], m, set()) for m in (149, 293, 634, 701, 702, 703, 707, 708, 713, 714, 716, 719, 723, 725,
+                                726, 727, 732, 736, 910)),
 ]
-# Crystals the logic knows, in these areas; $1F stands behind the wall.
-KNOWN_ROCKS = {0x0C, 0x49, 0x4C, *range(0x1C, 0x2C), 0x59, 0x5A}
-ROCK_NEEDS = {0x1F: {SEAL}}
+# Crystals that want more than the chests of their room: one behind the wall of
+# Louran, one behind the rocks of Grecliff.
+ROCK_NEEDS = {0x1F: {SEAL}, 0x0F: {CLAWS}}
+# Gifts on ways without story.
+GIFT_NEEDS = {0xCC806F: (540, set()), 0xD894A3: (76, {BIRDS, WIND}), 0xC98429: (121, {HUMANS}),
+              0xD68324: (70, {LEAVES, DEWDROP, PLANTS})}
 # The five deeds: entrance, needs. The wind room is reached from Sanctuar.
 DEEDS = {1: (70, {LEAVES, DEWDROP}), 2: (327, {CLAWS}), 3: (76, {BIRDS}),
          4: (350, {CLAWS, LEAVES}), 5: (370, {SNOWGRASS})}
@@ -231,14 +240,20 @@ def places(rom, settings):
             o = site & 0x3FFFFF
             if rom.d[o] != 0x02 or rom.d[o + 1] not in (0x54, 0x60) or rom.d[o + 2] != item:
                 sys.exit(f"gift site ${site:06X} does not hold item ${item:02X}: wrong ROM?")
-            out.append(Place("gift", site, SURFACE, f"Gift {decode_name(rom, item)}", item))
+            door, need = GIFT_NEEDS.get(site, (None, None)) if alive else (None, None)
+            if door:
+                need = frozenset(need | {i for i, shut in GATES.items() if door in shut})
+            out.append(Place("gift", site, SURFACE, f"Gift {decode_name(rom, item)}", item, door, need))
     if settings["shuffle_magirocks"] == "yes":
         for n, spots in rocks(rom).items():
+            if n in GHOST_ROCKS:
+                continue
             m, x, y = spots[0]
-            door, need = area(m, stars) if alive and n in KNOWN_ROCKS else (None, None)
+            region = UNDERWORLD if m in UNDERWORLD_MAPS else SURFACE
+            door, need = area(m, stars) if alive and region == SURFACE else (None, None)
             if n in ROCK_NEEDS and need is not None:
                 need |= ROCK_NEEDS[n]
-            out.append(Place("rock", n, SURFACE,
+            out.append(Place("rock", n, region,
                              f"Crystal: {maps.get(m, f'Map {m}')} ({x},{y})", MAGIROCK, door, need))
     if world:
         for n in range(1, 6):

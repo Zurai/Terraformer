@@ -1,0 +1,41 @@
+#ifndef TERRA_CHECKS_H
+#define TERRA_CHECKS_H
+
+#include <stdbool.h>
+
+#include "terra_places.h"
+#include "terra_rando.h"
+
+/*
+ * The places of the loaded seed as the game stands now: which ones gave their
+ * item, and which ones Ark can get to with what he has (the logic of the seed
+ * generator, TerraRandoChecks).
+ *
+ * The player can mark a place as skipped. That stands beside the seed
+ * (seeds/<id>.skip, one place a line: kind and key), so it outlasts a death.
+ */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct TerraCheck {
+    const TerraPlaceName *name;
+    int state;              /* TERRA_CHECK_... */
+    const char *hint;
+    bool done, skipped;
+} TerraCheck;
+
+/* Looks again; what TerraCheckAt gave before is no longer good. */
+void TerraChecksUpdate(void);
+int TerraChecksCount(void);
+const TerraCheck *TerraCheckAt(int i);
+void TerraCheckSkip(int i, bool skip);
+/* The end of the game can be reached: Starstones, Time Bombs and the way. */
+bool TerraChecksGoal(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

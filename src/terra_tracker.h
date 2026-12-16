@@ -2,13 +2,17 @@
 #define TERRA_TRACKER_H
 
 /*
- * The item tracker: a panel beside the picture with what Ark has.
+ * The trackers, panels beside the picture: on the left the locations of the
+ * seed that Ark can get to (terra_checks.h), on the right what he has.
  *
  * The window is as wide as the picture, so with a panel it grows
  * (TerraTrackerBaseWidth), and the host asks here where the picture goes
  * (TerraTrackerViewport). In a window of a fixed size, or in fullscreen, the
- * panel takes the black bars first and makes the picture smaller only if
+ * panels take the black bars first and make the picture smaller only if
  * those are too narrow.
+ *
+ * The locations are for the mouse, also while the menu is closed: a click
+ * marks one as skipped or folds an area, the wheel scrolls.
  *
  * The icons are the game's own, read from the player's ROM:
  *   $E4:8000  $4000 bytes, raw 4bpp tiles, 16 to a row; an icon is 2 x 2
@@ -30,9 +34,20 @@
 
 enum TrackerGroup { TRACK_RINGS, TRACK_CONSUMABLES, TRACK_WEAPONS, TRACK_ARMOR, TRACK_OTHER, TRACK_GROUPS };
 
+enum { TRACK_AREAS = 64 };
+
 struct TrackerSettings {
-    bool items = false;             /* shown */
-    int width = 90;                 /* of a panel, in lines of the 240 of the picture */
+    bool checks = false;            /* the locations are shown */
+    int checks_width = 110;         /* of a panel, in lines of the 240 of the picture */
+    bool checks_quest = true;       /* also those with something to do first */
+    bool checks_unsure = true;
+    bool checks_shut = false;       /* also those out of reach */
+    bool checks_skipped = true;
+    bool area_hidden[TRACK_AREAS] = {};     /* in the order of kPlaceName */
+    bool area_folded[TRACK_AREAS] = {};     /* only their name stands there */
+    bool swap = false;              /* the panels change sides */
+    bool items = false;             /* what Ark has is shown */
+    int width = 90;
     bool group[TRACK_GROUPS] = {true, true, true, true, true};
     bool hidden[0xC0] = {};         /* single items */
     bool found_only = false;
@@ -48,13 +63,17 @@ void TrackerSettingsWrite(FILE *f);
 /* Where the picture is in the window, in ImGui's units. */
 ImVec4 TrackerPicture(void);        /* x, y, width, height */
 bool TrackerShown(void);
-/* After g_tracker.items or .width was changed: the window follows. */
+/* A mouse event at this place of the window is for the locations. */
+bool TrackerWantsMouse(float x, float y);
+/* After a panel was switched or its width changed: the window follows. */
 void TrackerFitWindow(SDL_Window *window);
 
-/* Inside of a frame of the overlay. */
-void TrackerDraw(bool playing);
+/* Inside of a frame of the overlay. True if a setting was changed by a click. */
+bool TrackerDraw(bool playing);
 /* The items that can be hidden, to click on. True if one was. */
 bool TrackerPickItems(void);
+/* The same for the areas of the locations. */
+bool TrackerPickAreas(void);
 
 extern "C" {
 #endif

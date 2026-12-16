@@ -61,18 +61,22 @@ add_executable(TerranigmaSNESRecomp
     src/terra_editor.cpp
     src/terra_seed.c
     src/terra_rando.cpp
+    src/terra_places.c
     src/terra_newgame.c
     src/terra_select.c
     src/terra_run.c
     src/terra_pad.c
     src/terra_tracker.cpp
+    src/terra_checks.c
     src/gen_stubs.c
 )
 
 # The seed generator on its own, for tools/rando/verify.py. Not part of a
 # normal build: cmake --build <build> --target terra_rando
-add_executable(terra_rando EXCLUDE_FROM_ALL tools/rando/cli.cpp src/terra_rando.cpp)
+add_executable(terra_rando EXCLUDE_FROM_ALL tools/rando/cli.cpp src/terra_rando.cpp src/terra_places.c)
 target_include_directories(terra_rando PRIVATE src)
+add_executable(terra_play EXCLUDE_FROM_ALL tools/rando/play.cpp src/terra_rando.cpp src/terra_places.c)
+target_include_directories(terra_play PRIVATE src)
 target_compile_definitions(terra_rando PRIVATE
     TERRA_MAP_NAMES="${CMAKE_SOURCE_DIR}/data/maps.txt")
 

@@ -151,6 +151,14 @@ static const ScriptPatch kPatch[] = {
     /* Behind the crane in the Labtower there is no way back: the door to its room
      * leads to the other end of it. */
     {0x81EA43, 6, {0x00, 0x08, 0x20, 0x01, 0xA0, 0x02}, {0x00, 0x05, 0x78, 0x02, 0x20, 0x02}},
+    /* The spirit of the Ra Tree gives the GrassPin until he gave it, not only
+     * until the birds are back. Kumari in Lhasa first of all has the Bone Pin
+     * for Ark, whatever happened elsewhere by then. */
+    {0x96835E, 4, {0x02, 0x08, 0x5F, 0x81}, {0x02, 0x08, FLAG_WORD(0x03A, 1)}},
+    {0x898575, 6, {0x02, 0x08, 0xB8, 0x80, 0x52, 0x86}, {0x02, 0x08, FLAG_WORD(0x049, 0), 0x9F, 0x85}},
+    /* Dragoon Castle: the guard lets Ark pass, unless Perel comes along to lure
+     * him away. */
+    {0x94B177, 4, {0x02, 0x3D, 0x00, 0x01}, {0x02, 0x48, FLAG_WORD(FLAG_ALWAYS, 1)}},
     /* The gulls: first of all the flight to Windvale while it is due, whatever
      * has been revived by then. Then as before: humans, king thanked, wind. */
     {0x988F54, 24, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4, 0x02, 0x08, 0x43, 0x80, 0xA7, 0x8F,
@@ -417,6 +425,37 @@ static void CastlePoll(void)
     SetIf(FLAG_FEAST, TerraFlag(0x083) && empty);
 }
 
+/* Towns that grow are other maps, without what the old ones had. They wait for
+ * Ark to take it. The game raises these flags again at every change of maps. */
+static void TownsWait(void)
+{
+    static const struct {
+        int flags[5];
+        int chest, rocks[2];
+        const char *message;
+    } kTown[] = {
+        {{0x415}, 0x010, {0}, "Litz will grow once its old chest is open"},
+        {{0x404}, 0, {0x54}, "Freedom will grow once Sam's crystal is taken"},
+        {{0x405}, 0, {0x54, 0x4E}, "Freedom will grow again once Tom's crystal is taken"},
+        {{0x0EB, 0x3B6, 0x413, 0x0EC, 0x414}, 0x011, {0}, "Nirlake will change once its old chest is open"},
+    };
+    static bool told[sizeof kTown / sizeof kTown[0]];
+    for (int i = 0; i < (int)(sizeof kTown / sizeof kTown[0]); i++) {
+        uint16 item;
+        bool left = kTown[i].chest && TerraSeedChest((uint16)kTown[i].chest, &item) &&
+                    !TerraFlag(FLAG_CHEST(kTown[i].chest));
+        for (int k = 0; k < 2; k++)
+            left |= kTown[i].rocks[k] && TerraSeedRock(kTown[i].rocks[k], &item) && !TerraRockTaken(kTown[i].rocks[k]);
+        for (int k = 0; left && k < 5 && kTown[i].flags[k]; k++)
+            if (TerraFlag(kTown[i].flags[k])) {
+                TerraSetFlag(kTown[i].flags[k], false);
+                if (!told[i])
+                    snes_osd_push(kTown[i].message, 6000);
+                told[i] = true;
+            }
+    }
+}
+
 /* ---- poll --------------------------------------------------------------- */
 
 static int s_last_map = -1;
@@ -473,5 +512,6 @@ void TerraRevivePoll(void)
     LuminaPoll(map, prev);
     LouranPoll(map, prev);
     CastlePoll();
+    TownsWait();
     GatesPoll(map);
 }

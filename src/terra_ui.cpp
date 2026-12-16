@@ -833,6 +833,32 @@ void GraphicsPage()
         snesrecomp_set_frame_blend(blend);
 }
 
+void LocationTrackerPage()
+{
+    bool changed = Check("Show the location tracker", &g_tracker.checks,
+                         "Beside the picture: every place of the seed that Ark can get to now. "
+                         "A click on a place skips it, on an area folds it.");
+    const bool columns = BeginColumns(2);
+    changed |= Slide("Width of the list", &g_tracker.checks_width, 70, 200, "%d", nullptr);
+    changed |= Check("Places with something to do first", &g_tracker.checks_quest,
+                     "Marked with !: minigames and errands. The mouse shows what it takes.");
+    changed |= Check("Places that are not sure", &g_tracker.checks_unsure,
+                     "Marked with ?: they should be in reach, but nobody has proven it yet.");
+    NextColumn(columns);
+    if (s_query.empty())
+        ImGui::NewLine();
+    changed |= Check("Trackers change sides", &g_tracker.swap, "Locations on the right, items on the left.");
+    changed |= Check("Places out of reach", &g_tracker.checks_shut, "Dark red. Gives away nothing but the names.");
+    changed |= Check("Skipped places", &g_tracker.checks_skipped, "In gray. Click on a place in the list to skip it.");
+    EndColumns(columns);
+    if (s_query.empty()) {
+        Note("Areas to show");
+        changed |= TrackerPickAreas();
+    }
+    if (changed)
+        SaveSettings();
+}
+
 void ItemTrackerPage()
 {
     bool changed = Check("Show the item tracker", &g_tracker.items,
@@ -1185,6 +1211,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
     {"Enhancements", "Performance", "Enhancements > Performance", PerformancePage},
     {"Randomizer", "This game", "Randomizer > This game", ThisGamePage},
     {"Randomizer", "New games", "Randomizer > New games", NewGamePage},
+    {"Randomizer", "Location tracker", "Randomizer > Location tracker", LocationTrackerPage},
     {"Randomizer", "Item tracker", "Randomizer > Item tracker", ItemTrackerPage},
     {"Dev Tools", "Map and warp", "Dev Tools > Map and warp", MapPage},
     {"Dev Tools", "Save and seed", "Dev Tools > Save and seed", SavePage},
@@ -1192,7 +1219,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
-int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 6, 9};     /* the one last seen of each */
+int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 6, 10};     /* the one last seen of each */
 char s_search[48];
 
 void Draw(const Page &page)
@@ -1341,8 +1368,28 @@ void Tour(int w, int h)
     static const char *const folder = std::getenv("TERRA_UI_TOUR");
     static int step = -1, frames;
     static const char *const map = std::getenv("TERRA_UI_TOUR_MAP");
-    if (!folder || step > IM_ARRAYSIZE(kPages) + 1)
+    static const char *const click = std::getenv("TERRA_UI_TOUR_CLICK");
+    if (!folder || step > IM_ARRAYSIZE(kPages) + 2)
         return;
+    /* The last picture: the menu is closed and the mouse clicks there. */
+    if (step == IM_ARRAYSIZE(kPages) + 2 && click && frames < 3) {
+        SDL_Event e = {};
+        e.type = frames == 0 ? SDL_EVENT_MOUSE_MOTION : frames == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        float x = 0.0f, y = 0.0f;
+        std::sscanf(click, "%f,%f", &x, &y);
+        if (frames == 0) {
+            e.motion.windowID = SDL_GetWindowID(s_window);
+            e.motion.x = x;
+            e.motion.y = y;
+        } else {
+            e.button.windowID = SDL_GetWindowID(s_window);
+            e.button.button = SDL_BUTTON_LEFT;
+            e.button.down = frames == 1;
+            e.button.x = x;
+            e.button.y = y;
+        }
+        SDL_PushEvent(&e);
+    }
     if (step < 0 && (!Playing() || !TerraSeedActive() || (map && TerraMapsCurrent() != std::atoi(map))))
         return;
     if (step >= 0 && ++frames == 20) {
@@ -1382,7 +1429,7 @@ void Tour(int w, int h)
  * HitTestCallback in snesrecomp/runner/src/desktop/host_main.c. */
 SDL_HitTestResult SDLCALL HitTest(SDL_Window *win, const SDL_Point *pt, void *)
 {
-    const int kBorder = 20;
+    const int kBorder = TrackerShown() ? 6 : 20;    /* the lists begin there */
     if (s_open)
         return SDL_HITTEST_NORMAL;
     if (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN)
@@ -1412,9 +1459,9 @@ void DrawMapBadge()
     const int map = TerraMapsCurrent();
     if (map < 0)
         return;
-    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const ImVec4 picture = TrackerPicture();
     const float pad = ImGui::GetStyle().WindowPadding.x;
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + pad, vp->WorkPos.y + pad));
+    ImGui::SetNextWindowPos(ImVec2(picture.x + pad, picture.y + pad));
     ImGui::SetNextWindowBgAlpha(0.70f);
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
@@ -1524,6 +1571,20 @@ extern "C" void TerraUiAttachWindow(SDL_Window *window)
     s_hit_test_installed = false; /* the host sets its own right after this hook */
 }
 
+/* The menu is closed: clicks and the wheel over the locations are theirs. */
+static int ForTracker(const SDL_Event &e)
+{
+    if (!s_ctx || !s_platform_ready || !TrackerShown() || !IsMouse(e))
+        return 0;
+    ContextScope scope;
+    const bool ours = e.type == SDL_EVENT_MOUSE_MOTION  ? TrackerWantsMouse(e.motion.x, e.motion.y)
+                    : e.type == SDL_EVENT_MOUSE_WHEEL ? TrackerWantsMouse(e.wheel.mouse_x, e.wheel.mouse_y)
+                                                      : TrackerWantsMouse(e.button.x, e.button.y);
+    if (ours || e.type == SDL_EVENT_MOUSE_BUTTON_UP || e.type == SDL_EVENT_MOUSE_MOTION)
+        ImGui_ImplSDL3_ProcessEvent(&e);
+    return ours && e.type != SDL_EVENT_MOUSE_MOTION;
+}
+
 extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 {
     SDL_Event e = *event;
@@ -1535,7 +1596,7 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
         return 1;
     }
     if (!s_open)
-        return 0;
+        return ForTracker(e);
 
     bool popup_open = false;
     bool wants_keyboard = false;
@@ -1737,7 +1798,8 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
             }
         }
     }
-    TrackerDraw(Playing());
+    if (TrackerDraw(Playing()))
+        SaveSettings();
     if (s_settings.show_map)
         DrawMapBadge();
     static const bool metrics = std::getenv("TERRA_UI_METRICS") != nullptr;

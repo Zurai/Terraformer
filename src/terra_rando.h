@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 /* Raise whenever the same seed name would give another result than before. */
-#define TERRA_RANDO_VERSION 13
+#define TERRA_RANDO_VERSION 14
 
 enum { TERRA_SHOPS_OFF, TERRA_SHOPS_GEAR, TERRA_SHOPS_ALL };
 enum { TERRA_BOMBS_OFF, TERRA_BOMBS_TOGETHER, TERRA_BOMBS_SINGLE };
@@ -62,6 +62,34 @@ void TerraRandoNormalize(TerraRandoSettings *s);
 int TerraRandoStartCount(void);
 const char *TerraRandoStartId(int i);
 const char *TerraRandoStartLabel(int i);
+
+/* ---- for the location tracker (terra_checks.h) ---- */
+
+enum {
+    TERRA_CHECK_SHUT,       /* something is missing */
+    TERRA_CHECK_OPEN,       /* Ark gets there */
+    TERRA_CHECK_QUEST,      /* Ark gets there, but must do something first: hint */
+    TERRA_CHECK_UNSURE,     /* should work, but was never proven: hint */
+};
+
+typedef struct TerraRandoNow {
+    bool (*has)(int item);  /* found, or from the start; items as in seed files */
+    bool (*flag)(int flag); /* of the game */
+    int start;              /* y << 8 | x on the overworld where the game began; -1: below */
+    int portal;             /* the same for the portal's cave, -1: where it always was */
+    bool open_towers, stars;
+} TerraRandoNow;
+
+typedef struct TerraRandoCheck {
+    char kind;              /* as in terra_places.h */
+    int key;
+    int state;              /* TERRA_CHECK_... */
+    const char *hint;       /* "" if there is none */
+} TerraRandoCheck;
+
+/* Every place a seed can have, with what the logic says about it now; -> how
+ * many. *labtower: the way to the airship is free. */
+int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, int max, bool *labtower);
 
 /* Continent 0-5 of every overworld tile, 256 x 256 (src/terra_world.c). */
 void TerraRandoContinents(uint8_t *mask);
