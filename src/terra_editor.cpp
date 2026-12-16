@@ -1,5 +1,5 @@
 /*
- * Terranigma — Save Editor window of the overlay (Debug > Save Editor).
+ * Terranigma — Save Editor window of the overlay (Dev Tools > Save and seed).
  *
  * Items: every real item of the ROM by category, a checkbox to have it and a
  * count for stackable ones, plus the gems. Flags: recent flag changes (the

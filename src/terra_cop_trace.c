@@ -9,7 +9,7 @@
  *
  *   S+1 = P, S+2/S+3 = return PC (byte after the command byte), S+4 = PB
  *
- * Enabled from the in-game menu (Debug > COP tracer, "new" mode; a new
+ * Enabled from the in-game menu (Dev Tools > Logs, "new" mode; a new
  * cop_trace.log each time) or at startup with TERRA_COP_TRACE:
  *   TERRA_COP_TRACE=new  log each COP call site the first time it runs
  *                        (default for any other value; per-frame loops

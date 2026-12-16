@@ -3,7 +3,7 @@
  *
  * Map numbers are the engine's own (the value in $7E:047E, the chest list's
  * "Map" column). The ROM has no table of place names, so names come from the
- * player: the overlay's Debug menu shows the current map and takes a name for
+ * player: the overlay's Dev Tools show the current map and take a name for
  * it. Together with map_log.txt (every change, with the map it came from) this
  * builds the map -> place list the randomizer logic needs.
  */
@@ -74,7 +74,7 @@ static void SaveNames(void)
     if (!f)
         return;
     fprintf(f, "# Terranigma map names: <map number><TAB><name>. Edited in game\n"
-               "# (Debug menu) or by hand. Map number = $7E:047E.\n");
+               "# (Dev Tools > Map and warp) or by hand. Map number = $7E:047E.\n");
     for (int i = 0; i < TERRA_MAP_COUNT; i++)
         if (s_names[i][0])
             fprintf(f, "%d\t%s\n", i, s_names[i]);

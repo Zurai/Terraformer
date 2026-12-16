@@ -64,6 +64,7 @@ add_executable(TerranigmaSNESRecomp
     src/terra_newgame.c
     src/terra_select.c
     src/terra_run.c
+    src/terra_pad.c
     src/gen_stubs.c
 )
 
@@ -89,10 +90,12 @@ if(WIN32)
 endif()
 
 # GNU ld / lld only; without the wrap the menu reports that it cannot draw.
-# The second wrap gives the game a faster CPU (src/terra_speed.c).
+# The second wrap gives the game a faster CPU (src/terra_speed.c), the last two
+# are for the controllers (src/terra_pad.c).
 if(NOT MSVC)
     target_sources(TerranigmaSNESRecomp PRIVATE src/terra_gl_swap.c)
-    target_link_options(TerranigmaSNESRecomp PRIVATE "-Wl,--wrap=SDL_GL_SwapWindow" "-Wl,--wrap=cpu_region_speed")
+    target_link_options(TerranigmaSNESRecomp PRIVATE "-Wl,--wrap=SDL_GL_SwapWindow" "-Wl,--wrap=cpu_region_speed"
+        "-Wl,--wrap=SDL_GetGamepads" "-Wl,--wrap=WriteConfigFile")
 endif()
 
 # ROM identity. rom_identity.txt is the one place the digests live: the build
