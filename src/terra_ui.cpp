@@ -92,6 +92,7 @@ extern "C" {
 #include "terra_tower.h"
 #include "terra_world.h"
 }
+#include "terra_tracker.h"
 
 namespace {
 
@@ -166,6 +167,7 @@ void SaveSettings()
         s_settings.armor_colors ? 1 : 0, s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.show_map ? 1 : 0, s_settings.scale_pct,
         TerraPadMenuButton()[0] ? TerraPadMenuButton() : "-");
+    TrackerSettingsWrite(f);
     std::fclose(f);
 }
 
@@ -187,7 +189,8 @@ void LoadSettings()
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
         else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
         else if (!std::strcmp(key, "PadButton"))      TerraPadSetMenuButton(text[0] == '-' ? "" : text);
-        else TerraRandoSettingSet(&s_settings.rando, key, text);
+        else if (!TrackerSettingSet(key, text))
+            TerraRandoSettingSet(&s_settings.rando, key, text);
     }
     std::fclose(f);
 }
@@ -830,6 +833,24 @@ void GraphicsPage()
         snesrecomp_set_frame_blend(blend);
 }
 
+void ItemTrackerPage()
+{
+    bool changed = Check("Show the item tracker", &g_tracker.items,
+                         "Beside the picture. The window gets wider, in fullscreen it uses the black bar.");
+    const bool columns = BeginColumns(2);
+    changed |= Slide("Width of the tracker", &g_tracker.width, 60, 160, "%d", "The icons are as large as they fit.");
+    NextColumn(columns);
+    if (s_query.empty())
+        ImGui::NewLine();
+    changed |= Check("Only what is found", &g_tracker.found_only, "Leaves out what Ark never had.");
+    EndColumns(columns);
+    Note("Items that open the way through a seed are always there. Click on others to hide them.");
+    if (s_query.empty())
+        changed |= TrackerPickItems();
+    if (changed)
+        SaveSettings();
+}
+
 /* ── Controls ──────────────────────────────────────────────────────────── */
 
 enum { WAIT_NONE, WAIT_KEY, WAIT_PAD, WAIT_MENU };
@@ -1164,13 +1185,14 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
     {"Enhancements", "Performance", "Enhancements > Performance", PerformancePage},
     {"Randomizer", "This game", "Randomizer > This game", ThisGamePage},
     {"Randomizer", "New games", "Randomizer > New games", NewGamePage},
+    {"Randomizer", "Item tracker", "Randomizer > Item tracker", ItemTrackerPage},
     {"Dev Tools", "Map and warp", "Dev Tools > Map and warp", MapPage},
     {"Dev Tools", "Save and seed", "Dev Tools > Save and seed", SavePage},
     {"Dev Tools", "Logs", "Dev Tools > Logs", LogsPage},
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
-int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 6, 8};     /* the one last seen of each */
+int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 6, 9};     /* the one last seen of each */
 char s_search[48];
 
 void Draw(const Page &page)
@@ -1245,11 +1267,12 @@ void DrawMenu()
 {
     const ImGuiViewport *vp = ImGui::GetMainViewport();
     const float fs = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos(vp->Pos);
-    ImGui::SetNextWindowSize(vp->Size);
+    const ImVec4 place = TrackerPicture();      /* the trackers stay in sight */
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + place.x, vp->Pos.y + place.y));
+    ImGui::SetNextWindowSize(ImVec2(place.z, place.w));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                        ImVec2(std::max(vp->Size.x * 0.03f, fs * 0.6f), std::max(vp->Size.y * 0.03f, fs * 0.6f)));
+                        ImVec2(std::max(place.z * 0.03f, fs * 0.6f), std::max(vp->Size.y * 0.03f, fs * 0.6f)));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, Rgb(0x0C, 0x0C, 0x10, 0.90f));
     const bool drawn = ImGui::Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
@@ -1310,15 +1333,19 @@ void DrawMenu()
     ImGui::End();
 }
 
-/* Developer switch TERRA_UI_TOUR=<folder>: opens the menu in the first randomizer game, takes
- * a picture of every page and of a search, then goes on with the game. */
+/* Developer switch TERRA_UI_TOUR=<folder>: opens the menu in the first randomizer game
+ * (on map TERRA_UI_TOUR_MAP, if that is set), takes a picture of every page, of a
+ * search and of the game without it, then goes on. */
 void Tour(int w, int h)
 {
     static const char *const folder = std::getenv("TERRA_UI_TOUR");
     static int step = -1, frames;
-    if (!folder || step > IM_ARRAYSIZE(kPages) || (step < 0 && !(Playing() && TerraSeedActive())))
+    static const char *const map = std::getenv("TERRA_UI_TOUR_MAP");
+    if (!folder || step > IM_ARRAYSIZE(kPages) + 1)
         return;
-    if (step >= 0 && ++frames == 6) {
+    if (step < 0 && (!Playing() || !TerraSeedActive() || (map && TerraMapsCurrent() != std::atoi(map))))
+        return;
+    if (step >= 0 && ++frames == 20) {
         typedef void(APIENTRY * ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
         const ReadPixels read = (ReadPixels)SDL_GL_GetProcAddress("glReadPixels");
         SDL_Surface *shot = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
@@ -1329,7 +1356,7 @@ void Tour(int w, int h)
         }
         SDL_DestroySurface(shot);
     }
-    if (step >= 0 && frames < 7)
+    if (step >= 0 && frames < 21)
         return;
     frames = 0;
     step++;
@@ -1569,6 +1596,14 @@ extern "C" int TerraUiPollPause(int paused)
     return 0;
 }
 
+extern "C" void TerraUiLoadSettings(void)
+{
+    static bool loaded;
+    if (!loaded)
+        LoadSettings();
+    loaded = true;
+}
+
 extern "C" void TerraUiMachineReady(void)
 {
     TerraMapsLoad();
@@ -1595,7 +1630,7 @@ extern "C" void TerraUiMachineReady(void)
         TerraMapsLogSetEnabled(true);
         TerraFlagLogSetEnabled(true);
     }
-    LoadSettings();
+    TerraUiLoadSettings();
     TerraPadStart();
     TerraLookSetEnabled(s_settings.armor_colors);
     TerraSpeedSetEnabled(s_settings.less_slowdown);
@@ -1653,7 +1688,8 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     if (!s_open)
         s_pad_ready = false;
     static const bool tour = std::getenv("TERRA_UI_TOUR") != nullptr;
-    if (!s_open && !s_settings.show_map && !tour)
+    TrackerFitWindow(window);
+    if (!s_open && !s_settings.show_map && !tour && !TrackerShown())
         return;
     EnsureContext();
     ContextScope scope;
@@ -1701,6 +1737,7 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
             }
         }
     }
+    TrackerDraw(Playing());
     if (s_settings.show_map)
         DrawMapBadge();
     static const bool metrics = std::getenv("TERRA_UI_METRICS") != nullptr;

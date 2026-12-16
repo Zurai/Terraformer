@@ -37,6 +37,7 @@
 #include "terra_story.h"
 #include "terra_scale.h"
 #include "terra_tower.h"
+#include "terra_tracker.h"
 #include "terra_ui.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
 
@@ -94,6 +95,9 @@ static const SnesDesktopHostGame kGameHost = {
     .on_machine_ready    = TerraUiMachineReady,
     .on_shutdown         = TerraUiShutdown,
     .after_run_frame     = AfterRunFrame,
+    /* The trackers beside the picture (src/terra_tracker.cpp). */
+    .window_base_width   = TerraTrackerBaseWidth,
+    .compute_viewport    = TerraTrackerViewport,
 };
 
 #ifndef __ANDROID__

@@ -41,6 +41,8 @@ const TerraRunStats *TerraRunGet(void);
 void TerraRunChecks(int *done, int *all);
 /* Those of them that gave this item, e.g. a Time Bomb; -1: any. */
 int TerraRunFound(int item);
+/* The same for every item below count at once. */
+void TerraRunFoundItems(int *found, int count);
 /* "12:34:56" */
 void TerraRunTime(char *out, size_t size);
 /* Ark got the gift at this address of a script (terra_gift.c). */

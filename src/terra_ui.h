@@ -22,6 +22,8 @@ int TerraUiHandleEvent(const union SDL_Event *event);
 int TerraUiPollPause(int paused);
 /* After the machine is ready: load randomizer.ini and announce the menu. */
 void TerraUiMachineReady(void);
+/* randomizer.ini; only the first call reads it. */
+void TerraUiLoadSettings(void);
 void TerraUiShutdown(void);
 
 /* Makes a seed with the settings of the Randomizer menu and starts the new

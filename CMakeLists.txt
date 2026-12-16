@@ -65,6 +65,7 @@ add_executable(TerranigmaSNESRecomp
     src/terra_select.c
     src/terra_run.c
     src/terra_pad.c
+    src/terra_tracker.cpp
     src/gen_stubs.c
 )
 

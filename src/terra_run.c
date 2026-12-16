@@ -120,11 +120,12 @@ void TerraRunGift(uint32_t site)
             TerraSetFlag(FLAG_GIFT + i, true);
 }
 
-int TerraRunFound(int want)
+/* Every place of the seed that gave its item adds to found[item]; n: all of them. */
+static int Found(int *found, int count)
 {
     uint16 item;
     int n = 0;
-#define GAVE(has, flag) n += (has) && (want < 0 || item == want) && (flag)
+#define GAVE(has, flag) do { if ((has) && (flag)) { n++; if (item < count) found[item]++; } } while (0)
     for (int i = 1; i <= 5; i++) {
         GAVE(TerraSeedTower(i, &item), TerraTowerDone(i));
         GAVE(TerraSeedEvent(i, &item), TerraReviveDone(i));
@@ -137,6 +138,18 @@ int TerraRunFound(int want)
         GAVE(TerraSeedGift(TerraSeedGiftSite(i), &item), TerraFlag(FLAG_GIFT + i));
 #undef GAVE
     return n;
+}
+
+int TerraRunFound(int want)
+{
+    int found[0xC0] = {0};
+    const int n = Found(found, 0xC0);
+    return want < 0 ? n : want < 0xC0 ? found[want] : 0;
+}
+
+void TerraRunFoundItems(int *found, int count)
+{
+    Found(found, count);
 }
 
 void TerraRunChecks(int *done, int *all)
