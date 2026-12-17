@@ -101,6 +101,8 @@ static bool Has(int item)
     /* Not an item of this seed: as the story has it. */
     if ((item & ~7) == TERRA_ITEM_REVIVAL)
         return TerraFlag(kAlive[item & 7]);
+    if (item == TERRA_ITEM_PLANE)
+        return TerraFlag(0x409);     /* the airfields are open */
     return item == TERRA_ITEM_BOX || item == TERRA_ITEM_SHIP || (item == TERRA_ITEM_PORTAL && TerraFlag(0x074));
 }
 

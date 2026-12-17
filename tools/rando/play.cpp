@@ -98,7 +98,9 @@ int main(int argc, char **argv)
                     now.start = (v[7] / 16) << 8 | v[6] / 16;
             }
         }
-        for (int item : {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4010, 0x4011, 0x4012, 0x81})
+        /* What no item brings comes with the story: life, the plane. */
+        for (int item : {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4010, 0x4011, 0x4012, 0x4013,
+                         0x4031, 0x4032, 0x4033, 0x4034, 0x4035, 0x81})
             if (!placed.count(item))
                 s_has.insert(item);
         /* A key item that the seed leaves in its own place is no place of the
