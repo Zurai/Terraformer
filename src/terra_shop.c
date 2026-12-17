@@ -7,6 +7,7 @@
 
 #include "common_rtl.h"
 #include "mod_hook.h"
+#include "terra_gear.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_tower.h"
@@ -66,7 +67,7 @@ static const struct { uint16 item; uint8 like; const char *name; } kOurs[] = {
 /* A shop has room for eleven letters, spaces not counted; more of them
  * overwrite the first. */
 static const struct { uint8 item; const char *name; } kShort[] = {
-    {0x33, "Snow Leaf"}, {0x4A, "Engag. Ring"},
+    {0x32, "Crys. Thread"}, {0x33, "Snow Leaf"}, {0x4A, "Engag. Ring"}, {0x59, "Sleepl. Seal"},
 };
 
 /* The game has room for eight: 16 tiles each from tile $C0 on. Behind that
@@ -114,6 +115,7 @@ static void Name(int id, const char *name, int like, int at)
 /* The id that stands for item in a shop; -1: none can. */
 static int ShownAs(uint16 item)
 {
+    item = TerraGearNext(item);
     char name[SPARE_ROOM - 2] = "";
     int like = item;
     for (int i = 0; i < OURS; i++)
@@ -255,6 +257,11 @@ void TerraShopInit(void)
     }
 }
 
+void TerraShopRestock(void)
+{
+    s_map = -1;
+}
+
 void TerraShopPoll(void)
 {
     const int map = g_ram[MAP_NOW] | g_ram[MAP_NOW + 1] << 8;
@@ -346,6 +353,7 @@ uint32 TerraShopRoom(CpuState *cpu, uint32 pc24)
     const int n = CheckAt(WareOf(cpu->X));
     if (!n || !TerraSeedShop(n, &item, &price))
         return 0;
+    item = TerraGearNext(item);
     if (NoItem(item))
         return 0x92E7A0u;
     cpu->A = item;              /* it may be shown as another */
@@ -367,6 +375,7 @@ uint32 TerraShopSell(CpuState *cpu, uint32 pc24)
     if (!n || !TerraSeedShop(n, &item, &price))
         return 0;
     TerraSetFlag(FLAG_SOLD + n, true);
+    item = TerraGearNext(item);
     if (!NoItem(item)) {
         cpu->A = item;
         return 0;

@@ -25,6 +25,9 @@ of them has to come up in the rounds.
 With "starstones" so do the five Starstones; Dryvale, where Ark holds them up,
 and the Labtower have to be in reach as well ("skip_dryvale": only the latter).
 With "time_bombs" so do the seven Time Bombs, as one item or as seven.
+With "shuffle_key_items" two places of the Underworld want something, too: the
+orb at the top of tower 5 the ElleCape, and Elle the Crystal Thread.
+With "progressive_weapons" the third weapon found is as good as the RocSpear.
 
 Usage:
   terra_rando ROM --many 1000 [--set ...] | verify.py ROM
@@ -59,9 +62,14 @@ PLANTS, BIRDS, WIND, ANIMALS, HUMANS = range(0x4031, 0x4036)
 REVIVALS = {PLANTS: "Plants", BIRDS: "Birds", WIND: "Wind", ANIMALS: "Animals", HUMANS: "Humans"}
 LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, ANCHOR, SEWERKEY = \
     0x7C, 0x3F, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x4A, 0x7E, 0x49, 0x4B
-KEYS = {LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, ANCHOR, SEWERKEY}
-KEY_CHESTS = {LEAVES, SEAL, BELL, WHISTLE, TOWERKEY, HERB, ANCHOR, SEWERKEY}
-KEY_HOME = {LEAVES: 70, DEWDROP: 70, CLAWS: 327, SNOWGRASS: 370, SEAL: 420, BELL: 156, TOWERKEY: 470,
+THREAD, CAPE, ROCSPEAR = 0x32, 0xBF, 0x83
+SAPPHIRE, OPAL, RUBY, TOPAZ = JEWELS = 0x37, 0x38, 0x39, 0x3A
+SPEED_SHOES, SLEEPLESS_SEAL = 0x7B, 0x59    # useful or not, nothing asks for them
+ANY_WEAPON, ANY_ARMOR = 0x4021, 0x4022
+EXTRA = 0x9C, 0xBC, 0x96, 0x85      # HeroPike, HeroArmr, X-Spear, Neo Fang: no seed leads to theirs
+KEYS = {THREAD, CAPE, ROCSPEAR, *JEWELS, LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, ANCHOR, SEWERKEY}
+KEY_CHESTS = {THREAD, ROCSPEAR, RUBY, SPEED_SHOES, SLEEPLESS_SEAL, LEAVES, SEAL, BELL, WHISTLE, TOWERKEY, HERB, ANCHOR, SEWERKEY}
+KEY_HOME = {ROCSPEAR: 327, SAPPHIRE: 470, OPAL: 470, RUBY: 470, TOPAZ: 470, LEAVES: 70, DEWDROP: 70, CLAWS: 327, SNOWGRASS: 370, SEAL: 420, BELL: 156, TOWERKEY: 470,
             RING: 540, SEWERKEY: 984}
 # The Dog Whistle lies behind what the Protect Bell opens, Air Herb and Magic
 # Anchor behind Servas, who wants the Engagement Ring.
@@ -71,7 +79,15 @@ GHOST_ROCKS = {0x1B}
 # Script gives that join them: site -> item, map, name
 KEY_GIFTS = {0xD7C2DD: (DEWDROP, 318, "Ra Tree - spring"), 0xD0A844: (CLAWS, 325, "Grecliff - nest"),
              0xD0DFC1: (SNOWGRASS, 394, "Eklemata - Snowgrass"),
-             0xD39F8F: (RING, 541, "Mermaid Tower - Nana")}
+             0xD39F8F: (RING, 541, "Mermaid Tower - Nana"),
+             0xD1A42A: (SAPPHIRE, 470, "Sylvain Castle - courtyard"),
+             0xD1A4CE: (OPAL, 481, "Sylvain Castle - fireplace"),
+             0xD1A5F1: (TOPAZ, 471, "Sylvain Castle - serpent")}
+ELLE, COLUMBUS = 0xC8C9C8, 0xD7F136   # the second one is made by src/terra_quest.c
+# Up to the nest the rocks of map 340 are in the way (map 329 is in two halves,
+# and the cave joins them); what else is on that map is above a wall to climb. The jewels: below the acid that the statue in the east tower
+# drains; up behind the east door.
+GIFT_MORE = {0xD0A844: {ROCSPEAR}, 0xD1A42A: {TOWERKEY}, 0xD1A5F1: {TOWERKEY}}
 # Chests and crystals behind an entrance of the overworld, on level ground ->
 # the map there.
 SHORE = {("chest", 0x00D): 714, ("chest", 0x00E): 714, ("chest", 0x010): 910,
@@ -91,7 +107,6 @@ DRYVALE, LABTOWER = 517, 600
 # Site = ROM address of the COP byte. See the vault note
 # "Terranigma Item-Quellen". Not yet confirmed in game one by one.
 SAFE_GIFTS = {
-    0xC8C9C8: 0xBF,  # ElleCape
     0xC98429: 0x0D,  # Bone Pin
     0xCC806F: 0x0F,  # WaterPin
     0xCFA6E8: 0x0E,  # Horn Pin
@@ -107,7 +122,7 @@ GATES = {PLANTS: {350, 418}, BIRDS: {149}, ANIMALS: {83, 370, 530},
 AREAS = [
     (range(300, 321), 70, {LEAVES}),
     ([72], 72, {LEAVES, DEWDROP, ANIMALS}),
-    ([328, 335], 327, set()), (range(325, 348), 327, {CLAWS}),
+    ([335, 343], 327, set()), ([328], 327, {ROCSPEAR}), (range(325, 348), 327, {CLAWS}),
     ([352], 350, set()), ([356], 350, {CLAWS}), (range(350, 369), 350, {CLAWS, LEAVES}),
     ([370, 383, 386], 370, set()), ([373, 374, 377, 379, 381], 370, {SNOWGRASS}),
     ([709], 709, {LEAVES}),
@@ -128,7 +143,7 @@ AREAS = [
 ]
 # Crystals that want more than the chests of their room: one behind the wall of
 # Louran, one behind the rocks of Grecliff.
-ROCK_NEEDS = {0x1F: {SEAL}, 0x0F: {CLAWS}}
+ROCK_NEEDS = {0x1F: {SEAL}, 0x0F: {CLAWS, ROCSPEAR}}
 # Gifts on ways without story.
 GIFT_NEEDS = {0xCC806F: (540, set()), 0xD894A3: (76, {BIRDS, WIND}), 0xC98429: (121, {HUMANS}),
               0xD68324: (70, {LEAVES, DEWDROP, PLANTS})}
@@ -199,6 +214,8 @@ def label(rom, item):
         return "Magirock"
     if item == TIME_BOMBS:
         return "7 Time Bombs"
+    if item in (ANY_WEAPON, ANY_ARMOR):
+        return "Progressive " + ("Weapon" if item == ANY_WEAPON else "Armor")
     if item & GEMS:
         return f"{item & 0x7FFF:X} Gems"     # the amount is BCD
     return decode_name(rom, item) or f"item ${item:02X}"
@@ -224,6 +241,15 @@ def area(m, stars=True):
     return None, None
 
 
+def gear(settings, item):
+    """What it is in a seed with progressive weapons or armor."""
+    if settings["progressive_weapons"] == "yes" and item in range(0x80, 0xA0) and item != CRYSPEAR:
+        return ANY_WEAPON
+    if settings["progressive_armor"] == "yes" and item in range(0xA0, 0xC0) and item != CAPE:
+        return ANY_ARMOR
+    return item
+
+
 def places(rom, settings):
     """Every place that takes part in the shuffle."""
     maps = load_maps()
@@ -247,10 +273,16 @@ def places(rom, settings):
     if keys:
         for site, (item, m, name) in KEY_GIFTS.items():
             o = site & 0x3FFFFF
-            assert tuple(rom.d[o:o + 3]) == (0x02, 0x60, item), name
+            assert rom.d[o] == 0x02 and rom.d[o + 1] in (0x54, 0x60) and rom.d[o + 2] == item, name
             # The nest and the Snowgrass are in front of what they open.
             door, need = area({CLAWS: 335, SNOWGRASS: 383}.get(item, m))
-            out.append(Place("gift", site, SURFACE, name, item, door, need))
+            out.append(Place("gift", site, SURFACE, name, item, door, need | GIFT_MORE.get(site, set())))
+        o = ELLE & 0x3FFFFF
+        assert tuple(rom.d[o:o + 3]) == (0x02, 0x60, CAPE), "Elle"
+        out.append(Place("gift", ELLE, UNDERWORLD, "Crysta - Elle", CAPE, None, frozenset({THREAD})))
+        door, need = area(492)
+        out.append(Place("gift", COLUMBUS, SURFACE, "Sylvain Castle - Columbus", EXTRA[0], door,
+                         need | set(JEWELS)))
     if stars:
         for site, (m, name) in STARS.items():
             o = site & 0x3FFFFF
@@ -291,7 +323,8 @@ def places(rom, settings):
                 out.append(Place("shop", n, SURFACE, f"Shop {n}", None))
     if world:
         for n in range(1, 6):
-            out.append(Place("tower", n, UNDERWORLD, f"Tower {n} - top", 0x4000 | n))
+            out.append(Place("tower", n, UNDERWORLD, f"Tower {n} - top", 0x4000 | n, None,
+                             frozenset({CAPE}) if n == 5 and keys else None))
         for flag, x, y, item in SEALED_ROOM:
             assert flag not in seen, "chest flag is taken"
             out.append(Place("chest", flag, START, f"{maps.get(33, 'Map 33')} ({x},{y})", item))
@@ -308,7 +341,7 @@ def read(text, all_starts):
     head = dict(re.findall(r"^# (seed|settings|version):? (.*)$", text, re.M))
     settings = dict(p.split("=") for p in head["settings"].split(", "))
     skip, start, portal, docks, have, items, wares = set(), None, None, set(), [], {}, {}
-    gates = collections.defaultdict(set)
+    gates, rocks_strong = collections.defaultdict(set), False
     scale, stars, bombs, prices, stalls = "off", 0, "off", {}, {}
     for line in text.splitlines():
         word, *v = line.partition("#")[0].split() or [""]
@@ -327,6 +360,8 @@ def read(text, all_starts):
             gates[0x4030 | int(v[1])].add(int(v[0], 16))
         elif word == "scale":
             scale = SCALES[int(v[0])]
+        elif word == "rocks":
+            rocks_strong = v == ["strong"]
         elif word == "stars":
             stars = int(v[0])
         elif word == "bombs":
@@ -348,6 +383,8 @@ def read(text, all_starts):
             assert key not in items, f"place given twice: {line}"
             items[key] = int(v[1], 16)
     assert scale == settings["scale_enemies"], "enemy scaling"
+    assert rocks_strong == (settings["strong_weapons"] == "yes") and \
+        (rocks_strong or settings["progressive_weapons"] == "no"), "rocks"
     up = [c for c in CONTINENTS if c not in items.values()] if settings["shuffle_world"] == "yes" else []
     return Seed(head["seed"], settings, skip, start, portal, docks, have, up, items, wares,
                 dict(gates), stars, bombs, prices, stalls)
@@ -411,8 +448,9 @@ def check_settings(seed, far, all_starts):
 # ---- logic ------------------------------------------------------------------
 
 def fits(place, item):
-    """Gifts always add to the inventory: no money, no item of our own."""
-    return place.kind != "gift" or not item & 0xC000
+    """Gifts always add to the inventory: no money, no item of our own. The
+    next weapon or armor is a real one by then."""
+    return place.kind != "gift" or item in (ANY_WEAPON, ANY_ARMOR) or not item & 0xC000
 
 
 def shop_places(rom, seed):
@@ -465,6 +503,8 @@ def in_reach(overworld, seed, far, have):
         may lie, so it does not matter when that is opened."""
         if p.need is None:
             return True
+        if p.region == UNDERWORLD:
+            return p.need <= have
         if not seed.gates:
             return True
         if not SHIP in have or not set(CONTINENTS) <= have:
@@ -477,6 +517,10 @@ def in_reach(overworld, seed, far, have):
         # Not shuffled: each waits in its area.
         keys = set() if seed.settings["shuffle_key_items"] == "yes" else {
             i for i, door in KEY_HOME.items() if overworld.at_door(seen, door) and door not in shut}
+        if SAPPHIRE in keys and TOWERKEY not in keys | have:
+            keys -= {SAPPHIRE, TOPAZ}
+        if CLAWS in keys and ROCSPEAR not in keys | have:
+            keys.discard(CLAWS)
         if seed.settings["shuffle_key_items"] != "yes" and BELL in keys | have and \
                 overworld.at_door(seen, 418) and 418 not in shut:
             keys.add(WHISTLE)
@@ -504,6 +548,7 @@ def spheres(overworld, result, seed, far):
     """Collect everything in reach, round by round. -> list of rounds;
     places never reached are missing."""
     have, left, rounds = {*seed.have, *seed.up}, dict(result), []
+    weapons = 0
     while left:
         can = in_reach(overworld, seed, far, have)
         now = [p for p in left if can(p)]
@@ -511,7 +556,10 @@ def spheres(overworld, result, seed, far):
             break
         rounds.append(now)
         for p in now:
+            weapons += left[p] == ANY_WEAPON
             have.add(left.pop(p))
+        if weapons >= 3:
+            have.add(ROCSPEAR)
     return rounds
 
 
@@ -529,17 +577,21 @@ def verify(rom, overworld, all_starts, all_places, seed):
     gone = shop_places(rom, seed)
     count = collections.Counter(result.values())
     want = collections.Counter(gone[p.key] if p.kind == "shop" else p.vanilla for p in all_places)
+    extra = [i for i in EXTRA if not want[i]] if seed.settings["shuffle_world"] == "yes" else []
+    want.update(extra)
+    want = collections.Counter(gear(seed.settings, i) for i in want.elements())
     if seed.settings["shuffle_world"] == "no":
         assert count == want, "pool changed"
         return result
     alive = seed.settings["shuffle_revivals"] == "yes"
-    keys = KEYS if seed.settings["shuffle_key_items"] == "yes" else set()
+    keys = {i for i in KEYS if gear(seed.settings, i) == i} if seed.settings["shuffle_key_items"] == "yes" else set()
     rounds = spheres(overworld, result, seed, far)
     got = {p for r in rounds for p in r}
     stars = {STARSTONE} if seed.stars else set()
     assert count[STARSTONE] == (5 if stars else 0), "Starstones"
     if stars:
-        in_reach(overworld, seed, far, {*seed.have, *seed.up, *(result[p] for p in got)})
+        all_got = {*seed.have, *seed.up, *(result[p] for p in got)}
+        in_reach(overworld, seed, far, all_got)
         assert ("dryvale" in seed.skip or in_reach.door(DRYVALE)) and in_reach.door(LABTOWER), "no way to the goal"
     bombs = BOMBS[seed.bombs]
     assert count[TIME_BOMB] + 7 * count[TIME_BOMBS] == (7 if bombs else 0) and \
@@ -565,7 +617,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
     want.update(bombs)
     lost, new = want - count, count - want
     assert all(i in there or i & GEMS for i in lost), f"items lost: {lost}"
-    assert sum(v for i, v in lost.items() if i & GEMS) <= 1 + (far or alive) + alive + len(bombs), f"money lost: {lost}"
+    assert sum(v for i, v in lost.items() if i & GEMS) <= 1 + (far or alive) + alive + len(bombs) + len(extra), f"money lost: {lost}"
     assert set(new) <= FILLERS, f"items appeared: {new}"
     if seed.start and seed.start.out_map == S.OVERWORLD:
         assert 0x4000 | seed.start.region in there, "Ark stands on a sunk continent"
@@ -604,7 +656,7 @@ def main():
                 spots[label(rom, i)]["from the start"] += 1
         for p, i in result.items():
             if i in OURS or i in (SHIP, PLANE) or i in REVIVALS or (i == STARSTONE) or (
-                    i in KEYS and seed.settings["shuffle_key_items"] == "yes") or (i == CRYSPEAR and seed.settings["shuffle_world"] == "yes"):
+                    i in KEYS and gear(seed.settings, i) == i and seed.settings["shuffle_key_items"] == "yes") or (i == CRYSPEAR and seed.settings["shuffle_world"] == "yes"):
                 spots[label(rom, i)][p.name] += 1
     print(f"{len(texts)} seeds verified, {', '.join(str(len(p)) for p in places_of.values())} places each")
     for what, c in spots.items():

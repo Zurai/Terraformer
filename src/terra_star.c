@@ -7,8 +7,9 @@
 #include <string.h>
 
 #include "common_rtl.h"
-#include "snes_osd.h"
+#include "terra_gear.h"
 #include "terra_maps.h"
+#include "terra_msg.h"
 #include "terra_run.h"
 #include "terra_seed.h"
 #include "terra_state.h"
@@ -200,6 +201,7 @@ static void PatchIn(void)
             continue;
         if (t->site)
             TerraSeedGift(t->site, &item);
+        item = TerraGearNext(item);
         snprintf(line, sizeof line, t->text, TerraItemName(item));
         const int len = TerraStoryEncode(line, code, t->room);
         if (len < 1 || len > t->room) {
@@ -212,7 +214,7 @@ static void PatchIn(void)
     }
     uint16 item;
     if (TerraSeedGift(GOBLET_SITE, &item))
-        RomPtr(0x97CAF7u)[22] = (uint8)item;    /* room for what it really gives */
+        RomPtr(0x97CAF7u)[22] = (uint8)TerraGearNext(item);    /* room for what it really gives */
     RomPtr(GOBLET_FULL)[0] = 0x34;
     RomPtr(GOBLET_FULL)[1] = 0xCC;
 }
@@ -239,6 +241,14 @@ void TerraStarInit(void)
         fprintf(stderr, "[terra] goal: %d Starstones for the airship\n", s_stars);
     }
     fflush(stderr);
+}
+
+void TerraStarGifts(void)
+{
+    if (!s_stars)
+        return;
+    PatchOut();
+    PatchIn();
 }
 
 /* ---- poll --------------------------------------------------------------- */
@@ -301,17 +311,17 @@ static void Count(void)
     const int n = TerraInvCount(ITEM_STARSTONE) + HeldUp(), b = Bombs();
     if (n == stars + 1 && !TerraFlag(FLAG_STARS)) {
         snprintf(msg, sizeof msg, "Starstones: %d of %d", n, s_stars);
-        snes_osd_push(msg, 5000);
+        TerraMsgHint(msg, 5000);
     }
     if (b == bombs + 1 && TerraSeedBombs() == 2) {
         snprintf(msg, sizeof msg, "Time Bombs: %d of %d", b, BOMBS);
-        snes_osd_push(msg, 5000);
+        TerraMsgHint(msg, 5000);
     }
     stars = n;
     bombs = b;
     if (TerraSeedSkipDryvale() && n >= s_stars && !TerraFlag(FLAG_STARS)) {
         TerraSetFlag(FLAG_STARS, true);
-        snes_osd_push("The stars know you: the last switch in the Labtower works now", 8000);
+        TerraMsgHint("The stars know you: the last switch in the Labtower works now", 8000);
     }
 }
 
@@ -331,7 +341,7 @@ void TerraStarPoll(void)
         const int n = HeldUp();
         if (prev != map || (n != last_n && n < s_stars)) {
             snprintf(msg, sizeof msg, "Equip a Starstone, hold it up (X) at a skull: %d of %d", n, s_stars);
-            snes_osd_push(msg, 5000);
+            TerraMsgHint(msg, 5000);
         }
         last_n = n;
         if (n >= s_stars && n < STARS)
@@ -341,20 +351,20 @@ void TerraStarPoll(void)
     if (map == MAP_SWITCH && prev != map && !open) {
         snprintf(msg, sizeof msg, "The switch needs %d Starstones%s", s_stars,
                  TerraSeedSkipDryvale() ? "" : ", held up in Dryvale");
-        snes_osd_push(msg, 5000);
+        TerraMsgHint(msg, 5000);
     } else if (map == MAP_SWITCH && prev != map && !TerraStarMayBoard()) {
         snprintf(msg, sizeof msg, "The switch needs %d Time Bombs, you have %d", BOMBS, Bombs());
-        snes_osd_push(msg, 5000);
+        TerraMsgHint(msg, 5000);
     }
     if (map == MAP_DARK_GAIA && prev != map) {
         TerraSetFlag(FLAG_BOX_SHUT, false);
         TerraStoryPlaceAt(MAP_DARK_GAIA, 0x02, 120, 960);
-        snes_osd_push("Dark Gaia waits: save now if you like, then walk up to him", 8000);
+        TerraMsgHint("Dark Gaia waits: save now if you like, then walk up to him", 8000);
     }
     /* From a save of an older version, or by a warp: the long way round. */
     if (map == MAP_CRYSTA && prev != map && TerraFlag(FLAG_BERUGA)) {
         TerraSetFlag(FLAG_BOX_SHUT, false);
         TerraStoryPlaceCrysta();    /* else a save would go on in the airship */
-        snes_osd_push("The finale begins: go to the Elder's house", 6000);
+        TerraMsgHint("The finale begins: go to the Elder's house", 6000);
     }
 }

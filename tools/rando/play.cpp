@@ -21,15 +21,17 @@
 #include <vector>
 
 static std::set<int> s_has, s_flags;
-static bool Has(int item) { return s_has.count(item) != 0; }
+static int s_weapons;           /* progressive ones; the third is the RocSpear */
+static bool Has(int item) { return s_has.count(item) != 0 || (item == 0x83 && s_weapons >= 3); }
 static bool Flag(int flag) { return s_flags.count(flag) != 0; }
+
+static const std::set<int> kKeys = {0x33, 0x35, 0x36, 0x3E, 0x3F, 0x43, 0x48, 0x49, 0x4A, 0x4B, 0x4C,
+                                    0x7C, 0x7D, 0x7E, 0x81, 0x32, 0xBF, 0x83, 0x37, 0x38, 0x39, 0x3A};
 
 /* What a seed must let Ark find; not the gear, the gems and the Magirocks. */
 static bool Important(int item)
 {
-    static const std::set<int> kKeys = {0x33, 0x35, 0x36, 0x3E, 0x3F, 0x43, 0x48, 0x49, 0x4A, 0x4B, 0x4C,
-                                        0x7C, 0x7D, 0x7E, 0x81};
-    return kKeys.count(item) || (item > 0x4000 && item < 0x4040 && item != 0x4020);
+    return kKeys.count(item) || (item > 0x4000 && item < 0x4040 && (item < 0x4020 || item > 0x4022));
 }
 
 int main(int argc, char **argv)
@@ -61,6 +63,7 @@ int main(int argc, char **argv)
         }
         s_has.clear();
         s_flags.clear();
+        s_weapons = 0;
         std::map<Key, int> place;
         std::set<int> placed;
         TerraRandoNow now = {Has, Flag, -1, -1, false, false};
@@ -98,6 +101,11 @@ int main(int argc, char **argv)
         for (int item : {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4010, 0x4011, 0x4012, 0x81})
             if (!placed.count(item))
                 s_has.insert(item);
+        /* A key item that the seed leaves in its own place is no place of the
+         * tracker. Ark has it here; when he can get it is for verify.py. */
+        for (int item : kKeys)
+            if (!placed.count(item) && !(item == 0x83 && placed.count(0x4021)))
+                s_has.insert(item);
 
         static TerraRandoCheck all[400];
         std::set<Key> got;
@@ -113,6 +121,7 @@ int main(int argc, char **argv)
                     continue;
                 more = true;
                 found.push_back(place[key]);
+                s_weapons += place[key] == 0x4021;
                 if (key.first == 't')
                     s_flags.insert(0xFF + 2 * key.second);
             }

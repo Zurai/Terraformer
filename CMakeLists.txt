@@ -53,6 +53,9 @@ add_executable(TerranigmaSNESRecomp
     src/terra_speed.c
     src/terra_tower.c
     src/terra_story.c
+    src/terra_gear.c
+    src/terra_msg.c
+    src/terra_quest.c
     src/terra_rock.c
     src/terra_shop.c
     src/terra_scale.c

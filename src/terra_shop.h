@@ -32,6 +32,8 @@ void TerraShopInit(void);
 void TerraShopInstall(void);
 /* Once per frame. */
 void TerraShopPoll(void);
+/* The wares of the seed have other names now. */
+void TerraShopRestock(void);
 
 /* Shop n's item was bought; Ark has looked at what it sells. */
 bool TerraShopSold(int n);

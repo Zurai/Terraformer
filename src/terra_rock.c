@@ -6,6 +6,7 @@
 
 #include "common_rtl.h"
 #include "mod_hook.h"
+#include "terra_gear.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_story.h"
@@ -49,6 +50,7 @@ uint32 TerraRockTouch(CpuState *cpu, uint32 pc24)
         TerraStoryRockText(NULL);
         return 0;
     }
+    item = TerraGearNext(item);
     if (TERRA_ITEM_IS_OURS(item))
         snprintf(name, sizeof name, "%s", TerraOurItemTextName(item));
     else if (item & TERRA_ITEM_GEMS)

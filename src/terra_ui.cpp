@@ -88,6 +88,9 @@ extern "C" {
 #include "terra_shop.h"
 #include "terra_story.h"
 #include "terra_revive.h"
+#include "terra_gear.h"
+#include "terra_msg.h"
+#include "terra_quest.h"
 #include "terra_star.h"
 #include "terra_tower.h"
 #include "terra_world.h"
@@ -137,6 +140,7 @@ struct ContextScope {
     ~ContextScope() { ImGui::SetCurrentContext(prev); }
 };
 
+const char *const kMessageKeys[TERRA_MSG_MODES] = {"none", "items", "all"};
 const char *const kLookKeys[TERRA_LOOKS] = {"original", "armor", "custom"};
 
 /* ── Settings file ─────────────────────────────────────────────────────── */
@@ -167,6 +171,8 @@ void SaveSettings()
         "[Menu]\n"
         "PauseWhileOpen = %d\n"
         "ShowMapNumber = %d\n"
+        "# Of the randomizer at the top edge: none, items (only what no text box names), all\n"
+        "Messages = %s\n"
         "# UI scale in percent, 0 = follow the window size\n"
         "Scale = %d\n"
         "# Button of the controller that opens it, - = none\n"
@@ -174,7 +180,7 @@ void SaveSettings()
         kLookKeys[s_settings.ark_look], (unsigned)s_settings.ark_colors[TERRA_PART_TROUSERS],
         (unsigned)s_settings.ark_colors[TERRA_PART_SHOULDERS], (unsigned)s_settings.ark_colors[TERRA_PART_HAIR],
         s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
-        s_settings.show_map ? 1 : 0, s_settings.scale_pct,
+        s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
         TerraPadMenuButton()[0] ? TerraPadMenuButton() : "-");
     TrackerSettingsWrite(f);
     std::fclose(f);
@@ -210,6 +216,11 @@ void LoadSettings()
         else if (!std::strcmp(key, "ArkHair"))        s_settings.ark_colors[TERRA_PART_HAIR] = ColorOf(text);
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
+        else if (!std::strcmp(key, "Messages")) {
+            for (int i = 0; i < TERRA_MSG_MODES; i++)
+                if (!std::strcmp(text, kMessageKeys[i]))
+                    g_terra_messages = i;
+        }
         else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
         else if (!std::strcmp(key, "PadButton"))      TerraPadSetMenuButton(text[0] == '-' ? "" : text);
         else if (!TrackerSettingSet(key, text))
@@ -568,10 +579,13 @@ void NewGamePage()
                      "L goes down, R up.");
     ImGui::BeginDisabled(!r->shuffle_revivals);
     changed |= Check("Key items", &r->shuffle_key_items,
-                     "Giant Leaves, Ra Dewdrop, Sharp Claws, Snowgrass Leaf, Holy Seal,\n"
-                     "Protect Bell, Dog Whistle, Tower Key, Engagement Ring, Air Herb,\n"
-                     "Magic Anchor and Sewer Key can be anywhere. The others stay\n"
-                     "where they are.");
+                     "Giant Leaves, Ra Dewdrop, RocSpear, Sharp Claws, Snowgrass Leaf, Holy Seal,\n"
+                     "Protect Bell, Dog Whistle, Tower Key, the four jewels of Sylvain Castle,\n"
+                     "Engagement Ring, Air Herb, Magic Anchor, Sewer Key, Crystal Thread and\n"
+                     "ElleCape can be anywhere, and so can Speed Shoes and Sleepless Seal.\n"
+                     "Elle gives something for the thread, the top of tower 5 wants the cape on,\n"
+                     "and Columbus has something for who lifts the curse with the jewels.\n"
+                     "The others stay where they are.");
     changed |= Slide("Starstones", &r->starstones, 0, 5, r->starstones ? "%d of 5" : "Off",
         "The goal. The five Starstones can be anywhere, and whoever had one gives\n"
         "anything. Hold up this many of them in Dryvale (equip one, X in front of\n"
@@ -593,7 +607,23 @@ void NewGamePage()
     ImGui::EndDisabled();
     changed |= Check("Magirock crystals", &r->shuffle_magirocks,
                      "The free-standing crystals give anything, Magirocks can be in any chest.");
-    changed |= Check("NPC gifts", &r->shuffle_gifts, "Six pieces of equipment that people hand out.");
+    changed |= Check("NPC gifts", &r->shuffle_gifts, "Five pins that people hand out.");
+    Group("Weapons and armor");
+    changed |= Check("Progressive weapons", &r->progressive_weapons,
+                     "Every weapon of the seed is the next better one than the best Ark has.\n"
+                     "When his pack is full, the weakest one goes.");
+    changed |= Check("Progressive armor", &r->progressive_armor,
+                     "The same for armor. The ElleCape stays an item of its own.");
+    ImGui::BeginDisabled(r->progressive_weapons);
+    bool strong = r->strong_weapons || r->progressive_weapons;
+    if (Check("Strong weapons break the rocks in Grecliff", &strong,
+              "Everything that is at least as strong as the RocSpear does what it does.\n"
+              "Always so with progressive weapons.")) {
+        r->strong_weapons = strong;
+        changed = true;
+    }
+    ImGui::EndDisabled();
+    Group("Shops");
     static const char *const kShops[] = {"Off", "Gear only, healing items stay", "All wares"};
     changed |= Pick("Shops", &r->shuffle_shops, kShops, 3,
         "Wares change places among the shops and keep their price. S.Bulbs stay\n"
@@ -971,6 +1001,12 @@ void GeneralPage()
         s_settings.scale_pct = kScales[now];
         SaveSettings();
     }
+    static const char *const kMessages[] = {"None", "Only items without a text box", "All, hints too"};
+    if (Pick("Messages at the top edge", &g_terra_messages, kMessages, TERRA_MSG_MODES,
+             "Of the randomizer. The ends of the towers, the five deeds and crystals have no\n"
+             "text box of their own for what they give.\n"
+             "Hints: why a place is shut, how many Starstones there are, and the like."))
+        SaveSettings();
     Note("These settings are kept in %s.", kIniPath);
 }
 
@@ -1354,6 +1390,8 @@ void SavePage()
         TerraReviveInit();
         TerraStarInit();
         TerraShopInit();
+        TerraGearInit();
+        TerraQuestInit();
         snes_osd_push("Seed file read again", 2500);
     }
 }
@@ -1841,6 +1879,8 @@ extern "C" void TerraUiMachineReady(void)
     TerraReviveInit();
     TerraStarInit();
     TerraShopInit();
+    TerraGearInit();
+    TerraQuestInit();
     TerraRunInit();
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
      * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */

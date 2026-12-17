@@ -13,6 +13,7 @@
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_tower.h"
+#include "terra_gear.h"
 #include "types.h"
 
 #define MAP_SEALED_ROOM  33
@@ -131,17 +132,19 @@ int TerraStoryEncode(const char *text, uint8 *out, int max)
 /* Gifts say what Ark obtained in a fixed text: "<Ark> obtained/<item>!" and
  * the string end $D4. With another item from the seed the name changes; a
  * long one takes the room of "obtained". */
-#define GIFT_TEXT_MAX 32
+#define GIFT_TEXT_MAX 40
 
 static const struct { uint32 site, text; } kGiftText[] = {
-    {0xC8C9C8, 0x88CE70}, {0xC98429, 0x8987A9}, {0xCC806F, 0x8C8142},
+    {0xC98429, 0x8987A9}, {0xCC806F, 0x8C8142},
     {0xCFA6E8, 0x8FA761}, {0xD0A844, 0x90A899}, {0xD0DFC1, 0x90E096},
     {0xD68324, 0x9684D5}, {0xD7C2DD, 0x97C38D}, {0xD894A3, 0x989814},
     {0xD39F8F, 0x93A115},
+    /* The jewels of Sylvain Castle; Elle and Columbus: terra_quest.c. */
+    {0xD1A42A, 0x91A492}, {0xD1A4CE, 0x91A52E}, {0xD1A5F1, 0x91A650},
 };
 #define GIFT_TEXTS (int)(sizeof kGiftText / sizeof kGiftText[0])
 
-static void GiftTextsApply(void)
+void TerraStoryGiftTexts(void)
 {
     static uint8 saved[GIFT_TEXTS][GIFT_TEXT_MAX];
     static int saved_len[GIFT_TEXTS];
@@ -155,7 +158,7 @@ static void GiftTextsApply(void)
         if (saved_len[i])
             memcpy(p, saved[i], saved_len[i]);
         saved_len[i] = 0;
-        if (!TerraSeedGift(kGiftText[i].site, &item) || (item & 0xC000) ||
+        if (!TerraSeedGift(kGiftText[i].site, &item) || ((item = TerraGearNext(item)) & 0xC000) ||
             item == RomPtr(kGiftText[i].site)[2] || memcmp(p, kStart, sizeof kStart) != 0)
             continue;
         int room = 0;
@@ -619,7 +622,7 @@ void TerraStoryWarpToStart(void)
 
 void TerraStoryInit(void)
 {
-    GiftTextsApply();
+    TerraStoryGiftTexts();
     TextsApply();
     StartPatch();
     Patch(&kTowerGates, TerraSeedSkipTowers());

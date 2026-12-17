@@ -6,8 +6,9 @@
 #include <string.h>
 
 #include "common_rtl.h"
-#include "snes_osd.h"
+#include "terra_gear.h"
 #include "terra_maps.h"
+#include "terra_msg.h"
 #include "terra_revive.h"
 #include "terra_rock.h"
 #include "terra_seed.h"
@@ -123,6 +124,10 @@ const char *TerraOurItemName(uint16_t item)
         return "7 Time Bombs";
     if (item == TERRA_ITEM_MAGIROCK)
         return "Magirock";
+    if (item == TERRA_ITEM_WEAPON)
+        return "Progressive Weapon";
+    if (item == TERRA_ITEM_ARMOR)
+        return "Progressive Armor";
     if ((item & 0xFFF8u) == TERRA_ITEM_CONTINENT)
         return TerraContinentName(item & 7);
     if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
@@ -269,7 +274,7 @@ static void PortalPoll(int map)
     if (got < 0 || !s_portal_patched)
         return;
     if (!got && map == MAP_CAVE && prev != MAP_CAVE)
-        snes_osd_push("Closed: find the portal first", 5000);
+        TerraMsgHint("Closed: find the portal first", 5000);
     const bool open = got == 1 && PortalLandPresent();
     if (TerraFlag(PORTAL_FLAG) != open)
         TerraSetFlag(PORTAL_FLAG, open);
@@ -320,7 +325,7 @@ static void OurItemCollected(uint16 item)
 
 void TerraOurItemFromChest(uint16_t item)
 {
-    snes_osd_push(TerraOurItemMessage(item), 5000);
+    TerraMsgHint(TerraOurItemMessage(item), 5000);
     OurItemCollected(item);
 }
 
@@ -374,6 +379,7 @@ static int Bcd(int v)
 void TerraGiveItem(const char *from, uint16_t item)
 {
     char msg[96];
+    item = TerraGearNext(item);
     if (TERRA_ITEM_IS_OURS(item)) {
         /* Nothing for the inventory: the place's flag is what counts. */
         snprintf(msg, sizeof msg, "%s", TerraOurItemMessage(item));
@@ -391,7 +397,7 @@ void TerraGiveItem(const char *from, uint16_t item)
     } else {
         snprintf(msg, sizeof msg, "%s: unknown item $%04X", from, item);
     }
-    snes_osd_push(msg, 5000);
+    TerraMsgItem(msg, 5000);
     FILE *log = TerraItemLog();
     if (log) {
         fprintf(log, "place %s item=%04X (%s)\n", from, item, msg);

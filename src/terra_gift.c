@@ -20,7 +20,8 @@
  *
  * Only inventory items are handed over: a seed value with bit 15 (money) or
  * bit 14 (randomizer-only item) is ignored here, because these commands
- * always add to the inventory.
+ * always add to the inventory. The next better weapon or armor (terra_gear.h)
+ * is an inventory item by then.
  *
  *   TERRA_GIFT_ITEM=<hex>   test override: every gift gives this item
  *   TERRA_CHEST_LOG=1       gifts are logged to chest_log.txt as well
@@ -33,6 +34,7 @@
 #include <stdlib.h>
 
 #include "mod_hook.h"
+#include "terra_gear.h"
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
@@ -64,7 +66,7 @@ static uint32 GiftHook(CpuState *cpu, const char *kind)
     if (s_override >= 0) {
         given = (uint16)s_override;
         source = "override";
-    } else if (TerraSeedGift(site, &seeded) && !(seeded & 0xC000)) {
+    } else if (TerraSeedGift(site, &seeded) && !((seeded = TerraGearNext(seeded)) & 0xC000)) {
         given = (uint16)(seeded & 0xFF);
         source = "seed";
     }

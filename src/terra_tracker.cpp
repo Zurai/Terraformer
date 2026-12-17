@@ -20,6 +20,7 @@ extern "C" {
 #include "desktop/config.h"
 #include "desktop/display_aspect.h"
 #include "terra_checks.h"
+#include "terra_gear.h"
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
@@ -37,10 +38,11 @@ namespace {
 const int kLines = 240;             /* of a window at scale 1 (host_main.c) */
 const int kLeast = 60;              /* a panel is at least this wide */
 
-enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, BOMBS = 7 };
+enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, ROCSPEAR = 0x83, ELLECAPE = 0xBF, BOMBS = 7 };
 
 /* What opens the way through a seed: always shown. */
-const int kKeys[] = {BOX, 0x7C, 0x3F, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x4A, 0x7E, 0x49, 0x4B,
+const int kKeys[] = {BOX, 0x7C, 0x3F, ROCSPEAR, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x37, 0x38, 0x39, 0x3A,
+                     0x4A, 0x7E, 0x49, 0x4B, 0x32, ELLECAPE,
                      STARSTONE, TIME_BOMB};
 
 /* Icon of every item, 0 = none. */
@@ -209,6 +211,8 @@ void Look(bool playing)
     if (seed && TerraItemCollected(TERRA_ITEM_BOMBS) == 1)
         s_bombs = BOMBS;
     s_have[TIME_BOMB].lit = s_bombs > 0;
+    if (seed)
+        s_have[ROCSPEAR].lit = TerraGearBreaksRocks();
 
     s_chips.clear();
     if (!TerraSeedActive())

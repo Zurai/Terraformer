@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "snes/ppu.h"
 #include "terra_rando.h"
 #include "types.h"
 
@@ -282,8 +283,91 @@ void TerraWorldSetDocks(const TerraDock *docks, int count)
     Rebuild();
 }
 
+/* ---- minimap -------------------------------------------------------------
+ *
+ * 16 sprites of 16 x 16, always the same picture of the whole world: one of
+ * its pixels is 4 x 4 tiles. The game unpacks it to VRAM with the overworld.
+ * Land has the colors 4-8, the sea 13. What is under water becomes sea there,
+ * too. The picture is known by its checksum, so nothing else is ever touched. */
+#define MINIMAP_VRAM  0x5C00        /* words */
+#define MINIMAP_WORDS 0x400
+#define MINIMAP_SUM   0xBD4EDCD9u   /* FNV-1a of its bytes */
+#define MINIMAP_SEA   13
+#define SOUTH_POLE    50            /* from this pixel row on; it never sinks */
+
+static uint32 Sum(const uint16 *words)
+{
+    uint32 sum = 2166136261u;
+    for (int i = 0; i < 2 * MINIMAP_WORDS; i++)
+        sum = (sum ^ (uint8)(words[i / 2] >> (i & 1 ? 8 : 0))) * 16777619u;
+    return sum;
+}
+
+/* The continent of the land at a pixel. The picture is not exact: the nearest
+ * one within five pixels. */
+static int MinimapContinent(int px, int py)
+{
+    const int cx = px * 4 + 2, cy = py * 4 + 2;
+    int best = 0, least = 20 * 20 + 1;
+    for (int y = cy - 20; y <= cy + 20; y++)
+        for (int x = cx - 20; x <= cx + 20; x++) {
+            const int far = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+            if (y >= 0 && y < 256 && far < least && s_mask[Tile(x, y)]) {
+                least = far;
+                best = s_mask[Tile(x, y)];
+            }
+        }
+    return best;
+}
+
+static void MinimapSink(uint16 *words, unsigned mask)
+{
+    static uint8 continent[64][64];
+    static bool known;
+    for (int y = 3; y < SOUTH_POLE; y++)
+        for (int x = 3; x < 61; x++) {
+            /* Two rows of sprites lie side by side in VRAM, 16 tiles wide. */
+            const int tile = (y >> 5) * 8 + (y >> 3 & 3) * 16 + (x >> 3);
+            uint16 *row = words + tile * 16 + (y & 7);
+            const int bit = 7 - (x & 7);
+            const int color = (row[0] >> bit & 1) | (row[0] >> (bit + 8) & 1) << 1 |
+                              (row[8] >> bit & 1) << 2 | (row[8] >> (bit + 8) & 1) << 3;
+            if (!known)
+                continent[y][x] = (uint8)(color >= 4 && color <= 8 ? MinimapContinent(x, y) : 0);
+            if (!continent[y][x] || !(mask >> continent[y][x] & 1))
+                continue;
+            const uint16 both = (uint16)(0x101 << bit);
+            row[0] = (uint16)((row[0] & ~both) | (MINIMAP_SEA & 1) << bit | (MINIMAP_SEA >> 1 & 1) << (bit + 8));
+            row[8] = (uint16)((row[8] & ~both) | (MINIMAP_SEA >> 2 & 1) << bit | (MINIMAP_SEA >> 3 & 1) << (bit + 8));
+        }
+    known = true;
+}
+
+static void MinimapPoll(void)
+{
+    static uint16 vanilla[MINIMAP_WORDS], ours[MINIMAP_WORDS];
+    static bool known;
+    static unsigned drawn;
+    uint16 *words = &g_ppu->vram[MINIMAP_VRAM];
+    const bool is_ours = known && memcmp(words, ours, sizeof ours) == 0;
+    if (is_ours && drawn == s_sunk)
+        return;
+    if (!is_ours && !(known && memcmp(words, vanilla, sizeof vanilla) == 0)) {
+        if (Sum(words) != MINIMAP_SUM)
+            return;
+        memcpy(vanilla, words, sizeof vanilla);
+        known = true;
+    }
+    memcpy(ours, vanilla, sizeof ours);
+    MinimapSink(ours, s_sunk);
+    drawn = s_sunk;
+    memcpy(words, ours, sizeof ours);
+}
+
 void TerraWorldPoll(int map)
 {
+    if ((map == 2 || map == 5) && s_ready)
+        MinimapPoll();
     static uint8 saved[2 * DOCK_ENTRY];
     static int at = -1;
     uint8 *table = RomPtr(DOCK_TABLE);

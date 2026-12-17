@@ -33,7 +33,7 @@
 #define JUMPS             0x0400    /* until he lands; 0x0800 is an attack */
 
 /* Our own story flags: gifts taken, in the order of the seed file.
- * (0x3D0-0x3E6: terra_story.c, terra_revive.c, terra_star.c) */
+ * (0x3D0-0x3E7: terra_story.c, terra_revive.c, terra_star.c, terra_quest.c) */
 #define FLAG_GIFT         0x3E8
 #define GIFTS             20
 

@@ -17,6 +17,9 @@ extern "C" {
  * entered and while it scrolls, so a change made in the ROM image shows the
  * next time the overworld loads. $AA is shelf sea, $AB deep ocean.
  *
+ * The small map in the corner is a picture of its own; there the same land
+ * goes under.
+ *
  * Continent numbers are the tower that revives them: 1 Eurasia,
  * 2 South America, 3 Africa, 4 North America, 5 Australia. Which tile
  * belongs to which continent: TerraRandoContinents (terra_rando.h).

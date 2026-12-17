@@ -22,6 +22,8 @@
 
 /* Puts the script patches in or takes them out, for the seed that is loaded. */
 void TerraStarInit(void);
+/* Names what gives a Starstone in the vanilla game anew. */
+void TerraStarGifts(void);
 /* Once per frame. */
 void TerraStarPoll(void);
 /* Ark has what the last switch asks for. */

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "terra_gear.h"
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
@@ -15,6 +16,7 @@
 
 #define MAX_CHECKS   320
 #define CRYSPEAR     0x81
+#define ROCSPEAR     0x83
 
 static TerraCheck s_check[MAX_CHECKS];
 static int s_count;
@@ -82,6 +84,8 @@ static bool Has(int item)
 {
     static const int kAlive[6] = {0, 0x15E, 0x15F, 0x040, 0x160, 0x161};
     const int state = TerraItemCollected((uint16)item);
+    if (item == ROCSPEAR)
+        return TerraGearBreaksRocks();
 
     if (TerraSeedHas((uint16)item) || state == 1)
         return true;

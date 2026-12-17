@@ -28,7 +28,7 @@ static int s_gate_map[TERRA_MAX_GATES], s_gate_event[TERRA_MAX_GATES];
 static int s_gate_count;
 static int s_stars, s_bombs;
 
-static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale;
+static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_strong_rocks;
 static int s_scale;
 
 static TerraStart s_start;
@@ -80,7 +80,7 @@ static void ReadSeedFile(void)
     memset(s_event_has, 0, sizeof s_event_has);
     s_gate_count = 0;
     s_stars = s_bombs = 0;
-    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = false;
+    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_strong_rocks = false;
     s_scale = 0;
     s_has_start = false;
     s_have_count = 0;
@@ -214,6 +214,10 @@ static void ReadSeedFile(void)
                 continue;
             }
             s_have[s_have_count++] = (uint16)a;
+        } else if (Keyword(&p, "rocks")) {
+            char what[16] = "";
+            sscanf(p, "%15s", what);
+            s_strong_rocks = strcmp(what, "strong") == 0;
         } else if (Keyword(&p, "rock")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF) {
                 fprintf(stderr, "terra: %s:%d: bad rock line\n", path, lineno);
@@ -430,6 +434,19 @@ int TerraSeedBombs(void)
 bool TerraSeedSkipDryvale(void)
 {
     return s_skip_dryvale;
+}
+
+bool TerraSeedStrongRocks(void)
+{
+    return s_strong_rocks;
+}
+
+bool TerraSeedGiftHas(uint16 item)
+{
+    for (int i = 0; i < s_gift_count; i++)
+        if (s_gift_item[i] == item)
+            return true;
+    return false;
 }
 
 int TerraSeedPlaceCount(void)

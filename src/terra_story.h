@@ -63,6 +63,8 @@ extern "C" {
 
 /* Patches the ROM image as the seed asks. After the seed is (re)loaded. */
 void TerraStoryInit(void);
+/* What gifts are called in their texts, anew. */
+void TerraStoryGiftTexts(void);
 /* Once per frame, after TerraMapsPoll. */
 void TerraStoryPoll(void);
 void TerraStoryInstall(void);

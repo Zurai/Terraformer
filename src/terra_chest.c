@@ -36,6 +36,7 @@
 
 #include "common_rtl.h"
 #include "mod_hook.h"
+#include "terra_gear.h"
 #include "terra_seed.h"
 #include "terra_story.h"
 #include "terra_tower.h"
@@ -65,6 +66,7 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         given = (uint16)s_override;
         source = "override";
     } else if (TerraSeedChest(flag, &given)) {
+        given = TerraGearNext(given);
         source = "seed";
     }
 

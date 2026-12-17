@@ -44,6 +44,9 @@
  *   stars <n>               the goal: so many Starstones open the airship
  *                           (terra_star.h)
  *
+ *   rocks strong            what is better than the RocSpear breaks its rocks, too
+ *                           (terra_gear.h)
+ *
  *   bombs <mode>            the Time Bombs for the airship are items of the seed:
  *                           1 all seven in one place, 2 each on its own
  *
@@ -63,8 +66,8 @@
  * Underworld and the overworld (terra_tower.h); $4011 is the box, i.e. the
  * game's menu on SELECT (terra_story.h); $4012 is the ship (terra_tower.h);
  * $4014 are seven Time Bombs (terra_star.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
- * humans (terra_revive.h). Gifts cannot hold money or
- * randomizer-only items.
+ * humans (terra_revive.h); $4021 and $4022 are the next better weapon and armor
+ * (terra_gear.h). Gifts cannot hold money or randomizer-only items but these two.
  *
  * The files are made by src/terra_rando.cpp and lie in seeds/, named after the
  * seed's number; each save knows its own (src/terra_newgame.h). Without a
@@ -98,6 +101,8 @@ const char *TerraSeedName(void);
 #define TERRA_ITEM_PLANE     0x4013u
 #define TERRA_ITEM_BOMBS     0x4014u
 #define TERRA_ITEM_MAGIROCK  0x4020u
+#define TERRA_ITEM_WEAPON    0x4021u   /* TerraGearNext says which one that is now */
+#define TERRA_ITEM_ARMOR     0x4022u
 #define TERRA_ITEM_REVIVAL   0x4030u   /* | 1-5 */
 /* Randomizer-only items: the game never sees them. */
 #define TERRA_ITEM_IS_OURS(i) (((i) & 0xC000u) == 0x4000u)
@@ -116,6 +121,7 @@ int TerraSeedStars(void);
 /* Time Bombs: 0 Ark gets them in the airship, 1 and 2 as the "bombs" line. */
 int TerraSeedBombs(void);
 bool TerraSeedSkipDryvale(void);
+bool TerraSeedStrongRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives
  * (its address, 0 past the end). */
 int TerraSeedPlaceCount(void);
@@ -179,6 +185,8 @@ const TerraStall *TerraSeedStall(int i);
 int TerraSeedTextCount(void);
 const char *TerraSeedText(int i, uint32_t *addr);
 bool TerraSeedGift(uint32 site, uint16 *item);
+/* Some script gives item. */
+bool TerraSeedGiftHas(uint16 item);
 int TerraSeedChestCount(void);
 int TerraSeedGiftCount(void);
 

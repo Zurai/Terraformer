@@ -6,8 +6,9 @@
 #include <string.h>
 
 #include "common_rtl.h"
-#include "snes_osd.h"
+#include "terra_gear.h"
 #include "terra_maps.h"
+#include "terra_msg.h"
 #include "terra_rock.h"
 #include "terra_seed.h"
 #include "terra_star.h"
@@ -44,7 +45,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define FLAG_PORTRAIT     0x3E1   /* Ark saw the portrait in Storkolm */
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
-/* 0x3E3, 0x3E5, 0x3E6: terra_star.c; from 0x3E8 on: terra_run.c */
+/* 0x3E3, 0x3E5, 0x3E6: terra_star.c; 0x3E7: terra_quest.c; from 0x3E8 on: terra_run.c */
 
 #define FLAG_LABTOWER     0x40A   /* the overworld shows it (condition $0A of $DA:0000) */
 #define FLAG_KING_SPOKE   0x041   /* King of Birds asked for the wind */
@@ -228,8 +229,13 @@ static void OnceInit(void)
         }
         s_once[i] = s_on && TerraSeedGift(o->site, &item) && memcmp(p, o->code, sizeof o->code) == 0;
         if (s_once[i] && o->room)
-            RomPtr(o->room)[2] = (uint8)item;
+            RomPtr(o->room)[2] = (uint8)TerraGearNext(item);
     }
+}
+
+void TerraReviveGifts(void)
+{
+    OnceInit();
 }
 
 static void OncePoll(void)
@@ -357,7 +363,7 @@ static void GatesPoll(int map)
             y >= e[1] && y < e[1] + e[3]) {
             on_gate = true;
             if (told != (y << 8 | x) && s_gate[i].seen && !TerraWorldHiddenAt(x, y))
-                snes_osd_push(kDeed[s_gate[i].deed].missing, 4000);
+                TerraMsgHint(kDeed[s_gate[i].deed].missing, 4000);
             told = y << 8 | x;
         }
     }
@@ -391,7 +397,7 @@ static void LuminaPoll(int map, int prev)
     SetIf(FLAG_LUMINA_72, empty && TerraFlag(0x160));
     SetIf(FLAG_LUMINA_71, empty && TerraFlag(0x15E));
     if (map == MAP_LUMINA && prev == MAP_OVERWORLD && done && !empty)
-        snes_osd_push("The Ra Tree still has items", 4000);
+        TerraMsgHint("The Ra Tree still has items", 4000);
 }
 
 /* The night in the inn turns Louran into the town of the dead for good. Here
@@ -401,10 +407,10 @@ static void LouranPoll(int map, int prev)
 {
     const bool empty = TerraRockTaken(0x49);
     if (map >= 96 && map <= 112 && empty && !TerraFlag(FLAG_LOURAN_NIGHT))
-        snes_osd_push("Night falls over Louran: leave and come back", 6000);
+        TerraMsgHint("Night falls over Louran: leave and come back", 6000);
     SetIf(FLAG_LOURAN_NIGHT, empty);
     if (map == MAP_LOURAN && prev == MAP_OVERWORLD && !empty)
-        snes_osd_push("Louran by day: a crystal waits here", 4000);
+        TerraMsgHint("Louran by day: a crystal waits here", 4000);
     if (map == MAP_LOURAN_NIGHT && prev == MAP_OVERWORLD)
         SetIf(0x132, true);     /* as after the inn; no scene in its room */
 }
@@ -419,7 +425,7 @@ static void CastlePoll(void)
         TerraSetFlag(FLAG_PORTRAIT, true);
         TerraSetFlag(0x1B7, true);      /* nor does she stop him at the end of the village */
         if (!empty)
-            snes_osd_push("The Princess waits until Loire Castle is empty", 6000);
+            TerraMsgHint("The Princess waits until Loire Castle is empty", 6000);
     }
     SetIf(0x148, TerraFlag(FLAG_PORTRAIT) && empty);
     SetIf(FLAG_FEAST, TerraFlag(0x083) && empty);
@@ -450,7 +456,7 @@ static void TownsWait(void)
             if (TerraFlag(kTown[i].flags[k])) {
                 TerraSetFlag(kTown[i].flags[k], false);
                 if (!told[i])
-                    snes_osd_push(kTown[i].message, 6000);
+                    TerraMsgHint(kTown[i].message, 6000);
                 told[i] = true;
             }
     }
