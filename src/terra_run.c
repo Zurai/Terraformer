@@ -238,7 +238,7 @@ static void WriteCredits(void)
     const uint32_t s = (uint32_t)(s_run.frames / 60.0988);
 
     TerraRunChecks(&done, &all);
-    const int names_len = snprintf(names, sizeof names, "/%cTERRANIGMA\\RANDOMIZER\\/%cZURAI=", 4, 1);
+    const int names_len = snprintf(names, sizeof names, "/%cTERRAFORMER\\/%cZURAI=", 4, 1);
     const int page_len = snprintf(page, sizeof page,
                                   "/%cYOUR JOURNEY\\/%cCHECKS %d;%d\\DEATHS %u   JUMPS %u\\TIME %uH %02uM %02uS=",
                                   4, 1, done, all, (unsigned)s_run.deaths, (unsigned)s_run.jumps,
