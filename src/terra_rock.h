@@ -11,17 +11,23 @@ extern "C" {
 /*
  * The free-standing Magirock crystals as places for items: "rock <n> <item>"
  * in the seed. n is the crystal's number in the map's object list; the game
- * remembers a taken one in flag $900 + n. The crystal looks as always, only
- * what it gives changes.
+ * remembers a taken one in flag $900 + n. No map has more than one.
+ *
+ * Instead of the crystal the item itself lies there, drawn in the colors of
+ * the map's sprites. Its picture goes where the game puts that of an item
+ * that Ark holds up, so it hides while he holds up another.
  *
  * Magirocks themselves are the randomizer item $4020 (terra_seed.h), counted
  * in $07ED (BCD) as the game does.
  */
 void TerraRockInstall(void);
+/* Once per frame. */
+void TerraRockPoll(void);
 void TerraRockAdd(int n);
 /* Crystal n has been taken. */
 bool TerraRockTaken(int n);
-/* mod_hooks at $84:DD8A and $84:DE53 (recomp/bankc4.cfg). */
+/* mod_hooks at $84:DD67, $84:DD8A and $84:DE53 (recomp/bankc4.cfg). */
+uint32 TerraRockAppears(CpuState *cpu, uint32 pc24);
 uint32 TerraRockTouch(CpuState *cpu, uint32 pc24);
 uint32 TerraRockGive(CpuState *cpu, uint32 pc24);
 

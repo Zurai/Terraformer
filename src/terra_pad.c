@@ -52,8 +52,8 @@ static bool s_seat_raw;
 static unsigned s_changes;
 static Uint64 s_used;                   /* when the active one was used last */
 static char s_bind[TERRA_PAD_BUTTONS][24];
-static char s_menu[24] = "R3";
-static bool s_menu_pressed;
+static char s_key[TERRA_PADKEYS][24] = {"R3", "L3", ""};
+static bool s_key_pressed[TERRA_PADKEYS];
 static int s_capture;                   /* 1: until all is let go, 2: waits, 3: done */
 static const char *s_captured;
 static int s_launcher_source;
@@ -258,10 +258,12 @@ static bool SDLCALL Filter(void *user, SDL_Event *e)
     }
     if (pushed || !axis)
         s_used = SDL_GetTicks();
-    if (token && pushed && s_menu[0] && strcmp(token, s_menu) == 0) {
+    for (int k = 0; token && pushed && k < TERRA_PADKEYS; k++) {
+        if (!s_key[k][0] || strcmp(token, s_key[k]) != 0)
+            continue;
         SDL_Gamepad *pad = SDL_GetGamepadFromID(id);
         if (pad && !Down(pad, SDL_GAMEPAD_BUTTON_BACK)) {   /* Select + R3 rewinds */
-            s_menu_pressed = true;
+            s_key_pressed[k] = true;
             return false;
         }
     }
@@ -478,20 +480,25 @@ bool TerraPadIsDown(const char *token)
     return false;
 }
 
-const char *TerraPadMenuButton(void)
+const char *TerraPadKey(int which)
 {
-    return s_menu;
+    return s_key[which];
 }
 
-void TerraPadSetMenuButton(const char *token)
+void TerraPadSetKey(int which, const char *token)
 {
-    snprintf(s_menu, sizeof s_menu, "%s", token);
+    char old[24];
+    snprintf(old, sizeof old, "%s", s_key[which]);
+    for (int k = 0; token[0] && k < TERRA_PADKEYS; k++)
+        if (k != which && SDL_strcasecmp(s_key[k], token) == 0)
+            snprintf(s_key[k], sizeof s_key[k], "%s", old);
+    snprintf(s_key[which], sizeof s_key[which], "%s", token);
 }
 
-bool TerraPadMenuPressed(void)
+bool TerraPadKeyPressed(int which)
 {
-    const bool pressed = s_menu_pressed;
-    s_menu_pressed = false;
+    const bool pressed = s_key_pressed[which];
+    s_key_pressed[which] = false;
     return pressed;
 }
 

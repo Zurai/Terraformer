@@ -135,8 +135,11 @@ static int Found(int *found, int count)
         GAVE(TerraSeedChest((uint16)i, &item), TerraFlag(i + 0x500));
     for (int i = 0; i < 0x100; i++)
         GAVE(TerraSeedRock(i, &item), TerraRockTaken(i));
-    for (int i = 1, price; i < TERRA_MAX_SHOPS; i++)
-        GAVE(TerraSeedShop(i, &item, &price), TerraShopSold(i));
+    for (int i = 1; i < TERRA_MAX_SHOPS; i++) {
+        const TerraShopPlace *s = TerraSeedShop(i);
+        item = s ? s->item : 0;
+        GAVE(s, TerraShopSold(i));
+    }
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
         GAVE(TerraSeedGift(TerraSeedGiftSite(i), &item), TerraFlag(FLAG_GIFT + i));
 #undef GAVE

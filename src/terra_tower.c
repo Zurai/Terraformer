@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_box.h"
 #include "terra_gear.h"
 #include "terra_maps.h"
 #include "terra_msg.h"
@@ -63,8 +64,21 @@ static void Put16(uint8 *p, int v)
     p[1] = (uint8)(v >> 8);
 }
 
+#define FLAG_DEV          0x7A0     /* + DevIndex: given by the save editor */
+
+static int DevIndex(uint16 item)
+{
+    static const uint16 kItem[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, TERRA_ITEM_PORTAL,
+        TERRA_ITEM_BOX, TERRA_ITEM_SHIP, TERRA_ITEM_PLANE, TERRA_ITEM_BOMBS,
+        0x4031, 0x4032, 0x4033, 0x4034, 0x4035};
+    for (int i = 0; i < (int)(sizeof kItem / sizeof kItem[0]); i++)
+        if (kItem[i] == item)
+            return i;
+    return -1;
+}
+
 /* 1 collected, 0 not yet, -1 the seed does not place it. */
-static int Collected(uint16 item)
+static int Placed(uint16 item)
 {
     int key;
     if (TerraSeedHas(item))
@@ -82,6 +96,66 @@ static int Collected(uint16 item)
         return TerraFlag(key + 0x500);   /* chest opened flag */
     default:
         return -1;
+    }
+}
+
+static int Collected(uint16 item)
+{
+    const int i = DevIndex(item);
+    return i >= 0 && TerraFlag(FLAG_DEV + i) ? 1 : Placed(item);
+}
+
+/* What the game itself keeps for these; the others count by their place. */
+static int StoryFlags(uint16 item, int *flag)
+{
+    static const int kAlive[6] = {0, 0x15E, 0x15F, 0x040, 0x160, 0x161};
+    if (item == TERRA_ITEM_BOX)
+        return flag[0] = HAS_BOX_FLAG, 1;
+    if (item == TERRA_ITEM_SHIP)
+        return flag[0] = SHIP_FLAG, 1;
+    if (item == TERRA_ITEM_PLANE)
+        return flag[0] = AIRFIELDS_FLAG, flag[1] = SUNCOAST_FLAG, 2;
+    if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
+        return flag[0] = kAlive[item & 7], 1;
+    return 0;
+}
+
+TerraDevState TerraDevItemState(uint16_t item)
+{
+    int flag[2], key;
+    const int i = DevIndex(item);
+    if (i < 0)
+        return TERRA_DEV_NONE;
+    if (TerraFlag(FLAG_DEV + i))
+        return TERRA_DEV_GIVEN;
+    if (Placed(item) == 1)
+        return TERRA_DEV_FOUND;
+    const int n = StoryFlags(item, flag);
+    if (n)
+        return TerraFlag(flag[0]) && TerraFlag(flag[n - 1]) ? TERRA_DEV_FOUND : TERRA_DEV_OFF;
+    /* Continents, portal and bombs exist only where the seed places them. */
+    if (TerraSeedPlacedAt(item, &key) == TERRA_PLACE_NONE && !TerraSeedGiftHas(item))
+        return TERRA_DEV_NONE;
+    if ((item & 0xFFF8u) == TERRA_ITEM_CONTINENT && !s_patched)
+        return TERRA_DEV_NONE;
+    return TERRA_DEV_OFF;
+}
+
+void TerraDevItemSet(uint16_t item, bool on)
+{
+    int flag[2];
+    const TerraDevState state = TerraDevItemState(item);
+    if (on ? state != TERRA_DEV_OFF : state != TERRA_DEV_GIVEN)
+        return;
+    TerraSetFlag(FLAG_DEV + DevIndex(item), on);
+    const int n = StoryFlags(item, flag);
+    if (on) {
+        TerraGiveItem("Save editor", item);
+        for (int i = 0; i < n; i++)
+            TerraSetFlag(flag[i], true);
+    } else if (Placed(item) != 1) {
+        for (int i = 0; i < n; i++)
+            TerraSetFlag(flag[i], false);
     }
 }
 
@@ -325,7 +399,9 @@ static void OurItemCollected(uint16 item)
 
 void TerraOurItemFromChest(uint16_t item)
 {
-    TerraMsgHint(TerraOurItemMessage(item), 5000);
+    /* Its name was in the chest's own text. */
+    if ((item & 0xFFF8u) != TERRA_ITEM_CONTINENT && item != TERRA_ITEM_MAGIROCK)
+        TerraMsgHint(TerraOurItemMessage(item), 5000);
     OurItemCollected(item);
 }
 
@@ -350,12 +426,15 @@ void TerraTowerInit(void)
                 fflush(stderr);
                 continue;
             }
-            /* COP 14 <map> <dir> <b490> <x> <y> as the souls scene uses it. */
-            Put16(p + 2, MAP_UNDERWORLD);
-            p[4] = 0x01;
-            p[5] = 0x10;
-            Put16(p + 6, kTowers[n].x);
-            Put16(p + 8, kTowers[n].y);
+            /* COP 14 <map> <dir> <b490> <x> <y> as the souls scene uses it,
+             * behind a text box: there is none in the Underworld. */
+            uint8 jump[10] = {0x02, 0x14};
+            Put16(jump + 2, MAP_UNDERWORLD);
+            jump[4] = 0x01;
+            jump[5] = 0x10;
+            Put16(jump + 6, kTowers[n].x);
+            Put16(jump + 8, kTowers[n].y);
+            TerraBoxTowerCode(n, jump, p);
         } else if (!want && s_patched) {
             memcpy(p, s_saved[n], 10);
         }
@@ -374,6 +453,32 @@ static int Bcd(int v)
     for (; v; v >>= 4, mul *= 10)
         out += (v & 15) * mul;
     return out;
+}
+
+/* Shown by the script of the tower top, before the item is Ark's. */
+static void TowerText(int n)
+{
+    uint16 item;
+    char msg[96];
+    if (!TerraSeedTower(n, &item))
+        return;
+    item = TerraGearNext(item);
+    if (TERRA_ITEM_IS_OURS(item))
+        snprintf(msg, sizeof msg, "%s", TerraOurItemMessage(item));
+    else if (item & TERRA_ITEM_GEMS)
+        snprintf(msg, sizeof msg, "Tower %d: %d gems", n, Bcd(item & 0x7FFF));
+    else
+        snprintf(msg, sizeof msg, "Tower %d: %s", n, TerraItemName(item));
+    TerraBoxTowerText(msg);
+}
+
+static bool s_silent;             /* a text of the game's has said it */
+
+void TerraGiveItemSilent(const char *from, uint16_t item)
+{
+    s_silent = true;
+    TerraGiveItem(from, item);
+    s_silent = false;
 }
 
 void TerraGiveItem(const char *from, uint16_t item)
@@ -397,7 +502,8 @@ void TerraGiveItem(const char *from, uint16_t item)
     } else {
         snprintf(msg, sizeof msg, "%s: unknown item $%04X", from, item);
     }
-    TerraMsgItem(msg, 5000);
+    if (!s_silent)
+        TerraMsgItem(msg, 5000);
     FILE *log = TerraItemLog();
     if (log) {
         fprintf(log, "place %s item=%04X (%s)\n", from, item, msg);
@@ -412,7 +518,7 @@ static void GiveTowerItem(int n)
     if (!TerraSeedTower(n, &item))
         return;
     snprintf(from, sizeof from, "Tower %d", n);
-    TerraGiveItem(from, item);
+    TerraGiveItemSilent(from, item);
 }
 
 void TerraTowerPoll(void)
@@ -429,6 +535,10 @@ void TerraTowerPoll(void)
             }
         }
     }
+    if (map != s_last_map && s_patched)
+        for (int n = 1; n <= 5; n++)
+            if (map == kTowers[n].top_map[0] || map == kTowers[n].top_map[1])
+                TowerText(n);
     s_last_map = map;
     PortalPoll(map);
     VehiclePoll();

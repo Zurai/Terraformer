@@ -21,9 +21,9 @@ extern "C" {
 #endif
 
 /* Raise whenever the same seed name would give another result than before. */
-#define TERRA_RANDO_VERSION 16
+#define TERRA_RANDO_VERSION 18
 
-enum { TERRA_SHOPS_OFF, TERRA_SHOPS_GEAR, TERRA_SHOPS_ALL };
+enum { TERRA_PRICES_RANDOM, TERRA_PRICES_FAIR, TERRA_PRICES_ORIGINAL };
 enum { TERRA_BOMBS_OFF, TERRA_BOMBS_TOGETHER, TERRA_BOMBS_SINGLE };
 
 typedef struct TerraRandoSettings {
@@ -41,9 +41,11 @@ typedef struct TerraRandoSettings {
     bool skip_dryvale;      /* having them is enough, nobody holds them up */
     int time_bombs;         /* TERRA_BOMBS_...: the seven for the airship are items */
     bool shuffle_gifts, shuffle_magirocks;
-    int shuffle_shops;      /* TERRA_SHOPS_... */
-    bool shop_checks;       /* one ware of each shop is a place of the seed */
-    bool shop_no_fillers;   /* but no Bulbs, P. Cures, Magirocks or gems there */
+    bool growth_checks;     /* places that only a grown town has; off: money lies there */
+    bool shopsanity;        /* every weapon and armor for sale is a place of the seed */
+    bool shop_rings;        /* and every ring and pin */
+    bool ring_magirocks;    /* those cost Magirocks, too */
+    int shop_prices;        /* TERRA_PRICES_...: 10-5000, 100-1000, as the ware that was there */
     bool open_towers, skip_scenes;
     int scale_enemies;      /* TERRA_SCALE_... (terra_scale.h) */
 } TerraRandoSettings;
@@ -94,6 +96,9 @@ typedef struct TerraRandoCheck {
 /* Every place a seed can have, with what the logic says about it now; -> how
  * many. *labtower: the way to the airship is free. */
 int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, int max, bool *labtower);
+
+/* Number of the Magirock crystal that stands in this map, -1: none. */
+int TerraRandoRockIn(int map);
 
 /* Continent 0-5 of every overworld tile, 256 x 256 (src/terra_world.c). */
 void TerraRandoContinents(uint8_t *mask);

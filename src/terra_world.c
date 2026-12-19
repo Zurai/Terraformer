@@ -10,6 +10,7 @@
 #include "common_rtl.h"
 #include "snes/ppu.h"
 #include "terra_rando.h"
+#include "terra_state.h"
 #include "types.h"
 
 #define WORLD_TILES 0x10000
@@ -97,6 +98,47 @@ static uint32 TileAddr(int i)
     return i < 0x8000 ? 0xD90000u + (uint32)i : 0xDB8000u + (uint32)(i - 0x8000);
 }
 
+/* ---- what else lies around a continent ------------------------------------
+ *
+ * Far out there are still cliffs and reefs. They go with the nearest land; that
+ * of Antarctica, Mu and Polynesia never sinks. */
+#define NO_CONTINENT 6
+static uint8 s_nearest[WORLD_TILES];
+
+static bool IsLeftover(uint8 v)
+{
+    return v == 0xB2 || v == 0xB3 || v == 0xBA || v == 0xBB || v == 0xC6 || v == 0xC7 || v == 0xCE || v == 0xCF;
+}
+
+static bool IsIsland(int x, int y)
+{
+    return (x >= 150 && x <= 170 && y >= 143 && y <= 163) || (x >= 130 && x <= 150 && y >= 96 && y <= 110);
+}
+
+static void NearestFind(void)
+{
+    static uint16 queue[WORLD_TILES];
+    int head = 0, tail = 0;
+    for (int i = 0; i < WORLD_TILES; i++) {
+        const uint8 v = s_rom[i];
+        const bool water = (v >= 0xA0 && v <= 0xBF) || IsLeftover(v);
+        s_nearest[i] = s_mask[i] ? s_mask[i] : !water || IsIsland(i & 255, i >> 8) ? NO_CONTINENT : 0;
+        if (s_nearest[i])
+            queue[tail++] = (uint16)i;
+    }
+    while (head < tail) {
+        static const int kStep[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        const int i = queue[head++], x = i & 255, y = i >> 8;
+        for (int d = 0; d < 4; d++) {
+            const int ny = y + kStep[d][1], to = (ny & 255) * 256 + ((x + kStep[d][0]) & 255);
+            if (ny < 0 || ny > 255 || s_nearest[to])
+                continue;
+            s_nearest[to] = s_nearest[i];
+            queue[tail++] = (uint16)to;
+        }
+    }
+}
+
 static int Apply(unsigned mask)
 {
     for (int i = 0; i < WORLD_TILES; i++)
@@ -141,7 +183,48 @@ static int Apply(unsigned mask)
             sunk[i] = next[i];
         }
     }
+    for (int i = 0; i < WORLD_TILES; i++)
+        if (!sunk[i] && IsLeftover(s_original[i]) && (mask >> s_nearest[i] & 1)) {
+            *RomPtr(TileAddr(i)) = SHELF;
+            changed++;
+        }
     return changed;
+}
+
+/* ---- names on the overworld ------------------------------------------------
+ *
+ * $92:BC4B, 14 bytes each: text, x1, y1, x2, y2 (pixels), flag, 0. The name is
+ * shown while Ark is in there; not where the land is under water. */
+#define AREA_TABLE 0x92BC4Bu
+#define AREA_ENTRY 14
+#define AREAS      24
+
+static void AreasSink(unsigned mask)
+{
+    static uint8 vanilla[AREAS * AREA_ENTRY];
+    static uint8 continent[AREAS];
+    static bool known;
+    uint8 *table = RomPtr(AREA_TABLE);
+    if (!known) {
+        memcpy(vanilla, table, sizeof vanilla);
+        for (int i = 0; i < AREAS; i++) {
+            int box[4], count[6] = {0}, most = 0;
+            for (int k = 0; k < 4; k++)
+                box[k] = (vanilla[i * AREA_ENTRY + 2 + 2 * k] | vanilla[i * AREA_ENTRY + 3 + 2 * k] << 8) >> 4;
+            for (int y = box[1]; y <= box[3] && y < 256; y++)
+                for (int x = box[0]; x <= box[2]; x++)
+                    count[s_mask[y * 256 + (x & 255)]]++;
+            for (int n = 1; n <= 5; n++)
+                if (count[n] > count[most] || (!most && count[n]))
+                    most = n;
+            continent[i] = (uint8)most;
+        }
+    }
+    known = true;
+    memcpy(table, vanilla, sizeof vanilla);
+    for (int i = 0; i < AREAS; i++)
+        if (continent[i] && (mask >> continent[i] & 1))
+            memset(table + i * AREA_ENTRY + 2, 0, 8);
 }
 
 void TerraWorldInit(void)
@@ -155,6 +238,7 @@ void TerraWorldInit(void)
     for (int i = 0; i < WORLD_TILES; i++)
         s_rom[i] = s_original[i] = *RomPtr(TileAddr(i));
     ChangesFind();
+    NearestFind();
     s_ready = true;
 
     const char *sink = getenv("TERRA_SINK");
@@ -180,6 +264,7 @@ void TerraWorldSetSunk(unsigned mask)
         return;
     int changed = Apply(mask);
     s_sunk = mask;
+    AreasSink(mask);
     fprintf(stderr, "[terra] continents under water: mask %02X, %d tiles\n", mask, changed);
     fflush(stderr);
 }
@@ -283,6 +368,38 @@ void TerraWorldSetDocks(const TerraDock *docks, int count)
     Rebuild();
 }
 
+/* Where a continent is under water no jetty of the game may be left. */
+#define DOCKS 37
+static uint8 s_docks_rom[DOCKS * DOCK_ENTRY];
+
+static void DocksWrite(const TerraDock *near)
+{
+    uint8 *table = RomPtr(DOCK_TABLE);
+    static bool known;
+    if (!known)
+        memcpy(s_docks_rom, table, sizeof s_docks_rom);
+    known = true;
+    memcpy(table, s_docks_rom, sizeof s_docks_rom);
+    for (int i = 0; i < DOCKS; i++) {
+        uint8 *e = table + i * DOCK_ENTRY;
+        const int n = IsIsland(e[0], e[1]) ? 0 : ContinentNear(e[0], e[1], 1);
+        if (n && (s_sunk >> n & 1)) {
+            e[0] = e[1] = 0xFE;
+            e[2] = e[3] = 0;
+        }
+    }
+    if (!near)
+        return;
+    memset(table, 0, 2 * DOCK_ENTRY);
+    uint8 *sea = table, *land = table + DOCK_ENTRY;
+    sea[0] = land[0] = (uint8)near->x;
+    land[1] = (uint8)near->y;
+    sea[1] = (uint8)(near->north ? near->y - 1 : near->y + 1);
+    sea[2] = sea[3] = land[2] = land[3] = 1;
+    sea[5] = near->north ? BUTTON_DOWN : BUTTON_UP;
+    land[5] = near->north ? BUTTON_UP : BUTTON_DOWN;
+}
+
 /* ---- minimap -------------------------------------------------------------
  *
  * 16 sprites of 16 x 16, always the same picture of the whole world: one of
@@ -343,6 +460,37 @@ static void MinimapSink(uint16 *words, unsigned mask)
     known = true;
 }
 
+/* Mu and Polynesia rise from the sea, but the picture has no land there. */
+static const struct { short flag; uint8 x, y; const char *rows[4]; } kRisen[] = {
+    {0x11F, 38, 36, {".###.", "#####", "#####", ".###."}},
+    {0x120, 33, 25, {".##..", "#.##.", "", ""}},
+};
+#define RISEN (int)(sizeof kRisen / sizeof kRisen[0])
+#define MINIMAP_LAND 6
+
+static unsigned Risen(void)
+{
+    unsigned out = 0;
+    for (int i = 0; i < RISEN; i++)
+        out |= (unsigned)TerraFlag(kRisen[i].flag) << i;
+    return out;
+}
+
+static void MinimapRise(uint16 *words, unsigned risen)
+{
+    for (int i = 0; i < RISEN; i++)
+        for (int r = 0; (risen >> i & 1) && r < 4; r++)
+            for (int c = 0; kRisen[i].rows[r][c]; c++) {
+                if (kRisen[i].rows[r][c] != '#')
+                    continue;
+                const int x = kRisen[i].x + c, y = kRisen[i].y + r, bit = 7 - (x & 7);
+                uint16 *row = words + ((y >> 5) * 8 + (y >> 3 & 3) * 16 + (x >> 3)) * 16 + (y & 7);
+                const uint16 both = (uint16)(0x101 << bit);
+                row[0] = (uint16)((row[0] & ~both) | (MINIMAP_LAND & 1) << bit | (MINIMAP_LAND >> 1 & 1) << (bit + 8));
+                row[8] = (uint16)((row[8] & ~both) | (MINIMAP_LAND >> 2 & 1) << bit | (MINIMAP_LAND >> 3 & 1) << (bit + 8));
+            }
+}
+
 static void MinimapPoll(void)
 {
     static uint16 vanilla[MINIMAP_WORDS], ours[MINIMAP_WORDS];
@@ -350,7 +498,8 @@ static void MinimapPoll(void)
     static unsigned drawn;
     uint16 *words = &g_ppu->vram[MINIMAP_VRAM];
     const bool is_ours = known && memcmp(words, ours, sizeof ours) == 0;
-    if (is_ours && drawn == s_sunk)
+    const unsigned want = s_sunk | Risen() << 8;
+    if (is_ours && drawn == want)
         return;
     if (!is_ours && !(known && memcmp(words, vanilla, sizeof vanilla) == 0)) {
         if (Sum(words) != MINIMAP_SUM)
@@ -360,7 +509,8 @@ static void MinimapPoll(void)
     }
     memcpy(ours, vanilla, sizeof ours);
     MinimapSink(ours, s_sunk);
-    drawn = s_sunk;
+    MinimapRise(ours, Risen());
+    drawn = want;
     memcpy(words, ours, sizeof ours);
 }
 
@@ -368,33 +518,23 @@ void TerraWorldPoll(int map)
 {
     if ((map == 2 || map == 5) && s_ready)
         MinimapPoll();
-    static uint8 saved[2 * DOCK_ENTRY];
     static int at = -1;
-    uint8 *table = RomPtr(DOCK_TABLE);
+    static unsigned sunk;
     int near = -1;
     if (map == 2 && s_ready) {
         const int x = g_ram[0x0962], y = g_ram[0x0964];   /* Ark's or the ship's tile */
-        for (int i = 0; i < s_dock_count && near < 0; i++)
-            if (abs(x - s_dock[i].x) <= 3 && abs(y - s_dock[i].y) <= 3)
+        for (int i = 0; i < s_dock_count && near < 0; i++) {
+            const int n = ContinentNear(s_dock[i].x, s_dock[i].y, 1);
+            if (abs(x - s_dock[i].x) <= 3 && abs(y - s_dock[i].y) <= 3 && !(n && (s_sunk >> n & 1)))
                 near = i;
+        }
     }
-    if (near == at)
+    if (near == at && sunk == s_sunk)
         return;
-    if (at >= 0)
-        memcpy(table, saved, sizeof saved);
     at = near;
-    if (at < 0)
-        return;
-    const TerraDock *d = &s_dock[at];
-    memcpy(saved, table, sizeof saved);
-    memset(table, 0, sizeof saved);
-    uint8 *sea = table, *land = table + DOCK_ENTRY;
-    sea[0] = land[0] = (uint8)d->x;
-    land[1] = (uint8)d->y;
-    sea[1] = (uint8)(d->north ? d->y - 1 : d->y + 1);
-    sea[2] = sea[3] = land[2] = land[3] = 1;
-    sea[5] = d->north ? BUTTON_DOWN : BUTTON_UP;
-    land[5] = d->north ? BUTTON_UP : BUTTON_DOWN;
+    sunk = s_sunk;
+    if (s_ready)
+        DocksWrite(at < 0 ? NULL : &s_dock[at]);
 }
 
 int TerraWorldContinentAt(int x, int y)

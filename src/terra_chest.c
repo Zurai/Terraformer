@@ -38,6 +38,7 @@
 #include "mod_hook.h"
 #include "terra_gear.h"
 #include "terra_seed.h"
+#include "terra_shop.h"
 #include "terra_story.h"
 #include "terra_tower.h"
 
@@ -46,6 +47,7 @@
 #define TERRA_MAP_ADDR        0x0480u
 
 static int s_override = -1;
+static int s_picture;           /* of our own item from the last chest, else 0 */
 
 static uint8 ChestRomByte(uint32 addr24)
 {
@@ -69,8 +71,14 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         given = TerraGearNext(given);
         source = "seed";
     }
+    /* What lay here may have been a key item: its chest plays a longer scene
+     * (bits 3 and 4 of the type, at $02). */
+    if (source[0] != 'v')
+        cpu->ram[(uint16)(cpu->D + 2)] &= (uint8)~0x18;
 
+    s_picture = 0;
     if (TERRA_ITEM_IS_OURS(given)) {
+        s_picture = TerraShopPicture(given);
         /* A continent or the portal is no item the game knows: the chest
          * gives 0 gems, and its opened flag is what counts (terra_tower.h). */
         TerraOurItemFromChest(given);
@@ -94,6 +102,17 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
     return 0; /* run STA $09C7 with the (possibly replaced) A */
 }
 
+uint32 TerraChestPicture(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    if (cpu->A == TERRA_ITEM_GEMS && s_picture) {
+        cpu->A = (uint16)s_picture;
+        cpu->_flag_N = 0;
+        cpu->_flag_Z = 0;
+    }
+    return 0;
+}
+
 void TerraChestInstall(void)
 {
     const char *item = getenv("TERRA_CHEST_ITEM");
@@ -103,4 +122,9 @@ void TerraChestInstall(void)
     /* Always armed: the hook is cheap (one call per opened chest) and the
      * seed and the log can change at any time. */
     snes_mod_hook_arm(TERRA_CHEST_STORE_PC, true);
+    snes_mod_hook_arm(0x84D61Fu, true);
+    snes_mod_hook_arm(0x84C04Cu, true);
+    snes_mod_hook_arm(0x84C0D0u, true);
+    snes_mod_hook_arm(0x84C0DFu, true);
+    snes_mod_hook_arm(0x84C12Bu, true);
 }

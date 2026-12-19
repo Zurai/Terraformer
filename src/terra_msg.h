@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 /*
- * What the randomizer says at the top edge of the picture. The player chooses
+ * What the randomizer says, in text boxes (terra_box.h). The player chooses
  * how much of it: nothing, only items that the game has no text box for (the
  * ends of the towers, the five deeds, crystals, what a game starts with), or
  * hints as well (why a place is shut, what the goal still needs).

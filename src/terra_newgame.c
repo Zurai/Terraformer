@@ -15,6 +15,7 @@
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_gear.h"
+#include "terra_skip.h"
 #include "terra_quest.h"
 #include "terra_star.h"
 #include "terra_tower.h"
@@ -103,6 +104,7 @@ void TerraNewGamePoll(void)
     TerraStarInit();
     TerraShopInit();
     TerraGearInit();
+    TerraSkipInit();
     TerraQuestInit();
     TerraRunInit();
     if (id)

@@ -62,7 +62,7 @@ int main(int argc, char **argv)
             continue;
         }
         s_has.clear();
-        s_flags.clear();
+        s_flags = {0x3D8, 0x3D9};   /* the Ra Tree is empty: Lumina grows */
         s_weapons = 0;
         std::map<Key, int> place;
         std::set<int> placed;
@@ -109,13 +109,13 @@ int main(int argc, char **argv)
             if (!placed.count(item) && !(item == 0x83 && placed.count(0x4021)))
                 s_has.insert(item);
 
-        static TerraRandoCheck all[400];
+        static TerraRandoCheck all[800];
         std::set<Key> got;
         bool labtower = false;
         int checks = 0;
         for (bool more = true; more; rounds++) {
             more = false;
-            checks = TerraRandoChecks(&now, all, 400, &labtower);
+            checks = TerraRandoChecks(&now, all, 800, &labtower);
             std::vector<int> found;
             for (int i = 0; i < checks; i++) {
                 const Key key(all[i].kind, all[i].key);
@@ -126,6 +126,8 @@ int main(int argc, char **argv)
                 s_weapons += place[key] == 0x4021;
                 if (key.first == 't')
                     s_flags.insert(0xFF + 2 * key.second);
+                if (key == Key('t', 5))     /* the door to Mu and Polynesia */
+                    s_flags.insert({0x11F, 0x120});
             }
             s_has.insert(found.begin(), found.end());
         }

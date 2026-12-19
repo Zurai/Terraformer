@@ -40,11 +40,9 @@ static uint16 s_rock_item[0x100];
 static uint8 s_rock_has[0x100];
 static TerraWare s_ware[TERRA_MAX_WARES];
 static int s_ware_count;
-static uint16 s_shop_item[TERRA_MAX_SHOPS];
-static int s_shop_price[TERRA_MAX_SHOPS];
+static TerraShopPlace s_shop[TERRA_MAX_SHOPS];
 static uint8 s_shop_has[TERRA_MAX_SHOPS];
-static TerraStall s_stall[TERRA_MAX_STALLS];
-static int s_stall_count;
+static int s_shop_count;
 static int s_portal_x, s_portal_y;
 static bool s_has_portal;
 static TerraDock s_dock[TERRA_MAX_DOCKS];
@@ -85,7 +83,7 @@ static void ReadSeedFile(void)
     s_has_start = false;
     s_have_count = 0;
     memset(s_rock_has, 0, sizeof s_rock_has);
-    s_ware_count = s_stall_count = 0;
+    s_ware_count = s_shop_count = 0;
     memset(s_shop_has, 0, sizeof s_shop_has);
     s_has_portal = false;
     s_dock_count = 0;
@@ -234,22 +232,15 @@ static void ReadSeedFile(void)
             }
             s_ware[s_ware_count++] = (TerraWare){a, (int)b, (int)price, (int)limit};
         } else if (Keyword(&p, "shop")) {
-            unsigned price;
-            if (sscanf(p, "%x %x %x", &a, &b, &price) != 3 || !a || a >= TERRA_MAX_SHOPS || price > 0x9999) {
+            unsigned price, rocks;
+            if (sscanf(p, "%x %x %x %x", &a, &b, &price, &rocks) != 4 || !a || a >= TERRA_MAX_SHOPS ||
+                price > 0x9999 || rocks > 9) {
                 fprintf(stderr, "terra: %s:%d: bad shop line\n", path, lineno);
                 continue;
             }
+            s_shop_count += !s_shop_has[a];
             s_shop_has[a] = 1;
-            s_shop_item[a] = (uint16)b;
-            s_shop_price[a] = (int)price;
-        } else if (Keyword(&p, "stall")) {
-            unsigned addr;
-            if (sscanf(p, "%x %x %x", &a, &b, &addr) != 3 || a > 60 || !b || b >= TERRA_MAX_SHOPS ||
-                addr < 0x99D04Du || addr > 0x99D4E3u || s_stall_count >= TERRA_MAX_STALLS) {
-                fprintf(stderr, "terra: %s:%d: bad stall line\n", path, lineno);
-                continue;
-            }
-            s_stall[s_stall_count++] = (TerraStall){addr, (int)a, (int)b};
+            s_shop[a] = (TerraShopPlace){(uint16)b, (int)price, (int)rocks};
         } else if (Keyword(&p, "portal")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF || b > 0xFE) {
                 fprintf(stderr, "terra: %s:%d: bad portal line\n", path, lineno);
@@ -410,7 +401,7 @@ TerraPlaceKind TerraSeedPlacedAt(uint16 want, int *key)
         if (s_rock_has[*key] && s_rock_item[*key] == want)
             return TERRA_PLACE_ROCK;
     for (*key = 1; *key < TERRA_MAX_SHOPS; ++*key)
-        if (s_shop_has[*key] && s_shop_item[*key] == want)
+        if (s_shop_has[*key] && s_shop[*key].item == want)
             return TERRA_PLACE_SHOP;
     return TERRA_PLACE_NONE;
 }
@@ -456,8 +447,7 @@ int TerraSeedPlaceCount(void)
         n += s_tower_has[i] + s_event_has[i];
     for (int i = 0; i < 0x100; i++)
         n += s_rock_has[i];
-    for (int i = 0; i < TERRA_MAX_SHOPS; i++)
-        n += s_shop_has[i];
+    n += s_shop_count;
     return n;
 }
 
@@ -544,23 +534,14 @@ const TerraWare *TerraSeedWare(int i)
     return &s_ware[i];
 }
 
-bool TerraSeedShop(int n, uint16 *item, int *price)
+const TerraShopPlace *TerraSeedShop(int n)
 {
-    if (n < 1 || n >= TERRA_MAX_SHOPS || !s_shop_has[n])
-        return false;
-    *item = s_shop_item[n];
-    *price = s_shop_price[n];
-    return true;
+    return n >= 1 && n < TERRA_MAX_SHOPS && s_shop_has[n] ? &s_shop[n] : NULL;
 }
 
-int TerraSeedStallCount(void)
+int TerraSeedShopCount(void)
 {
-    return s_stall_count;
-}
-
-const TerraStall *TerraSeedStall(int i)
-{
-    return &s_stall[i];
+    return s_shop_count;
 }
 
 int TerraSeedTextCount(void)

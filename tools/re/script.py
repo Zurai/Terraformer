@@ -8,6 +8,8 @@ word per map, read at $C0:F3F1. Two header bytes, then records:
   FA     flag(2)... list(2)            continue at list if the flags match, a
                                        chain like COP 09
   FB     arg script(3)?                5 bytes
+         arg >= C0: six more bytes, a script(3) and a word
+  FC     1 byte before an object: to the front of the list
   FD     x y arg script(3)             7 bytes, actor without sprite
   FE     arg script(3)                 5 bytes, actor without position
   FF     end
@@ -323,7 +325,10 @@ def objects(rom, m):
                     yield dict(cond=cond, kind=f"actor{t:02X}", at=a, x=rom.b(a + 1),
                                y=rom.b(a + 2), arg=rom.b(a + 3),
                                script=rom.w(a + 4) | rom.b(a + 6) << 16)
-                    a += 10
+                    # these bits: what it leaves behind, six bytes more ($C0:F564)
+                    a += 16 if rom.b(a + 3) & 0xC0 == 0xC0 else 10
+                elif t == 0xFC:     # before an object: it goes to the front of the list
+                    a += 1
                 else:
                     yield dict(cond=cond, kind=f"?{t:02X}", at=a)
                     break

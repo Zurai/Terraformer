@@ -210,7 +210,9 @@ static void ApplyWarp(void)
     if (s_warp.map == 5) {          /* COP 17 */
         SetFlag(0xF3);
         WriteWord(0x048C, s_warp.entry & 0xFF);
-    } else if (s_warp.map == 2) {   /* COP 18 */
+    } else if (s_warp.map == 2 && s_warp.exit) {    /* on foot, not in the ship */
+        g_ram[0x06C0 + (0xF2 >> 3)] &= (uint8)~(1 << (0xF2 & 7));
+    } else if (s_warp.map == 2) {   /* COP 18: on board */
         SetFlag(0xF2);
         WriteWord(0x048E, s_warp.entry & 0xFF);
     }

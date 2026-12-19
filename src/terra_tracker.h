@@ -32,7 +32,9 @@
 
 #include "imgui.h"
 
-enum TrackerGroup { TRACK_RINGS, TRACK_CONSUMABLES, TRACK_WEAPONS, TRACK_ARMOR, TRACK_OTHER, TRACK_GROUPS };
+/* TRACK_OURS: what only the randomizer has as items. Their pictures are those of the
+ * game, terra_icon.c. */
+enum TrackerGroup { TRACK_RINGS, TRACK_CONSUMABLES, TRACK_WEAPONS, TRACK_ARMOR, TRACK_OTHER, TRACK_OURS, TRACK_GROUPS };
 
 enum { TRACK_AREAS = 64 };
 
@@ -45,12 +47,14 @@ struct TrackerSettings {
     bool checks_skipped = true;
     bool area_hidden[TRACK_AREAS] = {};     /* in the order of kPlaceName */
     bool area_folded[TRACK_AREAS] = {};     /* only their name stands there */
+    bool only_here = false;         /* the area where Ark is stands open, the others are folded */
     bool swap = false;              /* the panels change sides */
     bool items = false;             /* what Ark has is shown */
     int width = 90;
-    bool group[TRACK_GROUPS] = {true, true, true, true, true};
+    bool group[TRACK_GROUPS] = {true, true, true, true, true, true};
     bool hidden[0xC0] = {};         /* single items */
     bool found_only = false;
+    bool best_gear = false;         /* of weapons and armor just the best in the pack */
 };
 extern TrackerSettings g_tracker;
 

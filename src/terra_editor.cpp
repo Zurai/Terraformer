@@ -24,7 +24,9 @@
 
 extern "C" {
 #include "terra_maps.h"
+#include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_tower.h"
 }
 
 namespace {
@@ -154,6 +156,54 @@ void ItemRow(int item)
     ImGui::PopID();
 }
 
+/* The randomizer's own items; none of them lies in the game's inventory. */
+void RandoItems()
+{
+    static const uint16_t kOurs[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, TERRA_ITEM_PORTAL,
+        TERRA_ITEM_BOX, TERRA_ITEM_SHIP, TERRA_ITEM_PLANE, TERRA_ITEM_BOMBS,
+        0x4031, 0x4032, 0x4033, 0x4034, 0x4035};
+    std::vector<uint16_t> items;
+    for (uint16_t item : kOurs)
+        if (Matches(TerraOurItemName(item)))
+            items.push_back(item);
+    const bool others = Matches("Magirock") || Matches("Progressive Weapon") || Matches("Progressive Armor");
+    if ((items.empty() && !others) ||
+        !ImGui::CollapsingHeader("Randomizer items", ImGuiTreeNodeFlags_DefaultOpen))
+        return;
+    if (ImGui::BeginTable("ours", 3, ImGuiTableFlags_SizingStretchSame)) {
+        for (uint16_t item : items) {
+            const TerraDevState state = TerraDevItemState(item);
+            ImGui::TableNextColumn();
+            ImGui::PushID(item);
+            bool have = state == TERRA_DEV_GIVEN || state == TERRA_DEV_FOUND;
+            ImGui::BeginDisabled(state == TERRA_DEV_FOUND || state == TERRA_DEV_NONE);
+            if (ImGui::Checkbox(TerraOurItemName(item), &have))
+                TerraDevItemSet(item, have);
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", state == TERRA_DEV_FOUND ? "Ark has it from the seed or the story."
+                                      : state == TERRA_DEV_NONE  ? "The seed of this game does not have it."
+                                                                 : "Tick to give it, untick to take it back.");
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    const struct { const char *label; uint16_t item; } kNext[] = {
+        {"+1 Magirock", TERRA_ITEM_MAGIROCK},
+        {"Next weapon", TERRA_ITEM_WEAPON},
+        {"Next armor", TERRA_ITEM_ARMOR},
+    };
+    for (const auto &next : kNext) {
+        if (ImGui::Button(next.label))
+            TerraGiveItem("Save editor", next.item);
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+    ImGui::TextWrapped("Takes effect when the menu closes. A continent rises once Ark is off the world map.");
+    ImGui::PopStyleColor();
+}
+
 void ItemsTab()
 {
     static int gems_edit = -1;
@@ -170,6 +220,7 @@ void ItemsTab()
     ImGui::TextDisabled("$7E:0694, BCD");
     if (s_inv_message[0])
         ImGui::TextColored(Accent(), "%s", s_inv_message);
+    RandoItems();
 
     for (const Category &cat : kCategories) {
         std::vector<int> items;

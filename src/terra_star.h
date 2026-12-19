@@ -12,7 +12,9 @@
  *
  * In the airship seven Time Bombs go onto seven computers. The game hands them
  * out there; with "bombs" they are items of the seed as well, and the switch
- * wants all seven of them, because nothing leads back from the airship.
+ * wants all seven of them, because nothing leads back from the airship. Where
+ * the game hands them out there is an item of the seed, once; the generator
+ * puts nothing there that a seed needs.
  *
  * Beruga's end leads straight to Dark Gaia. The fight waits until Ark walks up
  * to him, so that there is time to save, and after it the credits roll.

@@ -2,6 +2,7 @@
 
 #include "terra_gear.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -40,15 +41,23 @@ static bool Is(int item)
     return item != ELLECAPE && TerraItemName(item)[0] && Value(item);
 }
 
+int TerraGearBest(bool armor)
+{
+    const int first = armor ? ARMORS : WEAPONS;
+    int best = 0;
+    for (int i = first; i < first + 0x20; i++)
+        if (Is(i) && TerraInvCount(i) > 0 && (!best || Value(i) > Value(best)))
+            best = i;
+    return best;
+}
+
 uint16_t TerraGearNext(uint16_t item)
 {
     const int first = First(item);
-    int best = 0, next = 0;
+    int next = 0;
     if (!first)
         return item;
-    for (int i = first; i < first + 0x20; i++)
-        if (Is(i) && Value(i) > best && TerraInvCount(i) > 0)
-            best = Value(i);
+    const int have = TerraGearBest(first == ARMORS), best = have ? Value(have) : 0;
     for (int i = first; i < first + 0x20; i++)
         if (Is(i) && i != CRYSPEAR && Value(i) > best && (!next || Value(i) < Value(next)))
             next = i;
@@ -123,6 +132,89 @@ static void MakeRoom(int first)
         TerraInvSet(weakest, 0);
 }
 
+/* ---- auto equip ----------------------------------------------------------- */
+
+#define BONUS         0x85F68Au     /* 4 signed bytes each: life, strength, defense, luck */
+
+static bool s_auto;
+
+void TerraGearSetAutoEquip(bool on)
+{
+    s_auto = on;
+}
+
+static int Word(uint32 at)
+{
+    return g_ram[at] | g_ram[at + 1] << 8;
+}
+
+static void Put(uint32 at, int value)
+{
+    g_ram[at] = (uint8)value;
+    g_ram[at + 1] = (uint8)(value >> 8);
+}
+
+/* Ark's values from his own and from what he wears, as $85:F555 does it. */
+static void Values(void)
+{
+    static const uint16 kAttack[2] = {0x0659, 0x065B};
+    int bonus[4] = {0};
+    for (int i = 0; i < 2; i++) {
+        const int item = Word(EQUIPPED + 2u * (uint32)i);
+        Put(kAttack[i], 0);
+        Put(i ? 0x064E : 0x0664, 0);
+        if (i)
+            Put(0x0650, 0);
+        if (item < WEAPONS || item > ELLECAPE)
+            continue;
+        const uint8 *row = RomPtr(VALUES + 4u * (unsigned)(item - WEAPONS));
+        const int value = row[0] | row[1] << 8;
+        if (value & 0x8000)
+            for (int k = 0; k < 4; k++)
+                bonus[k] += (int8_t)*RomPtr(BONUS + (unsigned)((value & 0x7C00) >> 8) + (unsigned)k);
+        Put(kAttack[i], value & 0x03FF);
+        Put(i ? 0x064E : 0x0664, row[2] | row[3] << 8);
+    }
+    Put(0x0698, bonus[0]);
+    Put(0x069A, bonus[3]);
+    int life = Word(0x069C) + bonus[0], luck = Word(0x069E) + bonus[3];
+    const int strength = Word(0x06A0) + bonus[1], defense = Word(0x06A2) + bonus[2];
+    life = life < 1 ? 1 : life > 999 ? 999 : life;
+    luck = luck < 1 ? 1 : luck;
+    Put(0x0657, life);
+    if (Word(0x065D) > life)
+        Put(0x065D, life);
+    g_ram[0x0661] = g_ram[0x0666] = (uint8)luck;
+    Put(0x0662, strength < 0 ? 0 : strength);
+    Put(0x065F, defense < 0 ? 0 : defense);
+}
+
+/* One new item at a time is a find; more are another game being loaded. */
+static void AutoEquip(void)
+{
+    static bool had[0x40];
+    int found = 0, lost = 0, item = 0;
+    for (int i = 0; i < 0x40; i++) {
+        const bool has = TerraInvCount(WEAPONS + i) > 0;
+        if (has && !had[i]) {
+            found++;
+            item = WEAPONS + i;
+        }
+        lost += had[i] && !has;
+        had[i] = has;
+    }
+    if (!s_auto || found != 1 || lost || !Is(item))
+        return;
+    const uint32 slot = EQUIPPED + (item >= ARMORS ? 2 : 0);
+    const int worn = Word(slot);
+    if (worn == ELLECAPE || (worn && Value(item) <= Value(worn)))
+        return;
+    Put(slot, item);
+    Values();
+    fprintf(stderr, "[terra] %s put on\n", TerraItemName(item));
+    fflush(stderr);
+}
+
 static bool s_weapons, s_armor;     /* the seed has them */
 static int s_next[2];
 
@@ -138,6 +230,7 @@ void TerraGearInit(void)
 
 void TerraGearPoll(void)
 {
+    AutoEquip();
     if (!s_weapons && !s_armor)
         return;
     if (s_weapons)

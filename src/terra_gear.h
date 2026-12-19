@@ -25,13 +25,23 @@ extern "C" {
  *
  * "rocks strong": every weapon from the RocSpear's attack on breaks the rocks
  * that the vanilla game wants just that one for. It has to be equipped.
+ *
+ * Auto equip (Enhancements menu, with and without a seed): a weapon or armor
+ * that is new in the pack and better than what Ark wears is put on at once.
+ * The player can still change it; the ElleCape stays on, it is worn for the
+ * cold. His colors follow by themselves (terra_look.h).
  */
 
 /* The item that stands for $4021 or $4022 now; every other one as it is. */
 uint16_t TerraGearNext(uint16_t item);
 
+/* The best that is in the pack, 0: none. The ElleCape does not count. */
+int TerraGearBest(bool armor);
+
 /* Ark can break the rocks, with something in his pack. */
 bool TerraGearBreaksRocks(void);
+
+void TerraGearSetAutoEquip(bool on);
 
 /* Patches the ROM image. After the seed is (re)loaded. */
 void TerraGearInit(void);

@@ -21,6 +21,7 @@ extern "C" {
 #include "desktop/display_aspect.h"
 #include "terra_checks.h"
 #include "terra_gear.h"
+#include "terra_icon.h"
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
@@ -31,7 +32,7 @@ extern "C" {
 
 TrackerSettings g_tracker;
 const char *const kTrackerGroup[TRACK_GROUPS] = {"Rings and pins", "Consumables", "Weapons", "Armor",
-                                                 "Other things"};
+                                                 "Other things", "Travel, continents and revivals"};
 
 namespace {
 
@@ -44,6 +45,17 @@ enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, ROCSPEAR = 0x83, ELLECAPE
 const int kKeys[] = {BOX, 0x7C, 0x3F, ROCSPEAR, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x37, 0x38, 0x39, 0x3A,
                      0x4A, 0x7E, 0x49, 0x4B, 0x32, ELLECAPE,
                      STARSTONE, TIME_BOMB};
+
+/* Items of the randomizer stand behind the game's as if they were $60 on, which
+ * do not exist. */
+enum { OURS_FIRST = 0x60, MAGIROCK = 0x60 + 3 };
+const struct { int item, row; } kOurs[] = {
+    {TERRA_ITEM_PORTAL, 0}, {TERRA_ITEM_SHIP, 0}, {TERRA_ITEM_PLANE, 0}, {TERRA_ITEM_MAGIROCK, 0},
+    {TERRA_ITEM_CONTINENT | 1, 1}, {TERRA_ITEM_CONTINENT | 2, 1}, {TERRA_ITEM_CONTINENT | 3, 1},
+    {TERRA_ITEM_CONTINENT | 4, 1}, {TERRA_ITEM_CONTINENT | 5, 1},
+    {TERRA_ITEM_REVIVAL | 1, 2}, {TERRA_ITEM_REVIVAL | 2, 2}, {TERRA_ITEM_REVIVAL | 3, 2},
+    {TERRA_ITEM_REVIVAL | 4, 2}, {TERRA_ITEM_REVIVAL | 5, 2},
+};
 
 /* Icon of every item, 0 = none. */
 const uint8_t kIcon[0xC0] = {
@@ -90,6 +102,11 @@ std::vector<int> GroupItems(int group)
 {
     static const int kRange[TRACK_GROUPS][2] = {{0x01, 0x0F}, {0x10, 0x1A}, {0x80, 0x9F}, {0xA0, 0xBF}, {0x30, 0x7F}};
     std::vector<int> out;
+    if (group == TRACK_OURS) {
+        for (int i = 0; i < (int)std::size(kOurs); i++)
+            out.push_back(OURS_FIRST + i);
+        return out;
+    }
     for (int i = kRange[group][0]; i <= kRange[group][1]; i++)
         if (kIcon[i] && TerraItemName(i)[0] && !IsKeyItem(i) && !(group == TRACK_OTHER && i == 0x7F))
             out.push_back(i);
@@ -113,10 +130,14 @@ void MakeTexture()
     const int w = ACROSS * CELL, h = 2 * DOWN * CELL;
     std::vector<uint32_t> px((size_t)w * h);
     for (int item = 1; item < 0xC0; item++) {
+        const int ours = item - OURS_FIRST;
+        const bool is_ours = ours >= 0 && ours < (int)std::size(kOurs);
         const int icon = kIcon[item];
-        if (!icon)
+        unsigned char own[256];
+        int palette = std::clamp<int>(*RomPtr(0xF3DFB2u + item), 1, 6);
+        const bool drawn = is_ours && TerraIconPixels(kOurs[ours].item, own, &palette);
+        if (!icon && !drawn)
             continue;
-        const int palette = std::clamp<int>(*RomPtr(0xF3DFB2u + item), 1, 6);
         uint32_t color[2][16];
         for (int c = 0; c < 16; c++) {
             const uint8_t *p = RomPtr(0xF2FF15u + (palette - 1) * 32 + c * 2);
@@ -132,7 +153,7 @@ void MakeTexture()
                 const int tile = icon / 8 * 32 + icon % 8 * 2 + (iy >> 3) * 16 + (ix >> 3);
                 const uint8_t *t = RomPtr(0xE48000u + tile * 32 + (iy & 7) * 2);
                 const int bit = 7 - (ix & 7);
-                const int c = (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1 | (t[16] >> bit & 1) << 2 |
+                const int c = drawn ? own[iy * ICON + ix] : (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1 | (t[16] >> bit & 1) << 2 |
                               (t[17] >> bit & 1) << 3;
                 const size_t at = (size_t)(item / ACROSS * CELL + y) * w + item % ACROSS * CELL + x;
                 px[at] = color[0][c];
@@ -175,31 +196,34 @@ struct Have {
     bool lit;
 };
 Have s_have[0xC0];
-struct Chip {
-    const char *name;
-    int item;
-    bool lit;
-};
-std::vector<Chip> s_chips;
-int s_stars, s_bombs;               /* found */
+bool s_ours[std::size(kOurs)];      /* this game has it as an item */
+int s_stars, s_bombs, s_rocks;      /* found */
+int s_best[2];                      /* weapon and armor */
 
 /* An item of the randomizer that the pack does not show. */
-void AddChip(int item, const char *name, int vanilla = -1)
+void LookOurs(int at, bool playing)
 {
+    const int item = kOurs[at].item, n = item & 7;
     int state = TerraSeedHas((uint16_t)item) ? 1 : TerraItemCollected((uint16_t)item);
-    if (state < 0)
-        state = vanilla;
-    if (state >= 0)
-        s_chips.push_back({name, item, state == 1});
+    if (state < 0 && kOurs[at].row)
+        state = kOurs[at].row == 1 ? TerraContinentPresent(n) : TerraReviveDone(n);
+    s_ours[at] = !playing || (TerraSeedActive() && state >= 0);    /* the story has no such items */
+    s_have[OURS_FIRST + at] = {0, playing && state == 1};
+}
+
+const char *NameOf(int item)
+{
+    const int at = item - OURS_FIRST;
+    return at >= 0 && at < (int)std::size(kOurs) ? TerraOurItemName((uint16_t)kOurs[at].item) : TerraItemName(item);
 }
 
 void Look(bool playing)
 {
-    static int found[0xC0];
+    static int found[TERRA_ITEM_MAGIROCK + 1];
     const bool seed = playing && TerraSeedActive();
     std::memset(found, 0, sizeof found);
     if (seed)
-        TerraRunFoundItems(found, 0xC0);
+        TerraRunFoundItems(found, (int)std::size(found));
     for (int i = 1; i < 0xC0; i++) {
         s_have[i].count = playing ? TerraInvCount(i) : 0;
         s_have[i].lit = s_have[i].count > 0 || (!(i >= 0x10 && i <= 0x1A) && (found[i] || (seed && TerraSeedHas((uint16_t)i))));
@@ -214,34 +238,47 @@ void Look(bool playing)
     if (seed)
         s_have[ROCSPEAR].lit = TerraGearBreaksRocks();
 
-    s_chips.clear();
-    if (!TerraSeedActive())
-        return;
-    AddChip(TERRA_ITEM_PORTAL, "Portal");
-    AddChip(TERRA_ITEM_SHIP, "Ship");
-    AddChip(TERRA_ITEM_PLANE, "Airplane");
-    for (int n = 1; n <= 5; n++)
-        AddChip(TERRA_ITEM_CONTINENT | n, TerraContinentName(n), TerraContinentPresent(n));
-    for (int n = 1; n <= 5; n++)
-        AddChip(TERRA_ITEM_REVIVAL | n, TerraReviveName(n), TerraReviveDone(n));
-    if (!playing)
-        for (Chip &chip : s_chips)
-            chip.lit = false;
+    for (int i = 0; i < 2; i++)
+        s_best[i] = playing ? TerraGearBest(i != 0) : 0;
+    for (size_t i = 0; i < std::size(kOurs); i++)
+        LookOurs((int)i, playing);
+    const int bcd = playing ? g_ram[0x7ED] | g_ram[0x7EE] << 8 : 0;
+    const int rocks = (bcd >> 12) * 1000 + (bcd >> 8 & 15) * 100 + (bcd >> 4 & 15) * 10 + (bcd & 15);
+    s_have[MAGIROCK] = {rocks, rocks > 0};
+    s_rocks = std::max(found[TERRA_ITEM_MAGIROCK], rocks);
+    s_ours[MAGIROCK - OURS_FIRST] = !playing || TerraSeedActive();
 }
 
 /* The keys this game needs, then the groups that are on. */
 std::vector<std::vector<int>> Shown()
 {
-    std::vector<std::vector<int>> out(1);
+    std::vector<std::vector<int>> out;
+    for (size_t i = 0; i < std::size(kOurs); i++) {
+        if (!s_ours[i] || !g_tracker.group[TRACK_OURS] || g_tracker.hidden[OURS_FIRST + i])
+            continue;
+        if (out.empty() || kOurs[out.back().back() - OURS_FIRST].row != kOurs[i].row)
+            out.emplace_back();
+        out.back().push_back(OURS_FIRST + (int)i);
+    }
+    out.emplace_back();
+    std::vector<int> &keys = out.back();
     for (int item : kKeys) {
         if (item == TIME_BOMB && TerraSeedActive() && !TerraSeedBombs() && !s_have[item].lit)
             continue;               /* they lie in the airship */
         if (item == STARSTONE && TerraSeedActive() && !TerraSeedStars() && !s_have[item].lit)
             continue;
-        out[0].push_back(item);
+        keys.push_back(item);
     }
-    for (int g = 0; g < TRACK_GROUPS; g++) {
-        if (!g_tracker.group[g])
+    if (g_tracker.best_gear) {      /* side by side in one row */
+        std::vector<int> row;
+        for (int armor = 0; armor < 2; armor++)
+            if (s_best[armor] && g_tracker.group[armor ? TRACK_ARMOR : TRACK_WEAPONS])
+                row.push_back(s_best[armor]);
+        if (!row.empty())
+            out.push_back(row);
+    }
+    for (int g = 0; g < TRACK_OURS; g++) {
+        if (!g_tracker.group[g] || (g_tracker.best_gear && (g == TRACK_WEAPONS || g == TRACK_ARMOR)))
             continue;
         std::vector<int> row;
         for (int item : GroupItems(g))
@@ -277,6 +314,8 @@ void Cell(int item, float size)
         std::snprintf(text, sizeof text, "%d/%d", s_stars, TerraSeedStars());
     else if (item == TIME_BOMB && TerraSeedActive())
         std::snprintf(text, sizeof text, "%d/%d", s_bombs, BOMBS);
+    else if (item == MAGIROCK)      /* now and in all */
+        std::snprintf(text, sizeof text, "%d|%d", have.count, s_rocks);
     else if (have.count > 1)
         std::snprintf(text, sizeof text, "%d", have.count);
     Icon(draw, at, size, item, have.lit);
@@ -284,32 +323,8 @@ void Cell(int item, float size)
         Number(draw, at, size, text);
     ImGui::Dummy(ImVec2(size, size));
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", TerraItemName(item));
-}
-
-void Chips(float width)
-{
-    const ImGuiStyle &style = ImGui::GetStyle();
-    const float gap = style.ItemSpacing.y * 0.6f, pad = style.FramePadding.y;
-    ImDrawList *draw = ImGui::GetWindowDrawList();
-    float x = 0.0f;
-    for (size_t i = 0; i < s_chips.size(); i++) {
-        const ImVec2 text = ImGui::CalcTextSize(s_chips[i].name);
-        const ImVec2 size(text.x + pad * 2.0f, text.y + pad * 0.8f);
-        /* travel, continents and life each begin a line */
-        if (i && s_chips[i].item >> 4 == s_chips[i - 1].item >> 4 && x + gap + size.x <= width) {
-            ImGui::SameLine(0.0f, gap);
-            x += gap;
-        } else
-            x = 0.0f;
-        x += size.x;
-        const ImVec2 at = ImGui::GetCursorScreenPos(), to(at.x + size.x, at.y + size.y);
-        const bool lit = s_chips[i].lit;
-        draw->AddRectFilled(at, to, lit ? IM_COL32(0xF2, 0x8C, 0x28, 230) : IM_COL32(0x22, 0x22, 0x28, 255), style.FrameRounding);
-        draw->AddText(ImVec2(at.x + pad, at.y + pad * 0.4f), lit ? IM_COL32(20, 12, 4, 255) : IM_COL32(120, 120, 130, 255),
-                      s_chips[i].name);
-        ImGui::Dummy(size);
-    }
+        item == MAGIROCK ? ImGui::SetTooltip("Magirocks: %d now, %d found", have.count, s_rocks)
+                         : ImGui::SetTooltip("%s", NameOf(item));
 }
 
 } // namespace
@@ -433,9 +448,12 @@ static bool ShownHere(const TerraCheck &c)
     }
 }
 
-/* One location, over as many lines as it needs. */
+/* One location, over as many lines as it needs. What a shop sells stands below it. */
 static void CheckRow(int i, const TerraCheck &c)
 {
+    const float in = c.group[0] ? std::floor(ImGui::GetFontSize() * 0.9f) : 0.0f;
+    if (in > 0.0f)
+        ImGui::Indent(in);
     const float fs = ImGui::GetFontSize(), width = ImGui::GetContentRegionAvail().x, dent = std::floor(fs * 0.9f);
     const ImVec2 text = ImGui::CalcTextSize(c.label, nullptr, false, width - dent);
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -473,15 +491,18 @@ static void CheckRow(int i, const TerraCheck &c)
         const float y = std::floor(at.y + fs * 0.55f);
         draw->AddLine(ImVec2(at.x + dent, y), ImVec2(at.x + dent + std::min(text.x, width - dent), y), color);
     }
+    if (in > 0.0f)
+        ImGui::Unindent(in);
 }
 
+static std::string s_peek;          /* the area that a click opened, with only_here */
+
 /* Name of an area and how much is open there; a click folds it. */
-static bool AreaRow(size_t area, const char *name, int open)
+static bool AreaRow(size_t area, const char *name, int open, bool folded)
 {
     const float fs = ImGui::GetFontSize(), width = ImGui::GetContentRegionAvail().x, dent = std::floor(fs * 0.9f);
-    const bool folded = g_tracker.area_folded[area];
     char text[96];
-    std::snprintf(text, sizeof text, open ? "%s (%d)" : "%s", name, open);
+    std::snprintf(text, sizeof text, open || folded ? "%s (%d)" : "%s", name, open);
     ImGui::Dummy(ImVec2(1.0f, fs * 0.2f));
     const ImVec2 at = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text, nullptr, false, width - dent);
     ImGui::PushID(name);
@@ -495,9 +516,67 @@ static bool AreaRow(size_t area, const char *name, int open)
     else
         draw->AddTriangleFilled(ImVec2(x, y), ImVec2(x + s, y), ImVec2(x + s * 0.5f, y + s * 0.8f), color);
     draw->AddText(ImGui::GetFont(), fs, ImVec2(at.x + dent, at.y), color, text, nullptr, width - dent);
+    if (click && g_tracker.only_here) {
+        s_peek = folded ? name : "";        /* not for good */
+        return false;
+    }
     if (click)
         g_tracker.area_folded[area] = !folded;
     return click;
+}
+
+/* One area with what is shown of it. here: Ark is in it, then it always is. */
+static bool DrawArea(const std::string &area, int count, bool here)
+{
+    const size_t n = (size_t)(std::find(Areas().begin(), Areas().end(), area) - Areas().begin());
+    const bool known = n < Areas().size() && n < TRACK_AREAS;
+    std::vector<int> rows;
+    int reach = 0;
+    for (int i = 0; i < count; i++)
+        if (area == TerraCheckAt(i)->area && ShownHere(*TerraCheckAt(i))) {
+            rows.push_back(i);
+            reach += TerraCheckAt(i)->state == TERRA_CHECK_OPEN && !TerraCheckAt(i)->skipped;
+        }
+    if (!here && (rows.empty() || !known || g_tracker.area_hidden[n]))
+        return false;
+    const bool folded = known && (g_tracker.only_here ? !here && s_peek != area : g_tracker.area_folded[n]);
+    bool changed = false;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x, fs = ImGui::GetFontSize();
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    if (here) {                     /* the frame behind it, once its height is known */
+        draw->ChannelsSplit(2);
+        draw->ChannelsSetCurrent(1);
+    }
+    if (known)
+        changed = AreaRow(n, area.c_str(), reach, folded);
+    else
+        ImGui::TextColored(ImVec4(0.95f, 0.55f, 0.16f, 1.0f), "%s", area.c_str());
+    if (here && rows.empty())
+        ImGui::TextDisabled("Nothing to find here now");
+    if (!folded)
+        for (size_t r = 0; r < rows.size(); r++) {
+            const TerraCheck &c = *TerraCheckAt(rows[r]);
+            if (c.group[0] && (!r || std::strcmp(c.group, TerraCheckAt(rows[r - 1])->group) != 0)) {
+                const float dent = std::floor(fs * 0.9f);
+                ImGui::Indent(dent);
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextColored(ImVec4(0.72f, 0.72f, 0.80f, 1.0f), "%s", c.group);
+                ImGui::PopTextWrapPos();
+                ImGui::Unindent(dent);
+            }
+            CheckRow(rows[r], c);
+        }
+    if (here) {
+        const float pad = std::floor(fs * 0.25f), low = ImGui::GetCursorScreenPos().y;
+        draw->ChannelsSetCurrent(0);
+        draw->AddRectFilled(ImVec2(at.x - pad, at.y), ImVec2(at.x + width + pad, low + pad), IM_COL32(0x26, 0x2A, 0x3C, 255), 4.0f);
+        draw->AddRectFilled(ImVec2(at.x - pad, at.y), ImVec2(at.x - pad + std::max(2.0f, fs * 0.12f), low + pad),
+                            IM_COL32(0xF2, 0x8C, 0x28, 255));
+        draw->ChannelsMerge();
+        ImGui::Dummy(ImVec2(1.0f, fs * 0.35f));
+    }
+    return changed;
 }
 
 static bool DrawChecks(bool playing)
@@ -526,22 +605,17 @@ static bool DrawChecks(bool playing)
             ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.45f, 1.0f), "The airship waits!");
         const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, std::floor(ImGui::GetFontSize() * 0.15f)));
-        int i = 0;
-        for (size_t area = 0; area < Areas().size() && area < TRACK_AREAS; area++) {
-            std::vector<int> rows;
-            int reach = 0;
-            for (; i < count && Areas()[area] == TerraCheckAt(i)->name->area; i++)
-                if (ShownHere(*TerraCheckAt(i))) {
-                    rows.push_back(i);
-                    reach += TerraCheckAt(i)->state == TERRA_CHECK_OPEN && !TerraCheckAt(i)->skipped;
-                }
-            if (rows.empty() || g_tracker.area_hidden[area])
-                continue;
-            changed |= AreaRow(area, Areas()[area].c_str(), reach);
-            if (!g_tracker.area_folded[area])
-                for (int row : rows)
-                    CheckRow(row, *TerraCheckAt(row));
+        const std::string here = count ? TerraChecksHere() : "";
+        static std::string was;
+        if (here != was) {          /* Ark went on */
+            was = here;
+            s_peek.clear();
         }
+        if (!here.empty())
+            changed |= DrawArea(here, count, true);
+        for (const std::string &area : Areas())
+            if (area != here)
+                changed |= DrawArea(area, count, false);
         ImGui::PopStyleVar();
     }
     ImGui::End();
@@ -568,9 +642,6 @@ bool TrackerDraw(bool playing)
     if (BeginPanel("##items", Panel(false), ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         const std::vector<std::vector<int>> groups = Shown();
         const float width = ImGui::GetContentRegionAvail().x, fs = ImGui::GetFontSize();
-        Chips(width);
-        if (!s_chips.empty())
-            ImGui::Dummy(ImVec2(1.0f, fs * 0.2f));
         /* As large as they fit. */
         const float room = ImGui::GetContentRegionAvail().y, between = fs * 0.55f;
         float icon = std::floor(fs * 2.2f), gap = 0.0f;
@@ -632,7 +703,7 @@ bool TrackerPickItems(void)
                 draw->AddRectFilled(at, ImVec2(at.x + size, at.y + size), IM_COL32(0xF2, 0x8C, 0x28, 70), 3.0f);
             Icon(draw, at, size, item, on);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s%s", TerraItemName(item), g_tracker.hidden[item] ? " (hidden)" : "");
+                ImGui::SetTooltip("%s%s", NameOf(item), g_tracker.hidden[item] ? " (hidden)" : "");
             ImGui::PopID();
         }
         ImGui::EndDisabled();
@@ -699,10 +770,11 @@ static const struct { const char *key; bool *on; } kSwitch[] = {
     {"LocationTracker", &g_tracker.checks}, {"LocationsToDo", &g_tracker.checks_quest},
     {"LocationsUnsure", &g_tracker.checks_unsure}, {"LocationsOutOfReach", &g_tracker.checks_shut},
     {"LocationsSkipped", &g_tracker.checks_skipped}, {"TrackerSwap", &g_tracker.swap},
+    {"TrackerBestGear", &g_tracker.best_gear}, {"LocationsOnlyHere", &g_tracker.only_here},
 };
 
 static const char *const kGroupKey[TRACK_GROUPS] = {"TrackerRings", "TrackerConsumables", "TrackerWeapons",
-                                                    "TrackerArmor", "TrackerOther"};
+                                                    "TrackerArmor", "TrackerOther", "TrackerOurs"};
 
 bool TrackerSettingSet(const char *key, const char *value)
 {

@@ -48,7 +48,7 @@ static uint8 Rom(uint32 addr)
 
 /* The game's packing ($86:83BE): flag bits from the top of a byte, mixed with
  * the data. 1 = a byte as it is, 00 = short copy, 01 = long copy. */
-static size_t Unpack(uint32 src, uint8 *out, size_t size)
+size_t TerraUnpack(uint32_t src, uint8_t *out, size_t size)
 {
     size_t n = 0;
     int bits = 0, left = 0;
@@ -101,7 +101,7 @@ static void LoadLogo(void)
     if (done)
         return;
     done = true;
-    Unpack(LOGO_TILES, tiles, sizeof tiles);
+    TerraUnpack(LOGO_TILES, tiles, sizeof tiles);
     for (int i = (int)(sizeof kSprites / sizeof *kSprites) - 1; i >= 0; i--) {
         for (int y = 0; y < 32; y++) {
             for (int x = 0; x < 32; x++) {

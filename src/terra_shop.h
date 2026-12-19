@@ -17,14 +17,14 @@ extern "C" {
  * ends the list. What a ring or pin costs in Magirocks depends on the item
  * ($92:EBEF), so only magic shops can sell those.
  *
- * A shop can also be a place of the seed: "shop <n> <item> <price>", and for
- * every head it has (a town that grows has its shops again in another map)
- * "stall <head> <n> <address>": the ware there is the place's item. It costs
- * gems only, even in a magic shop, and is sold once. Some shops share a list,
- * so the items are put there when Ark is in the shop's map.
+ * A ware can also be a place of the seed: "shop <n> <item> <gems> <Magirocks>",
+ * n: the nth ware of all lists. It is sold once, in every shop that has this
+ * list, and in those that stand there once the town has grown. So the lists are
+ * written when Ark is in the shop's map.
  *
- * What is no item of the game (a continent, the ship, money) is shown as one of the
- * ids $1B-$2C, which the game has no use for; we give them name and icon.
+ * What is no item of the game (a continent, the ship) or has too long a name is shown as one of the
+ * ids $1B-$2E, which the game has no use for; we give them name and
+ * icon (terra_icon.h).
  */
 
 /* Patches the wares as the seed asks. After the seed is (re)loaded. */
@@ -32,12 +32,26 @@ void TerraShopInit(void);
 void TerraShopInstall(void);
 /* Once per frame. */
 void TerraShopPoll(void);
+/* The id of the game whose picture is that of this item of a seed. */
+int TerraShopPicture(int item);
 /* The wares of the seed have other names now. */
 void TerraShopRestock(void);
 
-/* Shop n's item was bought; Ark has looked at what it sells. */
+/* What a shop sells only while Ark has none, besides the places of the seed. */
+typedef struct TerraShopOnce {
+    int first;              /* number of the first ware in its list */
+    int id;                 /* shop head and ware */
+    int map, item, price, magirocks;
+    bool magic, sold;
+} TerraShopOnce;
+/* All of them, of the shops as they were when Ark last looked. -> how many. */
+int TerraShopOnceWares(TerraShopOnce *out, int max);
+
+/* Place n was bought; Ark has seen that it is for sale. */
 bool TerraShopSold(int n);
 bool TerraShopSeen(int n);
+/* All places of the list at $99:list were bought. */
+bool TerraShopEmpty(int list);
 
 #ifdef __cplusplus
 }

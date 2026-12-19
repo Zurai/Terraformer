@@ -29,7 +29,7 @@ CAVE = (208, 141)          # the vanilla portal cave; Ark walks out to the south
 DOCK_TABLE = 0x99FAF3      # where the ship lands, 14 bytes each ($C4:FA52)
 
 # The jetties the randomizer adds (src/terra_rando.cpp): x, y, ship lies north.
-NEW_DOCKS = [(215, 133, True), (199, 132, False), (192, 126, False), (206, 101, False),
+NEW_DOCKS = [(215, 133, True), (199, 132, False), (192, 126, False), (201, 107, False),
              (214, 40, True), (32, 100, False), (73, 112, False), (87, 116, False),
              (63, 123, False)]
 

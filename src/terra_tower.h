@@ -56,8 +56,22 @@ const char *TerraOurItemMessage(uint16_t item);
 /* Hands out a seed item outside of chests and scripts; from names the place
  * in the message. */
 void TerraGiveItem(const char *from, uint16_t item);
+/* The same where a text of the game has named it already. */
+void TerraGiveItemSilent(const char *from, uint16_t item);
 /* A chest just gave such an item. */
 void TerraOurItemFromChest(uint16_t item);
+/* For the save editor (Dev Tools): the randomizer-only items by hand. What is
+ * given this way is kept in story flags of its own, so it is in the save. */
+typedef enum TerraDevState {
+    TERRA_DEV_OFF,      /* Ark does not have it */
+    TERRA_DEV_GIVEN,    /* from the editor, which can take it back */
+    TERRA_DEV_FOUND,    /* from the seed or the story */
+    TERRA_DEV_NONE      /* nothing to give in this game */
+} TerraDevState;
+TerraDevState TerraDevItemState(uint16_t item);
+/* Ticks or unticks one of those. */
+void TerraDevItemSet(uint16_t item, bool on);
+
 /* The seed changes the tower ends. */
 bool TerraTowerActive(void);
 

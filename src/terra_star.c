@@ -49,13 +49,17 @@
 #define GIRL_SITE         0xD3AB78u
 #define MAN_SITE          0xD78B7Bu
 #define DESERT_SITE       0xD78045u
+#define AIRSHIP_SITE      0xD3D8B6u
+
+/* Which seeds a patch or a text is for. */
+enum { ALWAYS, BOMBS_ITEMS, BOMBS_ONLY, BOMBS_AND_GIFT };
 
 typedef struct Patch {
     uint32 addr;
     int len;
     uint8 check[4];     /* what the game has there */
     uint8 ours[80];
-    bool bombs;         /* only with the Time Bombs as items */
+    int when;
 } Patch;
 
 static const Patch kPatch[] = {
@@ -122,8 +126,12 @@ static const Patch kPatch[] = {
       0x02, 0x14, WORD(MAP_ENDING), 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  0x02, 0xBC, 0x6B}},
     /* The airship: the computer is explained, but no bombs are handed out. Nor
      * is it taken for explained because Ark has some. */
-    {0x93D924, 5, {0x02, 0x57, ITEM_TIME_BOMB, 0x2F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA}, true},
-    {0x93D8AB, 2, {0x02, 0x56, ITEM_TIME_BOMB, 0x0B}, {0x80, 0x37}, true},
+    {0x93D924, 5, {0x02, 0x57, ITEM_TIME_BOMB, 0x2F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA}, BOMBS_ITEMS},
+    {0x93D8AB, 2, {0x02, 0x56, ITEM_TIME_BOMB, 0x0B}, {0x80, 0x37}, BOMBS_ONLY},
+    /* Where the seven were there is one item of the seed: our text, no more than
+     * the first of them, and another word if the pack is full. */
+    {0x93D8B0, 4, {0x02, 0x1B, 0x78, 0xDA}, {0x02, 0x1B, 0x30, 0xDA}, BOMBS_AND_GIFT},
+    {0x93D8BC, 2, {0x02, 0x54, ITEM_TIME_BOMB, 0x0B}, {0x80, 0x1C}, BOMBS_AND_GIFT},
     /* The Elder: a save continues in Crysta, not at the portal above, which the
      * seed may not have opened. */
     {0x9799DE, 16, {0x02, 0x19, 0x28, 0x01},
@@ -132,6 +140,7 @@ static const Patch kPatch[] = {
 };
 #define PATCHES (int)(sizeof kPatch / sizeof kPatch[0])
 #define GOBLET_FULL       0x97CB3Du   /* the address of that text */
+#define AIRSHIP_ROOM      0x93D8ADu   /* the item there has to be room for */
 
 /* Texts as terra_story.h has them. Those with a site name the item of the seed and
  * end with $D4: the window stays until the jingle is over. */
@@ -139,7 +148,7 @@ typedef struct Text {
     uint32 addr, site;
     int room;
     const char *text;
-    bool bombs;         /* as in Patch */
+    int when;           /* as in Patch */
 } Text;
 
 static const Text kText[] = {
@@ -167,13 +176,25 @@ static const Text kText[] = {
      "{C4 01 C1 C6 04}Beruga{6F C6 00}/You have done/remarkably well.|But I am a/scientist. My shoes/can fly."},
     {0x93D936, 0, 250,
      "{C4 01 C1 D2 08}/{ark}!/Seven computers/run this ship.|"
-     "Put a Time Bomb on/each, then come to/the bridge.|Good luck!", true},
+     "Put a Time Bomb on/each, then come to/the bridge.|Good luck!", BOMBS_ONLY},
+    {0x93D936, 0, 250,
+     "{C4 01 C1 D2 08}/{ark}!/Seven computers/run this ship.|"
+     "Put a Time Bomb on/each, then come to/the bridge.|This is for you!", BOMBS_AND_GIFT},
+    {0x93DA30, AIRSHIP_SITE, 72, "{C4 01 C1}{ark} obtained/{C6 04}%s{C6 00}!", BOMBS_AND_GIFT},
+    {0x93DA98, 0, 90, "{C4 01 C1}But the pack is/full! Make room,/then talk to me.", BOMBS_AND_GIFT},
 };
 #define TEXTS (int)(sizeof kText / sizeof kText[0])
 #define TEXT_ROOM 256
 
 static int s_stars;         /* 0: nothing is patched */
 static uint8 s_code[PATCHES][80], s_words[TEXTS][TEXT_ROOM];
+
+static bool Wanted(int when)
+{
+    uint16 item;
+    const bool gift = TerraSeedGift(AIRSHIP_SITE, &item);
+    return when == ALWAYS || (TerraSeedBombs() && (when == BOMBS_ITEMS || gift == (when == BOMBS_AND_GIFT)));
+}
 
 static bool PatchesFit(void)
 {
@@ -188,7 +209,7 @@ static void PatchIn(void)
     for (int i = 0; i < PATCHES; i++) {
         uint8 *p = RomPtr(kPatch[i].addr);
         memcpy(s_code[i], p, kPatch[i].len);
-        if (!kPatch[i].bombs || TerraSeedBombs())
+        if (Wanted(kPatch[i].when))
             memcpy(p, kPatch[i].ours, kPatch[i].len);
     }
     for (int i = 0; i < TEXTS; i++) {
@@ -197,7 +218,7 @@ static void PatchIn(void)
         uint16 item = ITEM_STARSTONE;
         char line[TEXT_ROOM];
         memcpy(s_words[i], p, t->room);
-        if (t->bombs && !TerraSeedBombs())
+        if (!Wanted(t->when))
             continue;
         if (t->site)
             TerraSeedGift(t->site, &item);
@@ -215,12 +236,15 @@ static void PatchIn(void)
     uint16 item;
     if (TerraSeedGift(GOBLET_SITE, &item))
         RomPtr(0x97CAF7u)[22] = (uint8)TerraGearNext(item);    /* room for what it really gives */
+    if (Wanted(BOMBS_AND_GIFT) && TerraSeedGift(AIRSHIP_SITE, &item))
+        RomPtr(AIRSHIP_ROOM)[0] = (uint8)TerraGearNext(item);
     RomPtr(GOBLET_FULL)[0] = 0x34;
     RomPtr(GOBLET_FULL)[1] = 0xCC;
 }
 
 static void PatchOut(void)
 {
+    RomPtr(AIRSHIP_ROOM)[0] = ITEM_TIME_BOMB;
     for (int i = 0; i < TEXTS; i++)
         memcpy(RomPtr(kText[i].addr), s_words[i], kText[i].room);
     for (int i = 0; i < PATCHES; i++)

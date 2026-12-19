@@ -68,7 +68,9 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_internal.h" /* ClosePopupsExceptModals, SetNavID */
+#include "terra_bug.h"
 #include "terra_editor.h"
+#include "terra_keys.h"
 
 extern "C" {
 #include "common_rtl.h"
@@ -77,6 +79,7 @@ extern "C" {
 #include "snes_osd.h"
 #include "terra_cop_trace.h"
 #include "terra_look.h"
+#include "terra_skip.h"
 #include "terra_speed.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
@@ -108,6 +111,8 @@ struct Settings {
     bool pause = true;
     int ark_look = TERRA_LOOK_ARMOR; /* the colors of his clothes */
     uint32_t ark_colors[TERRA_PARTS] = {kTerraArkColors[0], kTerraArkColors[1], kTerraArkColors[2]};
+    bool auto_equip = true; /* terra_gear.h */
+    bool skip_level_text = true; /* terra_skip.h */
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
@@ -130,6 +135,10 @@ bool s_warp_open;             /* Dev Tools > List of all maps */
 bool s_b_busy;                /* B of the controller had something to leave last frame */
 bool s_pad_ready;             /* the controller was let go since the overlay took over */
 char s_seed_name[32];         /* typed in for the next new game, "" = random */
+bool s_bug;                   /* the bug report is being written */
+bool s_bug_new;               /* its picture is still to be taken */
+bool s_bug_submit;            /* OK: write it */
+char s_bug_text[2000];
 unsigned long s_gl_frames;     /* swaps of the game window seen so far */
 float s_font_scale;            /* scale the font atlas was built for, 0 = none */
 
@@ -144,6 +153,11 @@ const char *const kMessageKeys[TERRA_MSG_MODES] = {"none", "items", "all"};
 const char *const kLookKeys[TERRA_LOOKS] = {"original", "armor", "custom"};
 
 /* ── Settings file ─────────────────────────────────────────────────────── */
+
+const char *PadKeyOrDash(int which)
+{
+    return TerraPadKey(which)[0] ? TerraPadKey(which) : "-";
+}
 
 void SaveSettings()
 {
@@ -166,6 +180,8 @@ void SaveSettings()
         "ArkTrousers = %06X\n"
         "ArkShoulders = %06X\n"
         "ArkHair = %06X\n"
+        "AutoEquip = %d\n"
+        "SkipLevelText = %d\n"
         "LessSlowdown = %d\n"
         "\n"
         "[Menu]\n"
@@ -175,13 +191,17 @@ void SaveSettings()
         "Messages = %s\n"
         "# UI scale in percent, 0 = follow the window size\n"
         "Scale = %d\n"
-        "# Button of the controller that opens it, - = none\n"
-        "PadButton = %s\n",
+        "# Buttons of the controller: this menu, save state menu, bug report; - = none\n"
+        "PadButton = %s\n"
+        "PadStates = %s\n"
+        "PadBug = %s\n",
         kLookKeys[s_settings.ark_look], (unsigned)s_settings.ark_colors[TERRA_PART_TROUSERS],
         (unsigned)s_settings.ark_colors[TERRA_PART_SHOULDERS], (unsigned)s_settings.ark_colors[TERRA_PART_HAIR],
+        s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
         s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
-        TerraPadMenuButton()[0] ? TerraPadMenuButton() : "-");
+        PadKeyOrDash(TERRA_PADKEY_MENU), PadKeyOrDash(TERRA_PADKEY_STATES), PadKeyOrDash(TERRA_PADKEY_BUG));
+    TerraKeySettingsWrite(f);
     TrackerSettingsWrite(f);
     std::fclose(f);
 }
@@ -200,6 +220,8 @@ void LoadSettings()
     char line[256];
     while (std::fgets(line, sizeof line, f)) {
         char key[64], text[64];
+        if (TerraKeySettingSet(line))
+            continue;
         if (std::sscanf(line, " %63[A-Za-z_] = %63s", key, text) != 2)
             continue;
         const int value = std::atoi(text);
@@ -214,6 +236,8 @@ void LoadSettings()
         else if (!std::strcmp(key, "ArkTrousers"))    s_settings.ark_colors[TERRA_PART_TROUSERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkShoulders"))   s_settings.ark_colors[TERRA_PART_SHOULDERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkHair"))        s_settings.ark_colors[TERRA_PART_HAIR] = ColorOf(text);
+        else if (!std::strcmp(key, "AutoEquip"))      s_settings.auto_equip = value != 0;
+        else if (!std::strcmp(key, "SkipLevelText"))  s_settings.skip_level_text = value != 0;
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
         else if (!std::strcmp(key, "Messages")) {
@@ -222,7 +246,9 @@ void LoadSettings()
                     g_terra_messages = i;
         }
         else if (!std::strcmp(key, "Scale"))          s_settings.scale_pct = std::clamp(value, 0, 400);
-        else if (!std::strcmp(key, "PadButton"))      TerraPadSetMenuButton(text[0] == '-' ? "" : text);
+        else if (!std::strcmp(key, "PadButton"))      TerraPadSetKey(TERRA_PADKEY_MENU, text[0] == '-' ? "" : text);
+        else if (!std::strcmp(key, "PadStates"))      TerraPadSetKey(TERRA_PADKEY_STATES, text[0] == '-' ? "" : text);
+        else if (!std::strcmp(key, "PadBug"))         TerraPadSetKey(TERRA_PADKEY_BUG, text[0] == '-' ? "" : text);
         else if (!TrackerSettingSet(key, text))
             TerraRandoSettingSet(&s_settings.rando, key, text);
     }
@@ -497,6 +523,7 @@ void Note(const char *format, ...)
 }
 
 void SetOpen(bool open);
+void StartBugReport();
 
 /* ── Randomizer: settings ──────────────────────────────────────────────── */
 
@@ -623,20 +650,29 @@ void NewGamePage()
         changed = true;
     }
     ImGui::EndDisabled();
-    Group("Shops");
-    static const char *const kShops[] = {"Off", "Gear only, healing items stay", "All wares"};
-    changed |= Pick("Shops", &r->shuffle_shops, kShops, 3,
-        "Wares change places among the shops and keep their price. S.Bulbs stay\n"
-        "where they are, rings and pins stay in magic shops.");
-    changed |= Check("Shops sell items of the seed", &r->shop_checks,
-                     "28 shops sell one thing that can be anything, once and for gems only:\n"
-                     "50 to 300 in the first ones, 100 to 600 in the towns. Their other wares\n"
-                     "stay as above.");
-    ImGui::BeginDisabled(!r->shop_checks);
-    changed |= Check("Remove Bulbs, P. Cures, Magirocks, gems", &r->shop_no_fillers,
-                     "From the shops: the one thing of the seed that a shop sells is then none\n"
-                     "of these. The other wares stay, also the Bulbs and P. Cures among them.");
+    Group("Shopsanity");
+    changed |= Check("Shopsanity", &r->shopsanity,
+                     "Every weapon and armor for sale is a place of the seed: 77 of them, each\n"
+                     "sold once. All wares change places among the shops, every shop has at\n"
+                     "least one item of the seed. Of every weapon and armor one is in the\n"
+                     "seed, the others make room for money and Bulbs.");
+    ImGui::BeginDisabled(!r->shopsanity);
+    changed |= Check("Shuffle pins and rings into the pool", &r->shop_rings,
+                     "The 134 rings and pins of the magic shops are places of the seed, too, and\n"
+                     "every one of them can be anywhere.");
+    ImGui::BeginDisabled(!r->shop_rings);
+    changed |= Check("Ring checks cost Magirocks", &r->ring_magirocks,
+                     "As many as the ring or pin that was there, 1 to 3, besides the gems.\n"
+                     "Nothing important costs more Magirocks than can be found before.");
     ImGui::EndDisabled();
+    static const char *const kPrices[] = {"Random, 10 to 5000", "Fair, 100 to 1000", "Original, as the ware that was there"};
+    changed |= Pick("Prices", &r->shop_prices, kPrices, 3, "What the items of the seed cost in the shops.");
+    ImGui::EndDisabled();
+    Group("Towns");
+    changed |= Check("Items in grown towns", &r->growth_checks,
+                     "Off: what can only be had once a town has grown is no place of the seed.\n"
+                     "Its crystals hold some money instead, its shops keep their wares, and the\n"
+                     "Magirocks are somewhere else.");
 
     NextColumn(columns);
     Group("Start");
@@ -976,6 +1012,21 @@ void CosmeticsPage()
     }
 }
 
+void GameplayPage()
+{
+    if (Check("Put on better weapons and armor", &s_settings.auto_equip,
+              "Ark puts on what he finds or buys if it is better than what he wears.\n"
+              "You can still change it; the ElleCape stays on.")) {
+        TerraGearSetAutoEquip(s_settings.auto_equip);
+        SaveSettings();
+    }
+    if (Check("No text box at level up", &s_settings.skip_level_text,
+              "The game goes on at once. The values rise as always.")) {
+        TerraSkipSetLevelText(s_settings.skip_level_text);
+        SaveSettings();
+    }
+}
+
 void PerformancePage()
 {
     if (Check("Less slowdown", &s_settings.less_slowdown,
@@ -1038,6 +1089,9 @@ void LocationTrackerPage()
                      "Marked with !: minigames and errands. The mouse shows what it takes.");
     changed |= Check("Places that are not sure", &g_tracker.checks_unsure,
                      "Marked with ?: they should be in reach, but nobody has proven it yet.");
+    changed |= Check("Open only the area where Ark is", &g_tracker.only_here,
+                     "The others are folded, with the number of places in reach. "
+                     "A click opens one until Ark gets to another area.");
     NextColumn(columns);
     if (s_query.empty())
         ImGui::NewLine();
@@ -1063,6 +1117,8 @@ void ItemTrackerPage()
     if (s_query.empty())
         ImGui::NewLine();
     changed |= Check("Only what is found", &g_tracker.found_only, "Leaves out what Ark never had.");
+    changed |= Check("Only the best weapon and armor", &g_tracker.best_gear,
+                     "Of those in the pack, side by side in one row.");
     EndColumns(columns);
     Note("Items that open the way through a seed are always there. Click on others to hide them.");
     if (s_query.empty())
@@ -1073,7 +1129,7 @@ void ItemTrackerPage()
 
 /* ── Controls ──────────────────────────────────────────────────────────── */
 
-enum { WAIT_NONE, WAIT_KEY, WAIT_PAD, WAIT_MENU };
+enum { WAIT_NONE, WAIT_KEY, WAIT_PAD, WAIT_PADKEY, WAIT_HOTKEY };
 int s_wait;                     /* what the next press is for */
 int s_wait_button;              /* 0-11 in the order of kTerraPadButton */
 
@@ -1097,7 +1153,7 @@ void StartWaiting(int what, int button)
     StopWaiting();
     s_wait = what;
     s_wait_button = button;
-    TerraPadCapture(what != WAIT_KEY);
+    TerraPadCapture(what == WAIT_PAD || what == WAIT_PADKEY);
 }
 
 void SetKey(int button, SDL_Scancode code)
@@ -1134,13 +1190,9 @@ int Chip(const char *text, bool waiting, bool down, const ImVec4 &color)
 void ControlsPage()
 {
     static const ImVec4 kKey = Rgb(0x6A, 0x50, 0x3C), kPad = Rgb(0x2E, 0x48, 0x80);
-    if (const char *token = TerraPadCaptured()) {
+    if (const char *token = s_wait == WAIT_PAD ? TerraPadCaptured() : nullptr) {
         if (s_wait == WAIT_PAD)
             TerraPadBind(s_wait_button, token);
-        else if (s_wait == WAIT_MENU) {
-            TerraPadSetMenuButton(token);
-            SaveSettings();
-        }
         StopWaiting();
     }
     const bool columns = BeginColumns(2);
@@ -1157,19 +1209,6 @@ void ControlsPage()
     if (Slide("Dead zone of the stick", &zone, 0, 60, "%d %%",
               "How far the stick moves before Ark does. Higher if he walks by himself."))
         TerraPadSetDeadzone(zone);
-    if (Shown("Button that opens this menu")) {
-        ImGui::PushID("menu");
-        Above("Button that opens this menu", nullptr);
-        const int what = Chip(TerraPadLabel(TerraPadMenuButton()), s_wait == WAIT_MENU,
-                              TerraPadIsDown(TerraPadMenuButton()), kPad);
-        if (what > 0)
-            StartWaiting(WAIT_MENU, 0);
-        else if (what < 0) {
-            TerraPadSetMenuButton("");
-            SaveSettings();
-        }
-        ImGui::PopID();
-    }
     if (Action("Keyboard to the defaults", nullptr)) {
         keybinds_reset_player(1);
         keybinds_save();
@@ -1220,37 +1259,73 @@ void ControlsPage()
     EndColumns(columns);
 }
 
-/* The keys of config.ini, to look them up. */
+/* The hotkeys of the program (terra_keys.h) and the buttons of the controller
+ * that do the same. */
 void ShortcutsPage()
 {
-    static std::vector<std::pair<std::string, std::string>> keys;
-    if (keys.empty()) {
-        keys.push_back({"This menu", "^ or Insert"});
-        FILE *f = std::fopen("config.ini", "r");
-        char line[512];
-        bool in = false;
-        while (f && std::fgets(line, sizeof line, f)) {
-            char key[64], value[400];
-            if (line[0] == '[')
-                in = std::strncmp(line, "[KeyMap]", 8) == 0;
-            else if (in && std::sscanf(line, " %63[A-Za-z] = %399[^\r\n]", key, value) == 2)
-                keys.push_back({key, value});
-        }
-        if (f)
-            std::fclose(f);
+    static const ImVec4 kKey = Rgb(0x6A, 0x50, 0x3C), kPad = Rgb(0x2E, 0x48, 0x80);
+    static const int kPadOf[] = {TERRA_PADKEY_MENU, TERRA_PADKEY_STATES, TERRA_PADKEY_BUG}; /* as TERRA_KEY_... */
+    const bool all = s_query.empty();
+    if (const char *token = s_wait == WAIT_PADKEY ? TerraPadCaptured() : nullptr) {
+        TerraPadSetKey(s_wait_button, token);
+        SaveSettings();
+        StopWaiting();
     }
-    if (s_query.empty() && ImGui::BeginTable("keys", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
-        for (const auto &k : keys) {
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled("%s  ", k.first.c_str());
-            ImGui::TableNextColumn();
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 26.0f);
-            ImGui::TextUnformatted(k.second.c_str());
-            ImGui::PopTextWrapPos();
+    if (all)
+        Note("Click one and press the new key or button; Escape leaves it as it is. "
+             "A key that another one had changes places with it.");
+    if (!ImGui::BeginTable("hotkeys", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+        return;
+    ImGui::TableSetupColumn("");
+    ImGui::TableSetupColumn("Keyboard");
+    ImGui::TableSetupColumn("Controller");
+    ImGui::TableHeadersRow();
+    for (int i = 0; i < TerraKeyCount(); i++) {
+        if (!all && !Matches(TerraKeyLabel(i)))
+            continue;
+        ImGui::PushID(i);
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s  ", TerraKeyLabel(i));
+        ImGui::TableNextColumn();
+        ImGui::PushID("key");
+        const char *text = TerraKeyText(i);
+        int what = Chip(text, s_wait == WAIT_HOTKEY && s_wait_button == i, false, kKey);
+        if (what > 0)
+            StartWaiting(WAIT_HOTKEY, i);
+        else if (what < 0) {
+            TerraKeyClear(i);
+            SaveSettings();
         }
-        ImGui::EndTable();
+        ImGui::PopID();
+        ImGui::TableNextColumn();
+        if (i < IM_ARRAYSIZE(kPadOf)) {
+            const int which = kPadOf[i];
+            const char *token = TerraPadKey(which);
+            ImGui::PushID("pad");
+            what = Chip(TerraPadLabel(token), s_wait == WAIT_PADKEY && s_wait_button == which,
+                        token[0] && TerraPadIsDown(token), kPad);
+            if (what > 0)
+                StartWaiting(WAIT_PADKEY, which);
+            else if (what < 0) {
+                TerraPadSetKey(which, "");
+                SaveSettings();
+            }
+            ImGui::PopID();
+        }
+        ImGui::PopID();
     }
-    Note("To change them: [KeyMap] in config.ini, or the launcher.");
+    ImGui::EndTable();
+    if (all && ImGui::Button("Hotkeys to the defaults")) {
+        TerraKeyDefaults();
+        TerraPadSetKey(TERRA_PADKEY_MENU, "R3");
+        TerraPadSetKey(TERRA_PADKEY_STATES, "L3");
+        TerraPadSetKey(TERRA_PADKEY_BUG, "");
+        SaveSettings();
+    }
+    if (all)
+        Note("Select + R on the controller opens the save state menu, too; Select + right stick rewinds.");
 }
 
 /* ── Developer tools ───────────────────────────────────────────────────── */
@@ -1367,6 +1442,8 @@ void MapPage()
 
 void LogsPage()
 {
+    if (Action("Report a bug", "A text, a picture, the place and a save state go to the folder bugs."))
+        StartBugReport();
     bool log = TerraItemLog() != nullptr;
     if (Check("Item log", &log, "Append every chest and gift to chest_log.txt."))
         TerraItemLogSetEnabled(log);
@@ -1391,6 +1468,7 @@ void SavePage()
         TerraStarInit();
         TerraShopInit();
         TerraGearInit();
+    TerraSkipInit();
         TerraQuestInit();
         snes_osd_push("Seed file read again", 2500);
     }
@@ -1403,6 +1481,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
     {"Settings", "Graphics", "Settings > Graphics", GraphicsPage},
     {"Settings", "Controls", "Settings > Controls", ControlsPage},
     {"Settings", "Shortcuts", "Settings > Shortcuts", ShortcutsPage},
+    {"Enhancements", "Gameplay", "Enhancements > Gameplay", GameplayPage},
     {"Enhancements", "Cosmetics", "Enhancements > Cosmetics", CosmeticsPage},
     {"Enhancements", "Performance", "Enhancements > Performance", PerformancePage},
     {"Randomizer", "This game", "Randomizer > This game", ThisGamePage},
@@ -1415,7 +1494,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
-int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 6, 10};     /* the one last seen of each */
+int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 11};     /* the one last seen of each */
 char s_search[48];
 
 void Draw(const Page &page)
@@ -1557,7 +1636,7 @@ void DrawMenu()
 }
 
 /* Developer switch TERRA_UI_TOUR=<folder>: opens the menu in the first randomizer game
- * (on map TERRA_UI_TOUR_MAP, if that is set), takes a picture of every page, of a
+ * (or on map TERRA_UI_TOUR_MAP in any game, 1 is the title), takes a picture of every page, of a
  * search and of the game without it, then goes on. */
 void Tour(int w, int h)
 {
@@ -1586,7 +1665,7 @@ void Tour(int w, int h)
         }
         SDL_PushEvent(&e);
     }
-    if (step < 0 && (!Playing() || !TerraSeedActive() || (map && TerraMapsCurrent() != std::atoi(map))))
+    if (step < 0 && (map ? TerraMapsCurrent() != std::atoi(map) : !Playing() || !TerraSeedActive()))
         return;
     if (step >= 0 && ++frames == 20) {
         typedef void(APIENTRY * ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
@@ -1673,6 +1752,73 @@ void DrawMapBadge()
     ImGui::End();
 }
 
+/* ── Bug report ────────────────────────────────────────────────────────── */
+
+bool WantsText()
+{
+    ContextScope scope;
+    return s_open && ImGui::GetIO().WantTextInput;
+}
+
+/* The game stops, a text field opens; the picture is taken with the next frame,
+ * before the overlay draws into it. */
+void StartBugReport()
+{
+    SetOpen(true);
+    if (!s_open)
+        return;
+    s_bug = s_bug_new = true;
+    s_bug_submit = false;
+    s_bug_text[0] = 0;
+}
+
+/* Between two frames of the game: writes what OK sent off, once Enter is let
+ * go (else the game would read it as START). */
+void BugPoll()
+{
+    if (!s_bug || !s_bug_submit)
+        return;
+    const bool *keys = SDL_GetKeyboardState(nullptr);
+    if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER])
+        return;
+    char msg[160];
+    TerraBugWrite(s_bug_text, msg, sizeof msg);
+    snes_osd_push(msg, 4000);
+    SetOpen(false);
+}
+
+void DrawBugWindow()
+{
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float fs = ImGui::GetFontSize();
+    const ImVec4 place = TrackerPicture();
+    const float w = std::min(fs * 30.0f, place.z * 0.95f);
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + place.x + place.z * 0.5f, vp->Pos.y + place.y + place.w * 0.5f),
+                            ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
+    if (ImGui::Begin("Bug report", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextUnformatted("What went wrong?");
+        if (s_bug_new || ImGui::IsWindowAppearing())
+            ImGui::SetKeyboardFocusHere();
+        s_bug_new = false;
+        const bool enter = ImGui::InputTextMultiline("##bug", s_bug_text, sizeof s_bug_text,
+            ImVec2(-FLT_MIN, fs * 8.0f),
+            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+        const bool empty = !s_bug_text[std::strspn(s_bug_text, " \r\n\t")];
+        ImGui::BeginDisabled(empty || s_bug_submit);
+        if (ImGui::Button("OK") || (enter && !empty))
+            s_bug_submit = true;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+            SetOpen(false);
+        ImGui::TextDisabled("Enter: OK, Ctrl+Enter: new line, Escape: cancel.");
+        ImGui::TextDisabled("Saved with a picture, the place and a save state in bugs/.");
+    }
+    ImGui::End();
+}
+
 /* ── Open / close ──────────────────────────────────────────────────────── */
 
 void SetOpen(bool open)
@@ -1684,6 +1830,8 @@ void SetOpen(bool open)
         return;
     }
     s_open = s_focus_bar = open;
+    if (!open)
+        s_bug = false;
     StopWaiting();
     if (s_ctx) {
         ContextScope scope;
@@ -1785,11 +1933,36 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 {
     SDL_Event e = *event;
 
-    /* ^ or Insert toggles; the key never reaches the game. */
-    if (IsKey(e) && (e.key.scancode == SDL_SCANCODE_GRAVE || e.key.scancode == SDL_SCANCODE_INSERT)) {
-        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat)
-            SetOpen(!s_open);
+    if (TerraKeyIsInjected(&e))
+        return 0; /* the save state button of the controller, for the host */
+
+    /* The next key is the new hotkey. */
+    if (s_open && s_wait == WAIT_HOTKEY && e.type == SDL_EVENT_KEY_DOWN) {
+        if (e.key.repeat || e.key.scancode == SDL_SCANCODE_GRAVE)
+            return 1;
+        if (e.key.key != SDLK_ESCAPE) {
+            if (!TerraKeySet(s_wait_button, &e))
+                return 1; /* a modifier: the key comes next */
+            SaveSettings();
+        }
+        StopWaiting();
         return 1;
+    }
+
+    /* While a bug is written down, every key belongs to the text. */
+    if (!s_bug) {
+        /* The bug report's key: it never reaches the game. */
+        if (TerraKeyIs(TERRA_KEY_BUG, &e) && !(s_ctx && WantsText())) {
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat)
+                StartBugReport();
+            return 1;
+        }
+        /* ^ or the menu's key toggles. */
+        if (IsKey(e) && (e.key.scancode == SDL_SCANCODE_GRAVE || TerraKeyIs(TERRA_KEY_MENU, &e))) {
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat)
+                SetOpen(!s_open);
+            return 1;
+        }
     }
     if (!s_open)
         return ForTracker(e);
@@ -1800,7 +1973,7 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
         ContextScope scope;
         popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
         wants_keyboard = ImGui::GetIO().WantCaptureKeyboard;
-        if (IsKey(e) && s_settings.pause && !s_wait && !ImGui::GetIO().WantTextInput)
+        if (IsKey(e) && s_settings.pause && !s_wait && !s_bug && !ImGui::GetIO().WantTextInput)
             FromSnesKeys(&e);
     }
 
@@ -1829,7 +2002,7 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
     if (IsMouse(e))
         return 1; /* the host's double-click and Ctrl+wheel stay out of the menu */
     if (IsKey(e) || e.type == SDL_EVENT_TEXT_INPUT)
-        return s_settings.pause || wants_keyboard;
+        return s_settings.pause || wants_keyboard || s_bug;
     return 0; /* window, device and quit events are the host's */
 }
 
@@ -1837,9 +2010,16 @@ extern "C" int TerraUiPollPause(int paused)
 {
     AutoAnswer();
     TerraPadPoll();
-    if (TerraPadMenuPressed())
+    BugPoll();
+    const bool menu = TerraPadKeyPressed(TERRA_PADKEY_MENU), states = TerraPadKeyPressed(TERRA_PADKEY_STATES),
+               bug = TerraPadKeyPressed(TERRA_PADKEY_BUG);
+    if (menu && !s_bug)
         SetOpen(!s_open);
-    const bool want = s_open && s_settings.pause;
+    if (bug && !s_bug)
+        StartBugReport();
+    if (states && !s_open && s_window)
+        TerraKeyOpenStates(SDL_GetWindowID(s_window));
+    const bool want = s_open && (s_settings.pause || s_bug);
     if (want && !paused) {
         s_we_paused = true;
         return 1;
@@ -1880,6 +2060,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraStarInit();
     TerraShopInit();
     TerraGearInit();
+    TerraSkipInit();
     TerraQuestInit();
     TerraRunInit();
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
@@ -1892,6 +2073,8 @@ extern "C" void TerraUiMachineReady(void)
     TerraUiLoadSettings();
     TerraPadStart();
     TerraLookSet(s_settings.ark_look, s_settings.ark_colors);
+    TerraGearSetAutoEquip(s_settings.auto_equip);
+    TerraSkipSetLevelText(s_settings.skip_level_text);
     TerraSpeedSetEnabled(s_settings.less_slowdown);
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
@@ -1926,6 +2109,7 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     if (!window || window != s_window)
         return;
     ++s_gl_frames;
+
     if (!s_hit_test_installed) {
         SDL_SetWindowHitTest(window, HitTest, nullptr);
         s_hit_test_installed = true;
@@ -1981,7 +2165,15 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    if (s_open) {
+    if (s_bug) {
+        if (s_bug_new) { /* nothing of the overlay is in the back buffer yet */
+            const ImVec4 place = TrackerPicture();
+            const float scale = io.DisplaySize.x > 0 ? (float)w / io.DisplaySize.x : 1.0f;
+            TerraBugPicture((int)(place.x * scale), (int)(place.y * scale), (int)(place.z * scale),
+                            (int)(place.w * scale), w, h);
+        }
+        DrawBugWindow();
+    } else if (s_open) {
         DrawMenu();
         if (s_editor_open)
             TerraEditorDraw(&s_editor_open);

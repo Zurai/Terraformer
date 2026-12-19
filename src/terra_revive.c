@@ -11,6 +11,7 @@
 #include "terra_msg.h"
 #include "terra_rock.h"
 #include "terra_seed.h"
+#include "terra_shop.h"
 #include "terra_star.h"
 #include "terra_state.h"
 #include "terra_tower.h"
@@ -27,6 +28,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define MAP_FEAST         189   /* Loire Castle as the eating contest */
 #define MAP_LAKES         539
 #define MAP_TOWER         540   /* Mermaid Tower */
+#define MAP_ASTARICA      293
 #define MAP_LABTOWER      600
 
 /* Ours, unused by the game. */
@@ -329,7 +331,7 @@ static void GatesFind(void)
             s_gate[s_gates].entry = e;
             s_gate[s_gates].w = e[2];
             s_gate[s_gates].deed = deed;
-            s_gate[s_gates].seen = deed != HUMANS || dest == MAP_LAKES || dest == MAP_TOWER;
+            s_gate[s_gates].seen = deed != HUMANS || dest == MAP_LAKES || dest == MAP_TOWER || dest == MAP_ASTARICA;
             s_gate[s_gates++].shut = false;
         }
     }
@@ -401,16 +403,17 @@ static void LuminaPoll(int map, int prev)
 }
 
 /* The night in the inn turns Louran into the town of the dead for good. Here
- * it is day until its crystal is taken; then night. Chest $006 does not count:
+ * it is day until its crystal is taken and its shop has nothing of the seed; then night. Chest $006 does not count:
  * it is in the lists of maps 102 and 103, but there is none. */
 static void LouranPoll(int map, int prev)
 {
-    const bool empty = TerraRockTaken(0x49);
+    const bool empty = TerraRockTaken(0x49) && TerraShopEmpty(0xD0E1);
     if (map >= 96 && map <= 112 && empty && !TerraFlag(FLAG_LOURAN_NIGHT))
         TerraMsgHint("Night falls over Louran: leave and come back", 6000);
     SetIf(FLAG_LOURAN_NIGHT, empty);
     if (map == MAP_LOURAN && prev == MAP_OVERWORLD && !empty)
-        TerraMsgHint("Louran by day: a crystal waits here", 4000);
+        TerraMsgHint(TerraRockTaken(0x49) ? "Louran by day: the shop still sells items"
+                                        : "Louran by day: a crystal waits here", 4000);
     if (map == MAP_LOURAN_NIGHT && prev == MAP_OVERWORLD)
         SetIf(0x132, true);     /* as after the inn; no scene in its room */
 }

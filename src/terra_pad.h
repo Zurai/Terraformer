@@ -44,10 +44,12 @@ void TerraPadBind(int button, const char *token);
 void TerraPadDefaults(void);
 bool TerraPadIsDown(const char *token);
 
-/* The button that opens the overlay. */
-const char *TerraPadMenuButton(void);
-void TerraPadSetMenuButton(const char *token);
-bool TerraPadMenuPressed(void);     /* since the last call */
+/* Buttons with a job of the program: they open the overlay, the save state
+ * menu and the bug report. "" = none. With Select held they stay the game's. */
+enum { TERRA_PADKEY_MENU, TERRA_PADKEY_STATES, TERRA_PADKEY_BUG, TERRA_PADKEYS };
+const char *TerraPadKey(int which);
+void TerraPadSetKey(int which, const char *token);   /* who had it gets the old one */
+bool TerraPadKeyPressed(int which);                  /* since the last call */
 
 /* Waits for the next button of any controller; it reaches nobody else. */
 void TerraPadCapture(bool on);

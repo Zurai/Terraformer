@@ -30,9 +30,8 @@
  *   rock  <n> <item>        what Magirock crystal n gives (terra_rock.h)
  *   ware  <address> <item> <price> <limit>
  *                           what a shop sells (terra_shop.h)
- *   shop  <n> <item> <price> shop n sells this once
- *   stall <head> <n> <address>
- *                           it lies there in the list of this shop head
+ *   shop  <n> <item> <gems> <Magirocks>
+ *                           the nth ware of all lists is a place, sold once
  *   portal <x> <y>          where the portal comes out on the overworld
  *                           (tile); default: the cave in South America
  *   dock <x> <y> <north>    a jetty for the ship at this overworld tile; the
@@ -171,16 +170,16 @@ typedef struct TerraWare {
 int TerraSeedWareCount(void);
 const TerraWare *TerraSeedWare(int i);
 
-typedef struct TerraStall {
-    uint32_t addr;
-    int head, shop;
-} TerraStall;
-#define TERRA_MAX_SHOPS  64
-#define TERRA_MAX_STALLS 64
-/* Shop n = 1 to TERRA_MAX_SHOPS - 1; price: gems, BCD. */
-bool TerraSeedShop(int n, uint16 *item, int *price);
-int TerraSeedStallCount(void);
-const TerraStall *TerraSeedStall(int i);
+/* Shop place n = 1 to TERRA_MAX_SHOPS - 1: the nth ware of all lists as they lie
+ * in the ROM ($99:D04D on). Its price: gems (BCD) and Magirocks. */
+#define TERRA_MAX_SHOPS  300
+typedef struct TerraShopPlace {
+    uint16 item;
+    int price, rocks;
+} TerraShopPlace;
+/* NULL: that ware is no place of the seed. */
+const TerraShopPlace *TerraSeedShop(int n);
+int TerraSeedShopCount(void);
 #define TERRA_MAX_TEXTS 64
 int TerraSeedTextCount(void);
 const char *TerraSeedText(int i, uint32_t *addr);

@@ -2,6 +2,8 @@
 #define TERRA_SELECT_H
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +31,9 @@ typedef struct TerraSelectView {
  * only measures. */
 typedef void (*TerraPlot)(int x, int y, int color);
 int TerraText(int x, int y, const char *text, int color, int shade, TerraPlot plot);
+
+/* What the game has packed at src, up to size bytes; returns how many. */
+size_t TerraUnpack(uint32_t src, uint8_t *out, size_t size);
 
 /* Draws this frame's picture in place of the frame driver. */
 void TerraSelectDraw(const TerraSelectView *view);

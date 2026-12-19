@@ -27,11 +27,15 @@
 
 #include "host_main.h"
 #include "game_rtl.h"
+#include "terra_box.h"
+#include "terra_bug.h"
+#include "terra_cliff.h"
 #include "terra_look.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
 #include "terra_revive.h"
 #include "terra_run.h"
+#include "terra_rock.h"
 #include "terra_shop.h"
 #include "terra_gear.h"
 #include "terra_quest.h"
@@ -39,6 +43,7 @@
 #include "terra_state.h"
 #include "terra_story.h"
 #include "terra_scale.h"
+#include "terra_skip.h"
 #include "terra_tower.h"
 #include "terra_tracker.h"
 #include "terra_ui.h"
@@ -67,12 +72,17 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraStoryPoll();
     TerraTowerPoll();
     TerraGearPoll();
+    TerraSkipPoll();
     TerraRevivePoll();
     TerraStarPoll();
     TerraShopPoll();
+    TerraRockPoll();
     TerraRunPoll();
     TerraScalePoll();
     TerraLookPoll();
+    TerraCliffPoll();
+    TerraBoxPoll();
+    TerraBugPoll();
 }
 
 static const SnesDesktopHostGame kGameHost = {
