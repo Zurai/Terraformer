@@ -88,7 +88,8 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
   the airplane have to be found
 - **Revivals as items**: plants, birds, wind, animals and humans; what they
   would open stays closed until then
-- **Key items** in the pool, from the Giant Leaves to the Sewer Key
+- **Key items** in the pool, from the Giant Leaves to the Sewer Key, and five
+  items that only quests ask for (Mushroom, Red Scarf, ...)
 - **Random start**: begin at one of many places of the world
 - **Shopsanity** (on by default): every weapon and armor for sale is a check,
   optionally all rings and pins of the magic shops; random, fair or original

@@ -69,14 +69,15 @@ def land_components(world):
 
 
 def is_africa(x, y):
-    """South of the Mediterranean and west of the Red Sea."""
-    if x <= 56:
-        return y >= 107
-    if x < 72:
-        return y >= 106 + (x - 56) * 7 / 16
-    if x < 78:
-        return y >= 113
-    return False
+    """South of the Mediterranean and west of the Red Sea. From row 121 on the
+    Horn of Africa touches Arabia."""
+    if y >= 121:
+        return x < 72
+    if y >= 117:
+        return x < 61
+    if y >= 106:
+        return x < 56 + (y - 106) * 3 // 10
+    return y >= 101 and x < 56 and not (x < 35 and y <= 102)    # but Spain
 
 
 def continents(world, extra_aus=()):
@@ -111,6 +112,12 @@ def continents(world, extra_aus=()):
                 dist[j] = True
                 seed[j] = seed[i]
                 queue.append(j)
+    # and an island goes with most of its own
+    for k, tiles in comps.items():
+        if k not in (eurafrica, americas):
+            count = [sum(seed[c] == n for c in tiles) for n in range(6)]
+            for c in tiles:
+                seed[c] = count.index(max(count))
     return [seed[i] if label[i] and label[i] != antarctica else 0 for i in range(65536)]
 
 

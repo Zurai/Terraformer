@@ -113,8 +113,8 @@ bool TerraSeedTower(int n, uint16 *item);
 int TerraSeedTowerCount(void);
 bool TerraSeedEvent(int n, uint16 *item);
 int TerraSeedEventCount(void);
-/* What must be revived (1-5) before the overworld leads to map; 0: nothing. */
-int TerraSeedGate(int map);
+/* What must be revived before the overworld leads to map: bit n = deed n (1-5). */
+unsigned TerraSeedGate(int map);
 /* Starstones the goal wants, 1-5; 0: the airship stays shut. */
 int TerraSeedStars(void);
 /* Time Bombs: 0 Ark gets them in the airship, 1 and 2 as the "bombs" line. */

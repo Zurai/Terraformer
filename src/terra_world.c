@@ -257,6 +257,12 @@ bool TerraWorldReady(void)
     return s_ready;
 }
 
+bool TerraWorldSunkAt(int x, int y)
+{
+    const int n = IsIsland(x, y) ? 0 : ContinentNear(x, y, 1);
+    return s_ready && n && (s_sunk >> n & 1);
+}
+
 void TerraWorldSetSunk(unsigned mask)
 {
     mask = (mask | s_forced) & 0x3Eu;
@@ -292,7 +298,7 @@ static const struct { short map; uint8 x, y, w, h, ground[2]; } kTown[] = {
 
 static bool TownHidden(int i)
 {
-    return (s_hidden >> TerraSeedGate(kTown[i].map)) & 1;
+    return (s_hidden & TerraSeedGate(kTown[i].map)) != 0;
 }
 
 static void Rebuild(void)

@@ -613,6 +613,12 @@ void NewGamePage()
                      "Elle gives something for the thread, the top of tower 5 wants the cape on,\n"
                      "and Columbus has something for who lifts the curse with the jewels.\n"
                      "The others stay where they are.");
+    ImGui::BeginDisabled(!r->shuffle_key_items);
+    changed |= Check("Quest items", &r->shuffle_quest_items,
+                     "Mushroom, Red Scarf, Portrait, Tin Sheet and the Crystal that the caravan\n"
+                     "sells (with Shopsanity) can be anywhere, and where they were is a place of\n"
+                     "the seed. The seed never needs them, only the people who ask for them do.");
+    ImGui::EndDisabled();
     changed |= Slide("Starstones", &r->starstones, 0, 5, r->starstones ? "%d of 5" : "Off",
         "The goal. The five Starstones can be anywhere, and whoever had one gives\n"
         "anything. Hold up this many of them in Dryvale (equip one, X in front of\n"
@@ -688,7 +694,8 @@ void NewGamePage()
     changed |= Check("Portal near the start", &r->portal_near_start,
                      "For a start on the overworld. Off: the portal's cave stays in the north of\n"
                      "South America, and the ship, South America and the portal have to be found\n"
-                     "to get there. On: it stands next to the start and is open.");
+                     "to get there. A random start then has at least three places to look at right\n"
+                     "away. On: the cave stands next to the start and is open.");
     changed |= Slide("Continents", &r->start_continents, 0, 5, "%d",
         "This many continents are there from the start, besides the one Ark stands on.");
     ImGui::EndDisabled();
@@ -802,7 +809,8 @@ void AdoptSeedFile()
 
 bool Playing()
 {
-    return TerraMapsCurrent() > 1 && TerraMapsCurrent() != 4;
+    const int map = TerraMapsCurrent();
+    return map > 1 && map != 4 && !(map >= 34 && map <= 37);    /* the opening shows four of its own */
 }
 
 void ThisGamePage()
@@ -1787,6 +1795,35 @@ void BugPoll()
     SetOpen(false);
 }
 
+/* ImGui breaks no lines: a line that gets too long ends at its last space. */
+int BugWrap(ImGuiInputTextCallbackData *data)
+{
+    const float width = *(const float *)data->UserData;
+    for (int from = 0; from < data->BufTextLen;) {
+        const char *line = data->Buf + from;
+        const char *end = (const char *)std::memchr(line, '\n', (size_t)(data->BufTextLen - from));
+        if (!end)
+            end = data->Buf + data->BufTextLen;
+        if (ImGui::CalcTextSize(line, end).x > width) {
+            int space = -1;
+            for (const char *c = line; c < end; c++)
+                if (*c == ' ') {
+                    if (space >= 0 && ImGui::CalcTextSize(line, c).x > width)
+                        break;
+                    space = (int)(c - data->Buf);
+                }
+            if (space >= 0 && space + 1 < (int)(end - data->Buf)) {
+                data->Buf[space] = '\n';
+                data->BufDirty = true;
+                from = space + 1;
+                continue;
+            }
+        }
+        from = (int)(end - data->Buf) + 1;
+    }
+    return 0;
+}
+
 void DrawBugWindow()
 {
     const ImGuiViewport *vp = ImGui::GetMainViewport();
@@ -1802,9 +1839,11 @@ void DrawBugWindow()
         if (s_bug_new || ImGui::IsWindowAppearing())
             ImGui::SetKeyboardFocusHere();
         s_bug_new = false;
+        float width = ImGui::GetContentRegionAvail().x - 2 * ImGui::GetStyle().FramePadding.x -
+                      ImGui::GetStyle().ScrollbarSize;
         const bool enter = ImGui::InputTextMultiline("##bug", s_bug_text, sizeof s_bug_text,
             ImVec2(-FLT_MIN, fs * 8.0f),
-            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackEdit, BugWrap, &width);
         const bool empty = !s_bug_text[std::strspn(s_bug_text, " \r\n\t")];
         ImGui::BeginDisabled(empty || s_bug_submit);
         if (ImGui::Button("OK") || (enter && !empty))
@@ -1813,7 +1852,7 @@ void DrawBugWindow()
         ImGui::SameLine();
         if (ImGui::Button("Cancel"))
             SetOpen(false);
-        ImGui::TextDisabled("Enter: OK, Ctrl+Enter: new line, Escape: cancel.");
+        ImGui::TextDisabled("Enter: new line, Ctrl+Enter: OK, Escape: cancel.");
         ImGui::TextDisabled("Saved with a picture, the place and a save state in bugs/.");
     }
     ImGui::End();

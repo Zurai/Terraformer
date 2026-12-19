@@ -14,19 +14,24 @@ else.
               CrySpear (the first weapon)
   Surface     everything else; also needs the portal and all continents
 A start on the overworld reaches nothing of that without the portal and the
-way to its cave in South America: on foot and, with the ship, from jetty to
-jetty, as far as the continents are there. On the way it can only count on
-the places of SHORE. With "portal_near_start", or where there is no coast, the
-cave stands near the start instead and Ark has the portal.
-With "shuffle_revivals" the plants, birds, wind, animals and humans are items.
-They shut the entrances in GATES. They, the Giant Leaves and the Ra Dewdrop
-may lie in Start, Underworld or where AREAS says what is needed, and every one
-of them has to come up in the rounds.
+way to its cave in South America. With "portal_near_start" the cave stands near
+the start instead and Ark has the portal.
+With "shuffle_revivals" the plants, birds, wind, animals and humans are items,
+and so are ship and airplane. Every round looks where Ark gets on foot, by sea
+and by air with the continents he has by then, what GATES shuts, and what AREAS
+says is needed inside. On the overworld he gets along without box and CrySpear
+only where it is peaceful (PEACE, SHORE), and nobody has gems for a shop before
+there are enemies in reach (HUNTING). A start by chance has three places open
+right away, and gets no ship for nothing. Everything that counts has to come
+up in the rounds.
+Without it only the places of SHORE count on the way to the cave, and what
+finds no room there Ark has from the start.
 With "starstones" so do the five Starstones; Dryvale, where Ark holds them up,
 and the Labtower have to be in reach as well ("skip_dryvale": only the latter).
 With "time_bombs" so do the seven Time Bombs, as one item or as seven.
 With "shuffle_key_items" two places of the Underworld want something, too: the
 orb at the top of tower 5 the ElleCape, and Elle the Crystal Thread.
+With "shuffle_quest_items" five things join that only somebody's quest needs.
 With "progressive_weapons" the third weapon found is as good as the RocSpear.
 
 Usage:
@@ -65,6 +70,7 @@ LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, AN
 THREAD, CAPE, ROCSPEAR = 0x32, 0xBF, 0x83
 SAPPHIRE, OPAL, RUBY, TOPAZ = JEWELS = 0x37, 0x38, 0x39, 0x3A
 SPEED_SHOES, SLEEPLESS_SEAL = 0x7B, 0x59    # useful or not, nothing asks for them
+QUEST_CHESTS, CRYSTAL = {0x34, 0x3B, 0x50, 0x5C}, 0x55    # scarf, portrait, mushroom, sheet; the caravan's
 ANY_WEAPON, ANY_ARMOR = 0x4021, 0x4022
 EXTRA = 0x9C, 0xBC, 0x96, 0x85      # HeroPike, HeroArmr, X-Spear, Neo Fang: no seed leads to theirs
 KEYS = {THREAD, CAPE, ROCSPEAR, *JEWELS, LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, ANCHOR, SEWERKEY}
@@ -90,9 +96,12 @@ ELLE, COLUMBUS = 0xC8C9C8, 0xD7F136   # the second one is made by src/terra_ques
 GIFT_MORE = {0xD0A844: {ROCSPEAR}, 0xD1A42A: {TOWERKEY}, 0xD1A5F1: {TOWERKEY}}
 # Chests and crystals behind an entrance of the overworld, on level ground ->
 # the map there.
-SHORE = {("chest", 0x00D): 714, ("chest", 0x00E): 714, ("chest", 0x010): 910,
+SHORE = {("chest", 0x00D): 714, ("chest", 0x00E): 714, ("chest", 0x00F): 714, ("chest", 0x010): 910,
          ("chest", 0x0DD): 701, ("chest", 0x0DE): 702, ("chest", 0x0DF): 702,
          ("chest", 0x0E0): 703, ("chest", 0x0EF): 730, ("chest", 0x0F0): 730, ("rock", 0x4A): 938}
+# Entrances without an enemy behind them, and those where gems can be earned.
+PEACE = {121, 149, 910, 937, 938, 942, 956, 968, 1004, 1036}
+HUNTING = {70, 327, 350, 370, 420, 418, 470, 539, 551, 600}
 ROCK_SCRIPT = 0x84DD38
 # "starstones": site -> map, name; the goblet's is made by src/terra_star.c.
 STARSTONE = 0x4C
@@ -118,7 +127,7 @@ SAFE_GIFTS = {
 }
 
 # Entrances of the overworld that stay shut until this is revived: map behind.
-GATES = {PLANTS: {350, 418}, BIRDS: {149, 1046}, ANIMALS: {83, 370, 530},
+GATES = {PLANTS: {350, 418, 73}, BIRDS: {149, *range(1045, 1050)}, ANIMALS: {83, 370, 530, 73},
          HUMANS: {113, 115, 136, 140, 144, 156, 190, 843, 910, 937, 938, 939, 942, 956, 968, 1004,
                   1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293}}
 # Areas without story on the way: maps -> entrance, what Ark needs inside.
@@ -128,7 +137,7 @@ AREAS = [
     ([335, 343], 327, set()), ([328], 327, {ROCSPEAR}), ([329], 327, set()), ([340, 341], 327, {ROCSPEAR}), (range(325, 348), 327, {CLAWS}),
     ([352], 350, set()), ([356], 350, {CLAWS}), (range(350, 369), 350, {CLAWS, LEAVES}),
     ([370, 383, 386], 370, set()), ([373, 374, 377, 379, 381], 370, {SNOWGRASS}),
-    ([709], 709, {LEAVES}),
+    ([709], 709, {LEAVES}), ([732], 732, {LEAVES}),
     ([424, 460, 461, 462, 464, 466], 420, {SEAL}), (range(421, 456), 420, set()), ([108], 420, set()),
     ([174, 185], 156, set()), ([404], 418, set()), (range(406, 417), 418, {BELL}),
     ([501], 418, {BELL, WHISTLE}),
@@ -143,7 +152,7 @@ AREAS = [
     ([1051], 938, set()), ([959], 956, set()), ([968], 968, set()), ([1016], 1004, set()),
     ([1044], 1036, set()),
     *(([m], m, set()) for m in (149, 293, 634, 701, 702, 703, 707, 708, 713, 714, 716, 719, 723, 725,
-                                726, 727, 732, 736, 910)),
+                                726, 727, 736, 910)),
 ]
 # Crystals that want more than the chests of their room: one behind the wall of
 # Louran, one over water in the Ra Tree.
@@ -158,7 +167,7 @@ DEEDS = {1: (70, {LEAVES, DEWDROP}), 2: (327, {CLAWS}), 3: (76, {BIRDS}),
 # Shops by the first address of their list -> entrance (None: Crysta), needs.
 # The others only stand in a town that has grown, or late in the story.
 LISTS = {
-    0xD04D: (None, set()), 0xD2BF: (None, set()),                           # Crysta
+    0xD04D: (None, set()), 0xD2BF: (None, set()), 0xD062: (None, {THREAD}),  # Crysta
     0xD077: (70, set()), 0xD084: (70, {LEAVES, DEWDROP, PLANTS}),           # Lumina
     0xD0AE: (76, set()), 0xD09D: (76, {BIRDS}), 0xD2D1: (76, set()),        # Sanctuar
     0xD0BB: (83, set()), 0xD2DE: (83, set()), 0xD0CC: (909, set()), 0xD2F3: (909, set()),
@@ -254,6 +263,7 @@ def shop_places(rom, seed, rest):
     prices. rest: the other places. -> list of Place"""
     out, n, alive = [], 0, seed.settings["shuffle_revivals"] == "yes"
     on, rings, grown = (seed.settings[k] == "yes" for k in ("shopsanity", "shop_rings", "growth_checks"))
+    quest = on and seed.settings["shuffle_quest_items"] == "yes"
     vanilla, kinds = collections.Counter(), collections.Counter()
     for first, (magic, wares) in sorted(shops.lists(rom).items()):
         known, mine, stock = LISTS.get(first & 0xFFFF), 0, []
@@ -283,7 +293,9 @@ def shop_places(rom, seed, rest):
             door, need = known if known else (None, None)
             region = UNDERWORLD if known and door is None else SURFACE
             late = GROWN.get(first & 0xFFFF, 0)
-            if not alive or region == UNDERWORLD:
+            if region == UNDERWORLD:    # the thread waits in its own place, else
+                need = frozenset(need) if need and seed.settings["shuffle_key_items"] == "yes" else None
+            elif not alive:
                 door, need = None, None
             else:
                 need = None if need is None else frozenset(need | {i for i, shut in GATES.items() if door in shut})
@@ -295,10 +307,10 @@ def shop_places(rom, seed, rest):
         assert part or not mine
     # What is a place was gear or a ring; healing items are all still there.
     for item, count in vanilla.items():
-        if item < 0x80 and not (on and item < 0x10 and rings):
+        if item < 0x80 and not (on and item < 0x10 and rings) and not (quest and item == CRYSTAL):
             assert kinds[item] == count, f"healing items lost: {item:X}"
     gear_wares = [i for first, (magic, w) in shops.lists(rom).items()
-                  if on and not magic and (grown or (first & 0xFFFF) in LISTS) for _, (i, _, _) in w if i >= 0x80]
+                  if on and not magic and (grown or (first & 0xFFFF) in LISTS) for _, (i, _, _) in w if i >= 0x80 or quest and i == CRYSTAL]
     assert sum(p.vanilla is None for p in out) == len(gear_wares), "places for gear"
     # Every one of it once, unless it is already in the seed.
     there = {p.vanilla for p in rest}
@@ -313,6 +325,7 @@ def places(rom, settings):
     """Every place that takes part in the shuffle."""
     maps = load_maps()
     alive, keys = settings["shuffle_revivals"] == "yes", settings["shuffle_key_items"] == "yes"
+    quest = settings["shuffle_quest_items"] == "yes"
     world, stars = settings["shuffle_world"] == "yes", settings["starstones"] != "0"
     out, seen = [], set(GHOST_CHESTS)
     for c in chests(rom):
@@ -322,7 +335,8 @@ def places(rom, settings):
             continue
         seen.add(c["flag"])
         # Type $40: two contents depending on a flag; none in the EU ROM.
-        if c["type"] & 0x40 or (c["type"] == KEY_ITEM_TYPE and not (keys and c["item"] in KEY_CHESTS)):
+        if c["type"] & 0x40 or (c["type"] == KEY_ITEM_TYPE and not (keys and c["item"] in KEY_CHESTS
+                                                               or quest and c["item"] in QUEST_CHESTS)):
             continue
         m = c["map"]
         region = START if m in START_MAPS else UNDERWORLD if m in UNDERWORLD_MAPS else SURFACE
@@ -447,8 +461,9 @@ def voyage(overworld, seed):
     if not seed.start or seed.start.out_map != S.OVERWORLD or seed.settings["portal_near_start"] == "yes":
         return False
     at = seed.start.out_x // 16, seed.start.out_y // 16
-    return CAVE_DOOR in overworld.travel(at, {0, 2, seed.start.region},
-                                         overworld.docks | set(Wo.NEW_DOCKS))
+    coast = CAVE_DOOR in overworld.travel(at, {0, 2, seed.start.region}, overworld.docks | set(Wo.NEW_DOCKS))
+    # Inland: some starts are good enough until the humans open the passes.
+    return coast or bool(seed.gates) and seed.portal is None
 
 
 def check_settings(seed, far, all_starts):
@@ -469,8 +484,12 @@ def check_settings(seed, far, all_starts):
                 else where == str(S.CRYSTA)), "start"
     assert (CRYSPEAR in seed.have) == ("start_with_spear" in on), "spear"
     assert (BOX in seed.have) == ("start_with_box" in on), "box"
-    if far:
+    chosen = where not in ("off", "underworld", "all")
+    if far and not seed.gates:
         assert PORTAL in seed.have or "start_with_portal" not in on, "portal"
+    elif far:
+        assert (PORTAL in seed.have) == ("start_with_portal" in on), "portal"
+        assert chosen or SHIP not in seed.have, "ship"
     else:
         assert (PORTAL in seed.have) == ("start_with_portal" in on or above), "portal"
         assert SHIP not in seed.have, "ship"
@@ -494,7 +513,8 @@ def check_settings(seed, far, all_starts):
     if "shuffle_world" in on:
         assert "skip_scenes" in on, "scenes hide the box"
         least = min(5, int(seed.settings["start_continents"]) + above)
-        assert len(seed.up) == least or (far and least < len(seed.up) <= least + 1), "continents"
+        assert len(seed.up) == least or (far and least < len(seed.up) <= least + 1 and not seed.gates) or \
+            (far and chosen and SHIP in seed.have and len(seed.up) > least), "continents"
 
 
 # ---- logic ------------------------------------------------------------------
@@ -519,58 +539,68 @@ def needs(region, above):
     return need
 
 
-REACHED = {}    # tile -> tiles in reach with everything
+REACHED = {}    # what Ark has to get around -> tiles in reach
+
+
+def travel(overworld, seed, at, have):
+    there = frozenset({0} | {c & 7 for c in CONTINENTS if c in have})
+    key = at, there, SHIP in have, HUMANS in have, PLANE in have
+    if key not in REACHED:
+        dry = overworld.continent[at[1] * 256 + at[0]] in there
+        REACHED[key] = overworld.travel(at, there, seed.docks if SHIP in have else set(),
+                                        HUMANS in have, PLANE in have) if dry else set()
+    return REACHED[key]
 
 
 def in_reach(overworld, seed, far, have):
     """-> function: can Ark open this place with what he has?"""
     above = seed.start is not None and seed.start.out_map == S.OVERWORLD
-    shut = {m for i, maps in GATES.items() if i not in have for m in maps} if seed.gates else set()
+    at = (seed.start.out_x // 16, seed.start.out_y // 16) if above else None
+    armed = {BOX, CRYSPEAR} <= have
+    if not seed.gates:
+        in_reach.door = None
+        if not far:
+            return lambda p: needs(p.region, above) <= have and (p.region != UNDERWORLD or p.need is None or p.need <= have)
+        seen = travel(overworld, seed, at, have - {HUMANS, PLANE})
+        below = CAVE_DOOR in seen
+        return lambda p: (below and needs(p.region, above) <= have and
+                          (p.region != UNDERWORLD or p.need is None or p.need <= have)) or \
+            ((p.kind, p.key) in SHORE and overworld.at_door(seen, SHORE[p.kind, p.key]))
 
-    def inside(p):
-        """What the area asks for. Where nothing is known, nothing that counts
-        may lie, so it does not matter when that is opened."""
-        if p.need is None:
-            return True
-        if p.region == UNDERWORLD:
-            return p.need <= have
-        if not seed.gates:
-            return True
-        if not SHIP in have or not set(CONTINENTS) <= have:
-            return False
-        home = (seed.start.out_x // 16, seed.start.out_y // 16) if above and not far else CAVE_DOOR
-        by = HUMANS in have, PLANE in have
-        if (home, by) not in inside.seen:
-            inside.seen[home, by] = overworld.travel(home, set(range(6)), seed.docks, *by)
-        seen = inside.seen[home, by]
-        # Not shuffled: each waits in its area.
-        keys = set() if seed.settings["shuffle_key_items"] == "yes" else {
-            i for i, door in KEY_HOME.items() if overworld.at_door(seen, door) and door not in shut} | {CAPE}
-        if SAPPHIRE in keys and TOWERKEY not in keys | have:
-            keys -= {SAPPHIRE, TOPAZ}
-        if CLAWS in keys and ROCSPEAR not in keys | have:
-            keys.discard(CLAWS)
-        if seed.settings["shuffle_key_items"] != "yes" and BELL in keys | have and \
-                overworld.at_door(seen, 418) and 418 not in shut:
-            keys.add(WHISTLE)
-        if RING in keys and overworld.at_door(seen, 539) and 539 not in shut:
-            keys |= {HERB, ANCHOR} if LEAVES in keys | have else {HERB}
-        return p.door not in shut and overworld.at_door(seen, p.door) and p.need <= have | keys
-    inside.seen = REACHED
+    shut = {m for i, maps in GATES.items() if i not in have for m in maps}
+    cave = (seed.portal[0], seed.portal[1] + 1) if seed.portal else CAVE_DOOR
+    seen, below = travel(overworld, seed, at, have) if above else set(), not above
+    if PORTAL in have and (below or cave in seen):
+        seen, below = seen | travel(overworld, seed, cave, have), True
+    safe = below or armed
 
     def door(m):
-        return inside(Place("door", m, SURFACE, "", 0, m, frozenset()))
+        return m not in shut and overworld.at_door(seen, m)
     in_reach.door = door
+    # Not shuffled: each waits in its area.
+    keys = set() if seed.settings["shuffle_key_items"] == "yes" or not safe else {
+        i for i, m in KEY_HOME.items() if door(m)} | ({CAPE} if below else set())
+    if SAPPHIRE in keys and TOWERKEY not in keys | have:
+        keys -= {SAPPHIRE, TOPAZ}
+    if CLAWS in keys and ROCSPEAR not in keys | have:
+        keys.discard(CLAWS)
+    if seed.settings["shuffle_key_items"] != "yes" and BELL in keys | have and safe and door(418):
+        keys.add(WHISTLE)
+    if RING in keys and door(539):
+        keys |= {HERB, ANCHOR} if LEAVES in keys | have else {HERB}
+    rich = below or armed and any(door(m) for m in HUNTING)
 
-    if not far:
-        return lambda p: needs(p.region, above) <= have and inside(p)
-    at = seed.start.out_x // 16, seed.start.out_y // 16
-    there = {0} | {c & 7 for c in CONTINENTS if c in have}
-    seen = overworld.travel(at, there, seed.docks if SHIP in have else set())
-    below = CAVE_DOOR in seen
-    return lambda p: (below and needs(p.region, above) <= have and inside(p)) or \
-        ((p.kind, p.key) in SHORE and SHORE[p.kind, p.key] not in shut and
-         overworld.at_door(seen, SHORE[p.kind, p.key]))
+    def inside(p):
+        if p.region == START:
+            return below
+        if p.region == UNDERWORLD:
+            return below and armed and (p.need is None or p.need <= have | keys)
+        if p.need is None:      # nobody knows, so nothing that counts may lie there
+            return below and needs(SURFACE, above) <= have
+        if not door(p.door) or not p.need <= have | keys:
+            return False
+        return rich if p.kind == "shop" else safe or p.door in PEACE or (p.kind, p.key) in SHORE
+    return inside
 
 
 def spheres(overworld, result, seed, far):
@@ -629,6 +659,10 @@ def verify(rom, overworld, all_starts, all_places, seed):
     alive = seed.settings["shuffle_revivals"] == "yes"
     keys = {i for i in KEYS if gear(seed.settings, i) == i} if seed.settings["shuffle_key_items"] == "yes" else set()
     rounds = spheres(overworld, result, seed, far)
+    if seed.gates and far and seed.settings["random_start"] == "all":
+        first = in_reach(overworld, seed, far, {*seed.have, *seed.up})
+        free = [p for p in result if first(p) and p.kind != "gift" and (p.kind != "shop" or not seed.prices[p.key][1])]
+        assert len(free) >= 3, f"only {len(free)} places at the start"
     got = {p for r in rounds for p in r}
     stars = {STARSTONE} if seed.stars else set()
     assert count[STARSTONE] == (5 if stars else 0), "Starstones"

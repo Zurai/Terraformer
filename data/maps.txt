@@ -650,7 +650,7 @@
 842	Loire - Furniture
 843	Freedom
 844	Freedom - John
-845	Freedom - Sam
+845	Freedom - Bell
 846	Freedom - Children
 847	Freedom - Bar
 848	Freedom - Hotel
@@ -662,8 +662,8 @@
 854	Freedom (Modern)
 855	Freedom (Modern) - John
 856	Freedom (Modern) - John - Room 1
-857	Freedom (Modern) - Sam
-858	Freedom (Modern) - Sam - Room 1
+857	Freedom (Modern) - Bell
+858	Freedom (Modern) - Bell - Room 1
 859	Freedom (Modern) - Children
 860	Freedom (Modern) - Children - Room 1
 861	Freedom (Modern) - Tom
@@ -687,8 +687,8 @@
 879	Freedom (Modern 2)
 880	Freedom (Modern) - John
 881	Freedom (Modern) - John - 1st floor
-882	Freedom (Modern) - Sam
-883	Freedom (Modern) - Sam - 1st floor
+882	Freedom (Modern) - Bell
+883	Freedom (Modern) - Bell - 1st floor
 884	Freedom (Modern) - Child prison
 885	Freedom (Modern) - Child prison - back room
 886	Freedom (Modern) - House

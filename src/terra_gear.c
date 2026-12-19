@@ -14,6 +14,7 @@
 #include "terra_star.h"
 #include "terra_state.h"
 #include "terra_story.h"
+#include "terra_tower.h"
 #include "types.h"
 
 #define VALUES        0x8DBB5Bu     /* 4 bytes each, from item $80 on */
@@ -189,10 +190,31 @@ static void Values(void)
     Put(0x065F, defense < 0 ? 0 : defense);
 }
 
-/* One new item at a time is a find; more are another game being loaded. */
+/* Ark wears what lies in the Box: not before he has it. */
+static bool HasBox(void)
+{
+    return TerraItemCollected(TERRA_ITEM_BOX) != 0;
+}
+
+static void PutOn(int item)
+{
+    const uint32 slot = EQUIPPED + (item >= ARMORS ? 2 : 0);
+    const int worn = Word(slot);
+    if (!item || worn == ELLECAPE || (worn && Value(item) <= Value(worn)))
+        return;
+    Put(slot, item);
+    Values();
+    fprintf(stderr, "[terra] %s put on\n", TerraItemName(item));
+    fflush(stderr);
+}
+
+/* One new item at a time is a find; more are another game being loaded. With
+ * the Box comes the best of what Ark found before it. */
 static void AutoEquip(void)
 {
-    static bool had[0x40];
+    static bool had[0x40], had_box = true;
+    const bool box = HasBox(), opened = box && !had_box;
+    had_box = box;
     int found = 0, lost = 0, item = 0;
     for (int i = 0; i < 0x40; i++) {
         const bool has = TerraInvCount(WEAPONS + i) > 0;
@@ -203,16 +225,14 @@ static void AutoEquip(void)
         lost += had[i] && !has;
         had[i] = has;
     }
-    if (!s_auto || found != 1 || lost || !Is(item))
+    if (!s_auto || !box || found > 1 || lost)
         return;
-    const uint32 slot = EQUIPPED + (item >= ARMORS ? 2 : 0);
-    const int worn = Word(slot);
-    if (worn == ELLECAPE || (worn && Value(item) <= Value(worn)))
-        return;
-    Put(slot, item);
-    Values();
-    fprintf(stderr, "[terra] %s put on\n", TerraItemName(item));
-    fflush(stderr);
+    if (opened) {
+        PutOn(TerraGearBest(false));
+        PutOn(TerraGearBest(true));
+    } else if (found && Is(item)) {
+        PutOn(item);
+    }
 }
 
 static bool s_weapons, s_armor;     /* the seed has them */

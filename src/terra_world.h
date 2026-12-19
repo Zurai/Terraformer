@@ -49,6 +49,8 @@ void TerraWorldSetCave(int x, int y);
 void TerraWorldSetDocks(const TerraDock *docks, int count);
 /* Once per frame. */
 void TerraWorldPoll(int map);
+/* This tile, or the coast it stands at, is under water. */
+bool TerraWorldSunkAt(int x, int y);
 /* Continent of a tile, 0 = none. */
 int TerraWorldContinentAt(int x, int y);
 

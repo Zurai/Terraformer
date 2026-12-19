@@ -26,6 +26,11 @@
  * hurt a high one at all. The game reads the table in the ROM image at every
  * hit, so new numbers there are all it takes. An enemy's own values against
  * the usual ones of its level (kCurve) stay what they are.
+ *
+ * An armour that Ark finds early is far ahead of his level, and all of it counts:
+ * nobody who came down to that level could hurt him. So what came down hits
+ * harder: of the attack A against a defence D something like A * A / (A + D)
+ * gets through, never more than in the game itself. Better armour always helps.
  */
 
 #include "terra_scale.h"
@@ -128,6 +133,23 @@ static bool Beatable(const uint8 *r, int level, const Ark *ark, bool boss)
            Hits(ark->hp, in, 1) >= (boss ? 6 : 5);
 }
 
+/* The attack for that level, strong enough for Ark's defence. */
+static int Attack(int value, int from, int to, const Ark *ark)
+{
+    const int least = Scaled(value, ATTACK, from, to, 0x3FF);
+    const double raw = (to + 7) * least / 8.0, own = (from + 7) * value / 8.0;
+    const double off = (ark->level + 7) * ark->defence / 12 + ark->armour;
+    double through = 0.9 * raw * raw / (raw + off);
+    if (!value || to >= from)
+        return least;
+    if (through > 0.15 * ark->hp)
+        through = 0.15 * ark->hp;
+    if (through > own - off)
+        through = own - off;
+    const int v = (int)((through + off) * 8 / (to + 7) + 0.999);
+    return v < least ? least : v > 0x3FF ? 0x3FF : v;
+}
+
 static int NewLevel(int type, const uint8 *r, const Ark *ark, int mode, int *cap)
 {
     const bool boss = IsBoss(type);
@@ -146,10 +168,10 @@ static void Put(uint8 *p, int v)
     p[1] = (uint8)(v >> 8);
 }
 
-static void PutAttack(uint8 *p, const uint8 *from, int level, int to)
+static void PutAttack(uint8 *p, const uint8 *from, int level, int to, const Ark *ark)
 {
     const int v = Word(from);
-    Put(p, (v & ~0x3FF) | Scaled(v & 0x3FF, ATTACK, level, to, 0x3FF));
+    Put(p, (v & ~0x3FF) | Attack(v & 0x3FF, level, to, ark));
 }
 
 static void Rewrite(const Ark *ark, int mode)
@@ -171,11 +193,11 @@ static void Rewrite(const Ark *ark, int mode)
         Put(rom + 9, Scaled(Word(r + 9), HP, from, to, 9999));
         /* Poor gear must not cost experience as well: by the cap. */
         Put(rom + 11, ToBcd(Scaled(FromBcd(Word(r + 11)), EXP, from, cap, 9999)));
-        PutAttack(rom + 15, r + 15, from, to);
+        PutAttack(rom + 15, r + 15, from, to, ark);
         Put(rom + 17, Scaled(Word(r + 17), DEFENCE, from, to, 0x3FF));
         rom[19] = (uint8)Scaled(r[19], LUCK, from, to, 0xFF);
         for (int i = 20; i < Length(type); i += 5) {
-            PutAttack(rom + i, r + i, from, to);
+            PutAttack(rom + i, r + i, from, to, ark);
             rom[i + 4] = (uint8)Scaled(r[i + 4], LUCK, from, to, 0xFF);
         }
         changed++;

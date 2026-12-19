@@ -135,9 +135,9 @@ int TerraStoryEncode(const char *text, uint8 *out, int max)
 #define GIFT_TEXT_MAX 40
 
 static const struct { uint32 site, text; } kGiftText[] = {
-    {0xC98429, 0x8987A9}, {0xCC806F, 0x8C8142},
+    {0xC98429, 0x8987A6}, {0xCC806F, 0x8C813F},
     {0xCFA6E8, 0x8FA761}, {0xD0A844, 0x90A899}, {0xD0DFC1, 0x90E096},
-    {0xD68324, 0x9684D5}, {0xD7C2DD, 0x97C38D}, {0xD894A3, 0x989814},
+    {0xD68324, 0x9684D5}, {0xD7C2DD, 0x97C38D}, {0xD894A3, 0x989811},
     {0xD39F8F, 0x93A115},
     /* The jewels of Sylvain Castle; Elle and Columbus: terra_quest.c. */
     {0xD1A42A, 0x91A492}, {0xD1A4CE, 0x91A52E}, {0xD1A5F1, 0x91A650},
@@ -159,8 +159,13 @@ void TerraStoryGiftTexts(void)
             memcpy(p, saved[i], saved_len[i]);
         saved_len[i] = 0;
         if (!TerraSeedGift(kGiftText[i].site, &item) || ((item = TerraGearNext(item)) & 0xC000) ||
-            item == RomPtr(kGiftText[i].site)[2] || memcmp(p, kStart, sizeof kStart) != 0)
+            item == RomPtr(kGiftText[i].site)[2])
             continue;
+        if (memcmp(p, kStart, sizeof kStart) != 0) {
+            fprintf(stderr, "[terra] gift text: unexpected bytes at $%06X, left alone\n", (unsigned)kGiftText[i].text);
+            fflush(stderr);
+            continue;
+        }
         int room = 0;
         while (room < GIFT_TEXT_MAX && p[room] != 0xD4)
             room++;
@@ -298,12 +303,15 @@ static const RomPatch kRemarks[] = {
     {"radio", 0x93ABAAu, 6, {0x02, 0x1B, 0xFB, 0xAE, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"acid", 0x91AA6Cu, 6, {0x02, 0x1B, 0x75, 0xAA, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"dragon's eye", 0x91AB43u, 6, {0x02, 0x1B, 0x3E, 0xAC, 0x02, 0x1F}, {0x80, 0x28, 0xEA, 0xEA, 0xEA, 0xEA}},
-    /* Towers. 1: the wisp opens the way by itself, the figure at the top says
-     * nothing before and after the fight. 2-4: nor do the others; 5: straight
+    /* Towers. 1: the wisp opens the way by itself (its scene from the door on,
+     * without the camera), the figure at the top says nothing before and after
+     * the fight. 2-4: nor do the others; 5: straight
      * from the Shadowkeeper to the way out (BRA past both texts). */
     {"tower 1, wisp", 0x9092C4u, 13,
      {0x02, 0x08, 0x0B, 0x81, 0xD1, 0x92, 0x02, 0x21, 0x6B, 0x93, 0x4C, 0xB8, 0xF8},
-     {0x02, 0x07, 0x0B, 0x81, 0x02, 0x07, 0x82, 0x82, 0x02, 0x07, 0x83, 0x82, 0xEA}},
+     {0x02, 0x07, 0x0B, 0x81, 0x02, 0x08, 0x82, 0x82, 0xD1, 0x92, 0x4C, 0xD8, 0x92}},
+    {"tower 1, door", 0x9092E0u, 6, {0x02, 0x21, 0x00, 0x00, 0x02, 0xDF}, {0x02, 0xC1, 0x1E, 0x00, 0x80, 0x20}},
+    {"tower 1, door open", 0x909349u, 3, {0x02, 0xC1, 0x3C}, {0x4C, 0xD1, 0x92}},
     {"tower 1, figure", 0x9094F8u, 6, {0x02, 0x1B, 0x08, 0x95, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"tower 1, voice", 0x909675u, 6, {0x02, 0x1B, 0xC1, 0x96, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"tower 2, figure", 0x909C40u, 6, {0x02, 0x1B, 0x54, 0x9C, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
@@ -311,6 +319,16 @@ static const RomPatch kRemarks[] = {
     {"tower 4, voice", 0x90A311u, 6, {0x02, 0x1B, 0x24, 0xA3, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"tower 5, figure", 0x90A144u, 6, {0x02, 0x1B, 0x8A, 0xA1, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"tower 5, end", 0x90A6F6u, 6, {0x02, 0x1B, 0x0F, 0xA7, 0x02, 0x1F}, {0x80, 0x0A, 0xEA, 0xEA, 0xEA, 0xEA}},
+    /* Kumari in Lhasa: just the gift. The text in the place of his greeting opens
+     * the window and goes on with "obtained"; or it is the one for a full pack. */
+    {"Kumari, greeting", 0x8985ADu, 6, {0x02, 0x1B, 0x59, 0x86, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    {"Kumari, gift", 0x8985C0u, 4, {0x02, 0x1B, 0x41, 0x87}, {0x02, 0x1B, 0x59, 0x86}},
+    {"Kumari, gift later", 0x8985EFu, 4, {0x02, 0x1B, 0x3B, 0x87}, {0x02, 0x1B, 0x59, 0x86}},
+    {"Kumari, no room", 0x8985CCu, 4, {0x02, 0x1B, 0xFD, 0x86}, {0x02, 0x1B, 0xF7, 0x86}},
+    {"Kumari, text", 0x898659u, 6, {0xC4, 0x01, 0xDA, 0xE5, 0x4B, 0x46}, {0xC4, 0x01, 0xDA, 0xCB, 0xA6, 0x87}},
+    /* Bell in Freedom: no question, at once what he says to who forgot. */
+    {"Bell", 0x8BAC61u, 6, {0x02, 0x1B, 0x73, 0xB1, 0x02, 0x1F}, {0x02, 0x07, 0x02, 0x82, 0x80, 0x1E}},
+    {"Bell, text", 0x8BB39Fu, 4, {0xD5, 0xCB, 0x27, 0xB3}, {0xD3, 0xCB, 0x27, 0xB3}},
     {"roofs", 0x91AB76u, 6, {0x02, 0x1B, 0xE6, 0xAC, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
 };
 
@@ -325,6 +343,29 @@ static bool Patch(const RomPatch *r, bool on)
     }
     memcpy(p, on ? r->ours : r->vanilla, r->len);
     return on;
+}
+
+/* Texts that get shorter with the scenes. */
+static const struct { uint32 addr; const char *text; } kShort[] = {
+    {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!"},     /* Amanda */
+};
+#define SHORTS (int)(sizeof kShort / sizeof kShort[0])
+
+static void ShortTexts(bool on)
+{
+    static uint8 saved[SHORTS][64];
+    static int len[SHORTS];
+    for (int i = 0; i < SHORTS; i++) {
+        uint8 *p = RomPtr(kShort[i].addr), code[64];
+        memcpy(p, saved[i], (size_t)len[i]);
+        len[i] = 0;
+        const int n = on ? TextEncode(kShort[i].text, code, sizeof code) : 0;
+        if (n < 1 || n > TextLength(p))
+            continue;
+        memcpy(saved[i], p, (size_t)n);
+        memcpy(p, code, (size_t)n);
+        len[i] = n;
+    }
 }
 
 /* ---- text of chests with randomizer-only items -------------------------- */
@@ -495,6 +536,7 @@ static void RemarksSkip(void)
         0x17E,          /* Dryvale, $97:82D2 */
         0x046,          /* Gobi: sand storm, $89:B582 */
         0x142, 0x143,   /* Louran by night: "walking corpses", the scarf, $93:8540, $93:8603 */
+        0x04F,          /* Lhasa: the monk who announces Meihou, $89:9262 */
         0x299,          /* Norfest: "something is trailing me", $91:81BC */
         0x140,          /* Storkolm: the village, the wolves; they come all the same, $91:8A8B */
         0x168,          /* Great Lakes Cavern: the shadow, $91:BB53 */
@@ -516,11 +558,27 @@ static void RemarksSkip(void)
             TerraSetFlag(kFlags[i], true);
 }
 
+/* What follows by itself once something is done. Amanda in Nirlake heard what
+ * Bell has to say: his thanks wait at his house, he is neither asked what she
+ * said nor fetched from the pub. Kumari gave his item: Meihou is with him
+ * already, no monk announces him. */
+static void QuestsSkip(void)
+{
+    static const struct { int done, next[2]; } kNext[] = {
+        {0x203, {0x204, 0x207}}, {0x049, {0x04B, 0x04C}},
+    };
+    for (unsigned i = 0; i < sizeof kNext / sizeof kNext[0]; i++)
+        for (int k = 0; TerraFlag(kNext[i].done) && k < 2; k++)
+            if (!TerraFlag(kNext[i].next[k]))
+                TerraSetFlag(kNext[i].next[k], true);
+}
+
 static void CrystaSkip(void)
 {
     if (!TerraFlag(FLAG_WOKE_UP))
         return;
     RemarksSkip();
+    QuestsSkip();
     if (!TerraFlag(FLAG_CHESTS))
         TerraSetFlag(FLAG_CHESTS, true);
     WayOutSkip();
@@ -647,6 +705,7 @@ void TerraStoryInit(void)
     Patch(&kElle, TerraSeedSkipIntro());
     for (unsigned i = 0; i < sizeof kRemarks / sizeof kRemarks[0]; i++)
         Patch(&kRemarks[i], TerraSeedSkipCrysta());
+    ShortTexts(TerraSeedSkipCrysta());
     RoomPatch();
 }
 

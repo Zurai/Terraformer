@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 /* Raise whenever the same seed name would give another result than before. */
-#define TERRA_RANDO_VERSION 18
+#define TERRA_RANDO_VERSION 19
 
 enum { TERRA_PRICES_RANDOM, TERRA_PRICES_FAIR, TERRA_PRICES_ORIGINAL };
 enum { TERRA_BOMBS_OFF, TERRA_BOMBS_TOGETHER, TERRA_BOMBS_SINGLE };
@@ -35,6 +35,7 @@ typedef struct TerraRandoSettings {
     bool shuffle_world;     /* towers, continents, portal, box */
     bool shuffle_revivals;  /* plants, birds, wind, animals, humans (terra_revive.h) */
     bool shuffle_key_items; /* kKeyItem: Giant Leaves, Holy Seal, ... */
+    bool shuffle_quest_items;   /* Mushroom, Red Scarf, ...: needed by nobody but their quests */
     bool progressive_weapons, progressive_armor;    /* each is the next better one (terra_gear.h) */
     bool strong_weapons;    /* what is better than the RocSpear breaks its rocks, too */
     int starstones;         /* 0-5: so many open the airship (terra_star.h); 0: no goal */

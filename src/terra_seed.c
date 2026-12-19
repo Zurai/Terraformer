@@ -378,12 +378,13 @@ int TerraSeedStars(void)
     return s_stars;
 }
 
-int TerraSeedGate(int map)
+unsigned TerraSeedGate(int map)
 {
+    unsigned deeds = 0;
     for (int i = 0; i < s_gate_count; i++)
         if (s_gate_map[i] == map)
-            return s_gate_event[i];
-    return 0;
+            deeds |= 1u << s_gate_event[i];
+    return deeds;
 }
 
 TerraPlaceKind TerraSeedPlacedAt(uint16 want, int *key)

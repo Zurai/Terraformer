@@ -266,13 +266,15 @@ void TerraReviveGift(uint32 site)
  *
  * $81:8000 + 2 * map -> entries of 12 bytes: x, y, w, h, destination, ...; a
  * destination from $8000 on points to alternatives of 10 bytes: flag,
- * destination, ... ($FFFF ends). An entrance of width 0 leads nowhere. */
+ * destination, ... ($FFFF ends). An entrance of width 0 leads nowhere: so are
+ * those that wait for a deed, and those on sunken land, which the ship sails
+ * over. */
 #define EXIT_TABLE   0x818000u
-#define MAX_GATES    64
+#define MAX_GATES    160
 #define OW_TILE_X    0x0962u
 #define OW_TILE_Y    0x0964u
 
-static struct { uint8 *entry; uint8 w; int deed; bool shut, seen; } s_gate[MAX_GATES];
+static struct { uint8 *entry; uint8 w; unsigned deeds; int missing; bool seen; } s_gate[MAX_GATES];
 static int s_gates;
 
 /* Alternatives that go by a flag of ours: each leads away from places that
@@ -308,31 +310,31 @@ static void GatesFind(void)
             PutWord(s_turn[i], kTurn[i].flag);
         s_turn[i] = NULL;
     }
-    if (!s_on)
+    if (!s_on && !TerraSeedTowerCount())
         return;
     uint8 *e = RomPtr(0x810000u | (unsigned)Word(RomPtr(EXIT_TABLE + 2 * MAP_OVERWORLD)));
     for (; *e != 0xFF; e += 12) {
-        int deed = 0;
+        unsigned deeds = 0;
         const int dest = Word(e + 4);
         if (dest < 0x8000) {
-            deed = TerraSeedGate(dest);
+            deeds = TerraSeedGate(dest);
         } else {
             for (uint8 *a = RomPtr(0x810000u | (unsigned)dest); Word(a) != 0xFFFF; a += 10) {
-                if (!deed)
-                    deed = TerraSeedGate(Word(a + 2));
-                for (int i = 0; i < TURNS; i++)
+                if (!deeds)
+                    deeds = TerraSeedGate(Word(a + 2));
+                for (int i = 0; s_on && i < TURNS; i++)
                     if (Word(a + 2) == kTurn[i].dest && Word(a) == kTurn[i].flag)
                         s_turn[i] = a;
                 if (!Word(a))
                     break;
             }
         }
-        if (deed && s_gates < MAX_GATES) {
+        if (s_gates < MAX_GATES) {
             s_gate[s_gates].entry = e;
             s_gate[s_gates].w = e[2];
-            s_gate[s_gates].deed = deed;
-            s_gate[s_gates].seen = deed != HUMANS || dest == MAP_LAKES || dest == MAP_TOWER || dest == MAP_ASTARICA;
-            s_gate[s_gates++].shut = false;
+            s_gate[s_gates].deeds = deeds;
+            s_gate[s_gates].seen = !(deeds >> HUMANS & 1) || dest == MAP_LAKES || dest == MAP_TOWER || dest == MAP_ASTARICA;
+            s_gate[s_gates++].missing = 0;
         }
     }
     for (int i = 0; i < TURNS; i++)
@@ -358,14 +360,18 @@ static void GatesPoll(int map)
     const int x = g_ram[OW_TILE_X], y = g_ram[OW_TILE_Y];
     bool on_gate = false;
     for (int i = 0; i < s_gates; i++) {
-        s_gate[i].shut = !TerraFlag(kDeed[s_gate[i].deed].flags[0]);
+        int missing = 0;
+        for (int n = TERRA_REVIVALS; n >= 1; n--)
+            if ((s_gate[i].deeds >> n & 1) && !TerraFlag(kDeed[n].flags[0]))
+                missing = n;
+        s_gate[i].missing = missing;
         const uint8 *e = s_gate[i].entry;
-        s_gate[i].entry[2] = s_gate[i].shut ? 0 : s_gate[i].w;
-        if (map == MAP_OVERWORLD && s_gate[i].shut && x >= e[0] && x < e[0] + s_gate[i].w &&
+        s_gate[i].entry[2] = missing || TerraWorldSunkAt(e[0], e[1]) ? 0 : s_gate[i].w;
+        if (map == MAP_OVERWORLD && missing && x >= e[0] && x < e[0] + s_gate[i].w &&
             y >= e[1] && y < e[1] + e[3]) {
             on_gate = true;
             if (told != (y << 8 | x) && s_gate[i].seen && !TerraWorldHiddenAt(x, y))
-                TerraMsgHint(kDeed[s_gate[i].deed].missing, 4000);
+                TerraMsgHint(kDeed[missing].missing, 4000);
             told = y << 8 | x;
         }
     }
@@ -444,7 +450,7 @@ static void TownsWait(void)
         const char *message;
     } kTown[] = {
         {{0x415}, 0x010, {0}, "Litz will grow once its old chest is open"},
-        {{0x404}, 0, {0x54}, "Freedom will grow once Sam's crystal is taken"},
+        {{0x404}, 0, {0x54}, "Freedom will grow once Bell's crystal is taken"},
         {{0x405}, 0, {0x54, 0x4E}, "Freedom will grow again once Tom's crystal is taken"},
         {{0x0EB, 0x3B6, 0x413, 0x0EC, 0x414}, 0x011, {0}, "Nirlake will change once its old chest is open"},
     };
@@ -500,6 +506,8 @@ void TerraRevivePoll(void)
     /* As the continents: while the overworld is not on screen. */
     if (map != MAP_OVERWORLD && map != MAP_FLIGHT)
         TownsHide();
+    if (map > 1)
+        GatesPoll(map);
     if (!s_on || map <= 1)
         return;
     for (int n = 1; n <= TERRA_REVIVALS; n++) {
@@ -522,5 +530,4 @@ void TerraRevivePoll(void)
     LouranPoll(map, prev);
     CastlePoll();
     TownsWait();
-    GatesPoll(map);
 }

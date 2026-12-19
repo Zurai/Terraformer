@@ -248,7 +248,7 @@ static void TourStep(int now, int stable_frames)
         return;
     static bool flags_set;
     if (!flags_set) {
-        /* TERRA_SET_FLAGS=074,1AF: set these flags (hex) right before the
+        /* TERRA_SET_FLAGS=074,1AF: set these flags (hex; -074: clear it) right before the
          * first warp, i.e. after a save state was loaded. */
         flags_set = true;
         const char *f = getenv("TERRA_SET_FLAGS");
@@ -257,9 +257,9 @@ static void TourStep(int now, int stable_frames)
             long flag = strtol(f, &e, 16);
             if (e == f)
                 break;
-            TerraSetFlag((int)flag, true);
+            TerraSetFlag((int)labs(flag), flag >= 0);
             if (s_log) {
-                fprintf(s_log, "# tour: flag %03lX set\n", flag);
+                fprintf(s_log, "# tour: flag %03lX %s\n", labs(flag), flag < 0 ? "cleared" : "set");
                 fflush(s_log);
             }
             f = *e ? e + 1 : e;
