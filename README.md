@@ -1,115 +1,174 @@
-# Terranigma Recomp
+# Terranigma Randomizer
 
-A native recompilation of **Terranigma** (EUR), built on
-[snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp).
+A randomizer for **Terranigma** (Super Nintendo, European English version) that
+runs as a native Windows program. It is not a ROM patch: the program runs your
+own ROM and builds the randomizer into it, with an in-game menu, item and
+location trackers and seeds that are made inside the game.
 
+Built on [snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp).
 
+> **Early test version.** Expect bugs and rough edges. The logic is checked by
+> tools over thousands of seeds, but much less by hand.
 
+> **You need your own copy of the game.** No ROM is included, neither here nor
+> in any release. This project is not affiliated with Square Enix or Quintet.
 
+## Requirements
 
-> **You must legally own a copy of the game.** No ROM data is distributed with
-> this project, in the repository or in any release. The recompiled C is
-> generated locally from your own copy and is never committed.
+- Windows 10 or 11, 64 bit, with OpenGL
+- Your own ROM of **Terranigma (Europe)**, the English version
 
-## Status
+  | | |
+  |---|---|
+  | Size | 4 MiB, without a copier header |
+  | CRC32 | `974523ff` |
+  | SHA-256 | `93ba50d853e98e1ca227a2ca72389c0e3ac18d6b50c946b3f618c16c2d3edd38` |
 
-Scaffolded on 2026-12-13 — **not yet a working port.** The layout, build,
-regeneration pipeline, CI, and packaging are wired up; the game does not run
-until the host work in `src/game_rtl.c` is done. See
-[Porting from here](#porting-from-here).
+  Other versions (German, French, Spanish, Japanese, hacks) are refused.
+- A controller or a keyboard
 
-## ROM identity
+## Quick start
 
-| | |
-|---|---|
-| File | `Terranigma (Europe).sfc` |
-| Publisher | — |
-| Developer | — |
-| Year | — |
-| Mapping | hirom |
-| Region | EUR (Europe) |
-| Coprocessor | none |
-| CRC32 | `974523ff` |
-| SHA-256 | `93ba50d853e98e1ca227a2ca72389c0e3ac18d6b50c946b3f618c16c2d3edd38` |
+1. Download `terranigma-randomizer-<version>-windows-x64.zip` from
+   [Releases](../../releases) and unpack it into a folder you can write to
+   (not `Program Files`).
+2. Start `TerranigmaSNESRecomp.exe`. The program is not signed, so Windows
+   SmartScreen may ask: *More info*, then *Run anyway*.
+3. In the launcher, click **Browse For ROM**, pick your ROM and click **Play**.
+   The ROM is remembered for the next start.
+4. In the game, press Start at the title and choose an empty save slot. The
+   **Select Game** screen appears: pick **Randomizer** (or Normal for the
+   unchanged game) and press A.
+5. Enter a name and play.
 
-`tools/regen.sh` refuses to run against anything else, so a mismatched
-revision fails immediately instead of producing subtly wrong output.
+To change the randomizer settings, do it **before** step 4: open the menu
+(**Insert**, the key left of `1`, or the right stick button) and go to
+*Randomizer > New games*. Every save keeps its own seed and settings. To play
+the same game as someone else (e.g. for a race), use the same version, seed
+name and settings.
 
-## Build
+## The goal
+
+Find the Starstones (five by default), hold them up in front of the skulls in
+Dryvale, then use the last switch in the Labtower: the airship takes Ark to the
+finale. The number of Starstones can be changed, and the way through Dryvale can
+be skipped.
+
+## Controls
+
+| Game button | Keyboard | Controller |
+|---|---|---|
+| D-pad | Arrow keys | D-pad or left stick |
+| A / B | X / Z | as on the SNES |
+| X / Y | S / A | as on the SNES |
+| L / R | C / V | L1 / R1 |
+| Start / Select | Enter / Right Shift | Start / Back |
+
+| Hotkey | Keyboard | Controller |
+|---|---|---|
+| Menu | Insert or the key left of `1` | right stick button |
+| Save state menu | Home | left stick button, or Select + R |
+| Bug report | Delete | free to assign |
+| Rewind | F12 | Select + right stick button |
+| Fast forward (hold) | Tab | |
+| Load / save state 1-10 | F1-F10 / Shift+F1-F10 | |
+| Full screen | Alt+Enter | |
+
+All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
+*Settings > Controls*.
+
+## Features
+
+### Randomizer
+
+- **Seeds are made in the game**, with a spoiler log (*Randomizer > This game*)
+- **Shuffled**: chests, tower rewards, Magirock crystals, NPC gifts, shops
+- **The world as items**: the continents rise from the sea when found; the
+  portal between Underworld and surface, the box (the game's menu), the ship and
+  the airplane have to be found
+- **Revivals as items**: plants, birds, wind, animals and humans; what they
+  would open stays closed until then
+- **Key items** in the pool, from the Giant Leaves to the Sewer Key
+- **Random start**: begin at one of many places of the world
+- **Shopsanity** (on by default): every weapon and armor for sale is a check,
+  optionally all rings and pins of the magic shops; random, fair or original
+  prices
+- **Progressive weapons and armor** (optional)
+- **Enemy scaling** to Ark's level and gear
+- **Time Bombs** as items (optional, all seven at once or one by one)
+- **Shorter game**: scenes at the start are skipped, all towers are open, a
+  short ending with statistics
+
+### Trackers
+
+- **Location tracker** beside the picture: what can be reached right now, by
+  area. Click a place to skip it.
+- **Item tracker** with the game's own icons
+
+Switch them on under *Randomizer > Location tracker* and *Item tracker*.
+
+### Comfort
+
+- In-game menu with search, for mouse, keyboard or controller
+- Save states with preview, rewind, fast forward
+- Put on better weapons and armor automatically, no text box at level up
+- Less slowdown (on by default; fights that lagged on the console get faster
+  and harder)
+- Ark wears the colors of his armor, or colors of your choice
+- *Go to Crysta* and *Go to the start* if you are stuck
+
+## Reporting bugs
+
+Press **Delete** (or *Dev Tools > Logs > Report a bug*). The game pauses, you
+describe what happened and press Enter. A folder appears in `bugs\` with your
+text, a screenshot, version, seed, place, inventory, a save state and a memory
+dump.
+
+Open an issue with the contents of `report.md` and the screenshot. Don't post
+`state.sav` or `wram.bin` publicly, they contain data of the game; send them
+directly if asked.
+
+## Updating
+
+Unpack the new version into a new folder and copy over `saves\`, `seeds\`,
+`rom.cfg`, `config.ini`, `keybinds.ini` and `randomizer.ini`. Save states may
+not load across versions; the saves made in the game do.
+
+## Known limits
+
+- The European game runs with 60 Hz timing instead of the original 50 Hz, so it
+  is faster than on a PAL console
+- Windows only
+- A complete run with all of the newest options has not been played yet
+- The developer tools (*Dev Tools*: save editor, warp) can break a save
+
+## Building from source
+
+For developers. Needs Git, Python 3.11+, MinGW-w64 GCC with CMake and Ninja
+(MSYS2) and Rust (GNU toolchain).
 
 ```sh
 git submodule update --init --recursive
-bash tools/regen.sh --rom /path/to/Terranigma (Europe).sfc
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+bash tools/regen.sh --rom "/path/to/Terranigma (Europe).sfc"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
+bash scripts/package_windows.sh build
 ```
 
-The ROM does not have to live in the repository — keeping it on your own
-drive is the better habit, and `SNESRECOMP_ROM` sets the path once for a
-shell. Without either, `tools/regen.sh` finds `Terranigma (Europe).sfc` at the repo root,
-then the path the setup wizard recorded in `rom.cfg`; `.gitignore` blocks
-both from ever being committed.
-
-`tools/regen.sh` verifies the ROM, generates `src/gen/*.c`, and re-syncs
-`recomp/funcs.h`. Re-run it whenever you change anything under `recomp/`.
-
-## Run
-
-```sh
-./build/TerranigmaSNESRecomp                     # launcher picks the ROM
-./build/TerranigmaSNESRecomp /path/to/Terranigma (Europe).sfc # or name it and skip the launcher
-```
-
-With no ROM on the command line the build opens the recomp-ui launcher: a ROM
-picker with a verification badge, plus display / audio / input settings. Your
-choice is cached in `rom.cfg` beside the executable, so the next launch opens
-on it and "Skip launcher on boot" makes it immediate. If the launcher is not
-built in (`--no-recomp-ui`), the host falls back to a native file picker.
-
-Either way the ROM is checked against the digests above before anything boots
-— a dump that could not have produced this build is refused at the door rather
-than mis-executing ten frames in.
-
-## Layout
+`tools/regen.sh` writes `src/gen/` from your ROM; it is never committed. Only
+two tiny interrupt routines are translated ahead of time, everything else of the
+game is run from your ROM while you play.
 
 | Path | What lives there |
 |---|---|
-| `recomp/` | Analysis input: `bank*.cfg`, `symbols.toml`, generated `funcs.h` |
-| `rom_identity.txt` | ROM digests — read by the build, `tools/regen.sh` and CI |
-| `src/` | Host code you own: `main.c`, `game_rtl.c` |
-| `src/gen/` | Generated C. Never committed — regenerate locally |
-| `snesrecomp/` | Framework submodule (owns `lib/recomp-net`, `lib/retcomm-rbengine`) |
-| `tools/` | `regen.sh` — the ROM → C pipeline |
-| `scripts/` | `package_release.sh` — player-facing zip |
-| `framework_pins.txt` | Exact framework commits this project was scaffolded against |
-
-## Porting from here
-
-The scaffold stops where the game-specific work starts. In rough order:
-
-1. **Make it boot.** `src/game_rtl.c` holds the frame driver. It starts on
-   the framework's beam-aligned driver (`snesrecomp/runner/src/beam_frame_driver.h`):
-   one frame per PPU field, interrupts taken where the beam latches them,
-   the field rasterized from the raster journal. A title whose main loop it
-   does not fit replaces those calls with its own driver.
-2. **Name things.** Add entries to `recomp/symbols.toml` as you identify
-   routines, then re-run `tools/regen.sh`. Set `emit = true` to promote one
-   into ahead-of-time analysis; leave it false to keep it interpreted.
-   Regen synchronizes the marked blocks in each bank cfg, creating missing
-   configs. Only proven variants become AOT code. See `recomp/README.md`.
-3. **Resolve dispatch misses.** After every run, deal with unresolved
-   indirect targets before anything else — they are the reason a port
-   diverges, and they are cheap to fix early.
-4. **Never synthesise a result** to get past uncovered code, and never edit
-   `src/gen/` by hand. Fix the config or the framework and regenerate.
-
-## Multiplayer
-
-Single player.
+| `src/terra_*` | randomizer, menu and trackers |
+| `recomp/` | analysis input and hook points |
+| `tools/rando/` | seed generator tools and checks |
+| `tools/re/` | reverse engineering scripts |
 
 ## License
 
-This project's own source is under the license in `LICENSE`. The framework
-carries its own terms — see `snesrecomp/LICENSE` and
-`snesrecomp/THIRD_PARTY_ATTRIBUTION.md`. Neither covers the game data, which
-is not distributed here.
+The source of this project is under the [PolyForm Noncommercial License
+1.0.0](LICENSE): free to use and change, not for commercial use. The licenses of
+the parts it is built from are in the `licenses` folder of a release. None of
+them covers the game.
