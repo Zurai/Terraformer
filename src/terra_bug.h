@@ -5,14 +5,12 @@
  * Bug reports (the text field is in src/terra_ui.cpp): each one is a folder
  * bugs/<date>_<time>/ next to the program with
  *
- *   report.md       the text, then where and with what it happened
+ *   report.json     the text, and where and with what it happened
  *   screenshot.png  the picture of the game, without the overlay
  *   state.sav       a save state of that moment
  *   wram.bin        the 128 KiB of work RAM
  *   seed.txt        the seed, if one is loaded
  *   randomizer.ini  the settings
- *
- * and a line in bugs/index.md, the list of all of them.
  */
 
 #include <stddef.h>

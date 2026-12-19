@@ -124,7 +124,7 @@ describe what happened and press Enter. A folder appears in `bugs\` with your
 text, a screenshot, version, seed, place, inventory, a save state and a memory
 dump.
 
-Open an issue with the contents of `report.md` and the screenshot. Don't post
+Open an issue, describe the bug and attach `report.json` and the screenshot. Don't post
 `state.sav` or `wram.bin` publicly, they contain data of the game; send them
 directly if asked.
 

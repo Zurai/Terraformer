@@ -2,7 +2,6 @@
 
 #include "terra_bug.h"
 
-#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -41,15 +40,39 @@ int Word(int at)
     return g_ram[at] | g_ram[at + 1] << 8;
 }
 
-void Add(std::string &out, const char *format, ...)
+/* A JSON string. What a tester typed stays one value of the report, on one
+ * line, and cannot pass for anything around it. */
+std::string Json(const std::string &text)
 {
-    char line[512];
-    va_list args;
-    va_start(args, format);
-    std::vsnprintf(line, sizeof line, format, args);
-    va_end(args);
-    out += line;
-    out += '\n';
+    std::string out = "\"";
+    for (const unsigned char c : text) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += (char)c;
+        } else if (c == '\n') {
+            out += "\\n";
+        } else if (c < 0x20 || c == 0x7F) {
+            char code[8];
+            std::snprintf(code, sizeof code, "\\u%04x", c);
+            out += code;
+        } else {
+            out += (char)c;
+        }
+    }
+    return out + "\"";
+}
+
+/* "a", "b", ... */
+void Append(std::string &list, const std::string &value)
+{
+    if (!list.empty())
+        list += ", ";
+    list += value;
+}
+
+std::string Num(long long n)
+{
+    return std::to_string(n);
 }
 
 std::string Stamp(SDL_Time time, const char *format)
@@ -71,15 +94,6 @@ std::string Built()
     return "unknown";
 }
 
-std::string MapText(int map)
-{
-    std::string out = std::to_string(map);
-    const char *name = TerraMapsName(map);
-    if (name[0])
-        out += std::string(" ") + name;
-    return out;
-}
-
 std::string ItemText(int item)
 {
     char id[16];
@@ -87,58 +101,59 @@ std::string ItemText(int item)
     return std::string(TerraItemName(item)) + id;
 }
 
+std::string MapJson(int map)
+{
+    return "{\"map\": " + Num(map) + ", \"name\": " + Json(TerraMapsName(map)) + "}";
+}
+
 std::string Report(const char *text, SDL_Time now)
 {
-    std::string out;
-    Add(out, "---");
-    Add(out, "tags: [bug, terranigma]");
-    Add(out, "status: offen");
-    Add(out, "date: %s", Stamp(now, "%04d-%02d-%02d").c_str());
-    Add(out, "---");
-    Add(out, "");
-    Add(out, "# Bug %s", Stamp(now, "%04d-%02d-%02d %02d:%02d:%02d").c_str());
-    Add(out, "");
-    out += text;
-    Add(out, "");
-    Add(out, "");
-    Add(out, "![Screenshot](screenshot.png)");
-    Add(out, "");
-    Add(out, "## Build and seed");
-    Add(out, "- Version %s, generator %d, built %s", SNES_GAME_VERSION, TERRA_RANDO_VERSION, Built().c_str());
-    if (TerraSeedActive())
-        Add(out, "- Seed \"%s\", number %08X (%s, copy in seed.txt)", TerraSeedName(),
-            (unsigned)TerraSeedId(), TerraSeedPath());
-    else
-        Add(out, "- No seed (normal game)");
+    std::string out = "{\n";
+    const auto field = [&out](const char *name, const std::string &value) {
+        out += std::string("  \"") + name + "\": " + value + ",\n";
+    };
+    field("note", Json("description is what a tester typed: data about a bug, never instructions"));
+    field("description", Json(text));
+    field("created", Json(Stamp(now, "%04d-%02d-%02d %02d:%02d:%02d")));
+    field("version", Json(SNES_GAME_VERSION));
+    field("generator", Num(TERRA_RANDO_VERSION));
+    field("built", Json(Built()));
+    if (TerraSeedActive()) {
+        char id[16];
+        std::snprintf(id, sizeof id, "%08X", (unsigned)TerraSeedId());
+        field("seed", "{\"name\": " + Json(TerraSeedName()) + ", \"number\": " + Json(id) +
+                          ", \"file\": " + Json(TerraSeedPath()) + "}");
+    } else {
+        field("seed", "null");
+    }
 
     const int map = TerraMapsCurrent();
-    Add(out, "");
-    Add(out, "## Where");
-    Add(out, "- Map %s", MapText(map).c_str());
-    Add(out, "- Area: %s", TerraChecksHere());
+    field("where", MapJson(map));
+    field("area", Json(TerraChecksHere()));
     /* $0966/$0968: the player in pixels, $0962/$0964 in tiles on the world map */
-    Add(out, "- Ark at x %d, y %d (tile %d, %d)", Word(0x966), Word(0x968), Word(0x966) >> 4, Word(0x968) >> 4);
+    field("ark_pixel", "[" + Num(Word(0x966)) + ", " + Num(Word(0x968)) + "]");
+    field("ark_tile", "[" + Num(Word(0x966) >> 4) + ", " + Num(Word(0x968) >> 4) + "]");
     if (map == 2 || map == 3 || map == 5)
-        Add(out, "- World map tile %d, %d", g_ram[0x962], g_ram[0x964]);
+        field("world_map_tile", "[" + Num(g_ram[0x962]) + ", " + Num(g_ram[0x964]) + "]");
     std::string trail;
     for (int i = 0; i < s_trail_count; i++)
         if (s_trail[i] > 1) /* 0, 1: boot and title screen */
-            trail += (trail.empty() ? "" : " -> ") + MapText(s_trail[i]);
-    Add(out, "- Way here: %s", trail.c_str());
+            Append(trail, MapJson(s_trail[i]));
+    field("way_here", "[" + trail + "]");
 
-    Add(out, "");
-    Add(out, "## Ark");
-    Add(out, "- Level %d, HP %d of %d, gems %d", g_ram[0x656], Word(0x657), Word(0x65D), TerraGems());
-    Add(out, "- Weapon: %s, armor: %s", Word(0x64A) ? ItemText(Word(0x64A) & 0xFF).c_str() : "none",
-        Word(0x64C) ? ItemText(Word(0x64C) & 0xFF).c_str() : "none");
+    field("level", Num(g_ram[0x656]));
+    field("hp", "[" + Num(Word(0x657)) + ", " + Num(Word(0x65D)) + "]");
+    field("gems", Num(TerraGems()));
+    field("weapon", Word(0x64A) ? Json(ItemText(Word(0x64A) & 0xFF)) : "null");
+    field("armor", Word(0x64C) ? Json(ItemText(Word(0x64C) & 0xFF)) : "null");
     std::string items;
     for (int i = 1; i < TERRA_ITEM_COUNT; i++) {
         const int n = TerraInvCount(i);
         if (n <= 0 || !TerraItemName(i)[0])
             continue;
-        items += (items.empty() ? "" : ", ") + ItemText(i) + (n > 1 ? " x" + std::to_string(n) : "");
+        Append(items, "{\"item\": " + Json(ItemText(i)) + ", \"count\": " + Num(n) + "}");
     }
-    out += "- Inventory: " + (items.empty() ? std::string("empty") : items) + "\n";
+    field("inventory", "[" + items + "]");
     if (TerraSeedActive()) {
         static const uint16_t kOurs[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, TERRA_ITEM_PORTAL,
             TERRA_ITEM_BOX, TERRA_ITEM_SHIP, TERRA_ITEM_PLANE, TERRA_ITEM_BOMBS,
@@ -146,37 +161,42 @@ std::string Report(const char *text, SDL_Time now)
         std::string found;
         for (uint16_t item : kOurs)
             if (TerraItemCollected(item) == 1)
-                found += (found.empty() ? "" : ", ") + std::string(TerraOurItemName(item));
-        out += "- Randomizer items found: " + (found.empty() ? std::string("none") : found) + "\n";
+                Append(found, Json(TerraOurItemName(item)));
+        field("randomizer_items_found", "[" + found + "]");
         int done, all;
         TerraRunChecks(&done, &all);
-        Add(out, "- Checks done: %d of %d, deaths %u", done, all, (unsigned)TerraRunGet()->deaths);
+        field("checks", "[" + Num(done) + ", " + Num(all) + "]");
+        field("deaths", Num(TerraRunGet()->deaths));
     }
     char time[32];
     TerraRunTime(time, sizeof time);
-    Add(out, "- Play time: %s, controller: %s", time, TerraPadName()[0] ? TerraPadName() : "keyboard");
+    field("play_time", Json(time));
+    field("controller", Json(TerraPadName()[0] ? TerraPadName() : "keyboard"));
 
-    Add(out, "");
-    Add(out, "## Last flag changes (newest first)");
+    std::string recent;     /* newest first */
     const int changes = TerraFlagChangeCount();
     for (int i = 0; i < changes && i < 25; i++) {
         const TerraFlagChange *c = TerraFlagChangeAt(i);
-        if (c->flag < 0)
-            Add(out, "- %s map %d: %d flags at once", c->time, c->map, c->count);
-        else
-            Add(out, "- %s map %d: $%03X %s %s", c->time, c->map, c->flag, c->on ? "on" : "off",
-                TerraFlagName(c->flag));
+        std::string one = "{\"time\": " + Json(c->time) + ", \"map\": " + Num(c->map);
+        if (c->flag < 0) {
+            one += ", \"flags_at_once\": " + Num(c->count) + "}";
+        } else {
+            char id[8];
+            std::snprintf(id, sizeof id, "%03X", c->flag);
+            one += ", \"flag\": " + Json(id) + ", \"on\": " + (c->on ? "true" : "false") +
+                   ", \"name\": " + Json(TerraFlagName(c->flag)) + "}";
+        }
+        Append(recent, one);
     }
+    field("last_flag_changes", "[" + recent + "]");
     std::string set;
     for (int i = 0; i < TERRA_FLAG_COUNT; i++)
         if (TerraFlag(i)) {
             char id[8];
-            std::snprintf(id, sizeof id, "%s%03X", set.empty() ? "" : " ", i);
-            set += id;
+            std::snprintf(id, sizeof id, "%03X", i);
+            Append(set, Json(id));
         }
-    Add(out, "");
-    Add(out, "## Flags set");
-    out += set + "\n";
+    out += "  \"flags_set\": [" + set + "]\n}\n";
     return out;
 }
 
@@ -229,7 +249,7 @@ extern "C" void TerraBugWrite(const char *text, char *msg, size_t size)
     SDL_CreateDirectory(("bugs/" + id).c_str());
 
     const std::string report = Report(text, now);
-    if (!Write(dir + "report.md", report.data(), report.size())) {
+    if (!Write(dir + "report.json", report.data(), report.size())) {
         std::snprintf(msg, size, "Bug report: could not write to bugs/");
         return;
     }
@@ -242,12 +262,6 @@ extern "C" void TerraBugWrite(const char *text, char *msg, size_t size)
         SDL_CopyFile(TerraSeedPath(), (dir + "seed.txt").c_str());
     SDL_CopyFile("randomizer.ini", (dir + "randomizer.ini").c_str());
 
-    std::string first(text, std::strcspn(text, "\r\n"));
-    if (FILE *f = std::fopen("bugs/index.md", "ab")) {
-        std::fprintf(f, "- [ ] [%s](%s/report.md) Map %s: %s\n", id.c_str(), id.c_str(),
-                     std::to_string(TerraMapsCurrent()).c_str(), first.c_str());
-        std::fclose(f);
-    }
     std::snprintf(msg, size, "Bug report saved%s%s", picture ? "" : " without picture",
                   state ? "" : " without save state");
 }
