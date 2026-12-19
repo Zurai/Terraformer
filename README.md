@@ -1,4 +1,4 @@
-# Terranigma Randomizer
+# Terraformer
 
 A randomizer for **Terranigma** (Super Nintendo, European English version) that
 runs as a native Windows program. It is not a ROM patch: the program runs your
@@ -29,10 +29,10 @@ Built on [snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp).
 
 ## Quick start
 
-1. Download `terranigma-randomizer-<version>-windows-x64.zip` from
+1. Download `terraformer-<version>-windows-x64.zip` from
    [Releases](../../releases) and unpack it into a folder you can write to
    (not `Program Files`).
-2. Start `TerranigmaSNESRecomp.exe`. The program is not signed, so Windows
+2. Start `Terraformer.exe`. The program is not signed, so Windows
    SmartScreen may ask: *More info*, then *Run anyway*.
 3. In the launcher, click **Browse For ROM**, pick your ROM and click **Play**.
    The ROM is remembered for the next start.

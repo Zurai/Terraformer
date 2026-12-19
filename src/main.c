@@ -1,5 +1,5 @@
 /*
- * Terranigma — desktop host shim.
+ * Terraformer — desktop host shim.
  *
  * Identity and hooks, nothing else. The host itself is the framework's
  * (snesrecomp/runner/src/desktop/host_main.h): the pre-boot launcher, ROM
@@ -86,8 +86,8 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
 }
 
 static const SnesDesktopHostGame kGameHost = {
-    .display_name        = "Terranigma",
-    .window_title        = "Terranigma",
+    .display_name        = "Terraformer",
+    .window_title        = "Terraformer",
     .region              = SNESRECOMP_ROM_REGION,
     .rom_file            = SNESRECOMP_ROM_FILE,
     .expected_sha256_hex = SNESRECOMP_ROM_EXPECTED_SHA256,

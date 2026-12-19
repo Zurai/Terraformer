@@ -62,9 +62,9 @@ exec bash "$IMPL" \
   --runtime-dir mods \
   --build-dir "$BUILD_DIR" \
   --artifact "$PLATFORM" \
-  --exe-name TerranigmaSNESRecomp \
-  --zip-prefix terranigma \
-  --display-name "Terranigma" \
+  --exe-name Terraformer \
+  --zip-prefix terraformer \
+  --display-name "Terraformer" \
   --rom-hint "$ROM_FILE" \
   --rom-sha256 "$ROM_SHA256" \
   --rom-crc32 "$ROM_CRC32" \

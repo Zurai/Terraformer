@@ -164,7 +164,7 @@ void SaveSettings()
     FILE *f = std::fopen(kIniPath, "w");
     if (!f)
         return;
-    std::fprintf(f, "# Terranigma Randomizer overlay settings, written by the game.\n"
+    std::fprintf(f, "# Terraformer overlay settings, written by the game.\n"
                     "# Settings of new randomizer games\n"
                     "[Randomizer]\n");
     for (int i = 0; i < TerraRandoSettingCount(); i++) {
@@ -2084,7 +2084,7 @@ extern "C" void TerraUiMachineReady(void)
     if (TerraSeedActive())
         std::snprintf(msg, sizeof msg, "Every game uses %s - ^ for menu", TerraSeedPath());
     else
-        std::snprintf(msg, sizeof msg, "Terranigma Randomizer - ^ for menu");
+        std::snprintf(msg, sizeof msg, "Terraformer - ^ for menu");
     snes_osd_push(msg, 5000);
 }
 

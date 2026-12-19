@@ -66,7 +66,7 @@ std::string Built()
 {
     const char *base = SDL_GetBasePath();
     SDL_PathInfo info;
-    if (base && SDL_GetPathInfo((std::string(base) + "TerranigmaSNESRecomp.exe").c_str(), &info))
+    if (base && SDL_GetPathInfo((std::string(base) + "Terraformer.exe").c_str(), &info))
         return Stamp(info.modify_time, "%04d-%02d-%02d %02d:%02d:%02d");
     return "unknown";
 }

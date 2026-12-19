@@ -1732,7 +1732,7 @@ bool Fill(std::vector<Place> *places, Setup *setup, const std::string &key)
 std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &slots,
                      const Setup &su, const std::string &seed)
 {
-    std::string out = "# Terranigma Randomizer seed\n# seed " + seed + "\n# settings: " +
+    std::string out = "# Terraformer seed\n# seed " + seed + "\n# settings: " +
                       SettingsText(su.settings) + Format("\n# version: %d\n\n", TERRA_RANDO_VERSION);
     if (su.settings.skip_scenes)
         out += "skip crysta\nskip intro\n";
@@ -1788,7 +1788,7 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
 
 std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const std::string &seed)
 {
-    std::string out = "Terranigma Randomizer - spoiler log, seed " + seed + "\n\nSettings\n";
+    std::string out = "Terraformer - spoiler log, seed " + seed + "\n\nSettings\n";
     for (int i = 0; i < SET_COUNT; i++) {
         char value[32];
         TerraRandoSettingGet(&su.settings, i, value, sizeof value);

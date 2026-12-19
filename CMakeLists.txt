@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(TerranigmaSNESRecomp C CXX)
+project(Terraformer C CXX)
 
 set(CMAKE_C_STANDARD 11)
 
@@ -36,7 +36,7 @@ set(SNESRECOMP_ENABLE_MODS ON CACHE BOOL
     "Mod package loader + trusted plugins (required for every title)" FORCE)
 include(${SNESRECOMP_ROOT}/runner/runner.cmake)
 
-add_executable(TerranigmaSNESRecomp
+add_executable(Terraformer
     ${SNESRECOMP_RUNNER_SOURCES}
     src/main.c
     src/host_contract.c
@@ -99,8 +99,8 @@ target_compile_definitions(terra_rando PRIVATE
 #   Console=1
 # brings the console back.
 if(WIN32)
-    set_target_properties(TerranigmaSNESRecomp PROPERTIES WIN32_EXECUTABLE TRUE)
-    target_sources(TerranigmaSNESRecomp PRIVATE ${SNESRECOMP_ROOT}/runner/src/desktop/winmain.c)
+    set_target_properties(Terraformer PROPERTIES WIN32_EXECUTABLE TRUE)
+    target_sources(Terraformer PRIVATE ${SNESRECOMP_ROOT}/runner/src/desktop/winmain.c)
 endif()
 
 # GNU ld / lld only; without the wrap the menu reports that it cannot draw.
@@ -108,8 +108,8 @@ endif()
 # are for the controllers (src/terra_pad.c), the last one for the hotkeys
 # (src/terra_keys.c).
 if(NOT MSVC)
-    target_sources(TerranigmaSNESRecomp PRIVATE src/terra_gl_swap.c)
-    target_link_options(TerranigmaSNESRecomp PRIVATE "-Wl,--wrap=SDL_GL_SwapWindow" "-Wl,--wrap=cpu_region_speed"
+    target_sources(Terraformer PRIVATE src/terra_gl_swap.c)
+    target_link_options(Terraformer PRIVATE "-Wl,--wrap=SDL_GL_SwapWindow" "-Wl,--wrap=cpu_region_speed"
         "-Wl,--wrap=SDL_GetGamepads" "-Wl,--wrap=WriteConfigFile"
         "-Wl,--wrap=FindCmdForSdlKey")
 endif()
@@ -118,7 +118,7 @@ endif()
 # turns it into snesrecomp_rom_identity.h (SNESRECOMP_ROM_EXPECTED_SHA256 and
 # friends) for src/main.c, and tools/regen.sh, scripts/package_release.sh and
 # the release workflow read the same file. A revision bump is one edit there.
-snesrecomp_rom_identity(TerranigmaSNESRecomp ${CMAKE_SOURCE_DIR}/rom_identity.txt)
+snesrecomp_rom_identity(Terraformer ${CMAKE_SOURCE_DIR}/rom_identity.txt)
 
 # Generated recompiler output. Not committed: it is derived from a copyrighted
 # ROM, so every developer regenerates it locally from their own copy -- and a
@@ -128,7 +128,7 @@ snesrecomp_rom_identity(TerranigmaSNESRecomp ${CMAKE_SOURCE_DIR}/rom_identity.tx
 # That is what release zips contain; the player's machine produces the
 # playable binary from their own ROM. Without the option an empty src/gen/ is
 # still a hard error (the framework owns the message).
-snesrecomp_target_generated_code(TerranigmaSNESRecomp ${CMAKE_SOURCE_DIR}/src/gen)
+snesrecomp_target_generated_code(Terraformer ${CMAKE_SOURCE_DIR}/src/gen)
 
 # The mod catalog. This names WHERE the packages are; the framework owns the
 # layout they are staged into beside the executable, and stages them on every
@@ -143,7 +143,7 @@ snesrecomp_target_generated_code(TerranigmaSNESRecomp ${CMAKE_SOURCE_DIR}/src/ge
 # workspace ended up shipping an empty Mods page and nothing said so. Declaring
 # it is now also enforced: a project with packages that never calls this fails
 # to configure.
-snesrecomp_target_mod_catalog(TerranigmaSNESRecomp ${CMAKE_SOURCE_DIR}/mods/preloaded)
+snesrecomp_target_mod_catalog(Terraformer ${CMAKE_SOURCE_DIR}/mods/preloaded)
 # Any other directory the game reads exe-relative (a translations/ table, ...)
 # is staged with snesrecomp_target_stage_dir, never with a separate ALL target.
 
@@ -152,22 +152,22 @@ snesrecomp_target_mod_catalog(TerranigmaSNESRecomp ${CMAKE_SOURCE_DIR}/mods/prel
 # rewrites that copy whenever a map is named in the overlay (Debug > Map) and a
 # build must not throw those names away. Names added in game go back into the
 # repo by copying the file over data/maps.txt.
-add_custom_command(TARGET TerranigmaSNESRecomp POST_BUILD
+add_custom_command(TARGET Terraformer POST_BUILD
     COMMAND ${CMAKE_COMMAND}
         -DSRC=${CMAKE_SOURCE_DIR}/data/maps.txt
-        -DDST=$<TARGET_FILE_DIR:TerranigmaSNESRecomp>/maps.txt
+        -DDST=$<TARGET_FILE_DIR:Terraformer>/maps.txt
         -P ${SNESRECOMP_ROOT}/runner/stage_if_missing.cmake
     VERBATIM)
 # Flag names (src/terra_state.c), same rule as maps.txt: the game rewrites
 # flags.txt when a flag is named in the Save Editor.
-add_custom_command(TARGET TerranigmaSNESRecomp POST_BUILD
+add_custom_command(TARGET Terraformer POST_BUILD
     COMMAND ${CMAKE_COMMAND}
         -DSRC=${CMAKE_SOURCE_DIR}/data/flags.txt
-        -DDST=$<TARGET_FILE_DIR:TerranigmaSNESRecomp>/flags.txt
+        -DDST=$<TARGET_FILE_DIR:Terraformer>/flags.txt
         -P ${SNESRECOMP_ROOT}/runner/stage_if_missing.cmake
     VERBATIM)
 
-target_include_directories(TerranigmaSNESRecomp PRIVATE
+target_include_directories(Terraformer PRIVATE
     ${SNESRECOMP_RUNNER_INCLUDE_DIRS}
     # common_rtl.c includes "config.h": the desktop key-map / Config contract
     # the framework host supplies (snesrecomp_target_desktop_host below).
@@ -175,12 +175,12 @@ target_include_directories(TerranigmaSNESRecomp PRIVATE
     ${CMAKE_SOURCE_DIR}/src
     ${CMAKE_SOURCE_DIR}/recomp
 )
-target_link_libraries(TerranigmaSNESRecomp PRIVATE ${SNESRECOMP_RUNNER_LIBRARIES})
-target_compile_definitions(TerranigmaSNESRecomp PRIVATE
+target_link_libraries(Terraformer PRIVATE ${SNESRECOMP_RUNNER_LIBRARIES})
+target_compile_definitions(Terraformer PRIVATE
     SNES_GAME_VERSION="${SNESRECOMP_BUILD_VERSION}"
-    SNES_GAME_TITLE="Terranigma"
+    SNES_GAME_TITLE="Terraformer"
 )
-snesrecomp_target_sdl(TerranigmaSNESRecomp)
+snesrecomp_target_sdl(Terraformer)
 
 # The desktop host: launcher flow, ROM resolution, config.ini + [KeyMap],
 # window + SDL/OpenGL presenters, audio, gamepads, the save-state browser and
@@ -188,11 +188,11 @@ snesrecomp_target_sdl(TerranigmaSNESRecomp)
 # report. src/main.c is the shim that names this title and supplies its
 # hooks; the host is the framework's and improves on a submodule pull.
 # Add TIER2 once this port reads the interpreter-gap manifest after each run.
-snesrecomp_target_desktop_host(TerranigmaSNESRecomp)
+snesrecomp_target_desktop_host(Terraformer)
 # rom.cfg (the ROM the wizard set this project up from; git-ignored) is
 # staged beside the executable when none is there yet, so the first launch
 # opens on that dump rather than asking for one.
-snesrecomp_target_rom_cache(TerranigmaSNESRecomp)
+snesrecomp_target_rom_cache(Terraformer)
 
 # Shared Dear ImGui pre-boot launcher (ROM picker, verification, display /
 # audio / input settings). Self-contained: it brings its own ImGui, GL link and
@@ -208,7 +208,7 @@ include(${RECOMP_UI_ROOT}/recomp_ui.cmake)
 # BOXART stages launcher_assets/img/boxart.tga beside the exe; the launcher
 # shows assets/img/boxart.tga by default. EXISTS-guarded in recomp_ui.cmake,
 # so this configures cleanly before any art is fetched.
-recomp_target_launcher_ui(TerranigmaSNESRecomp CONSOLE snes
+recomp_target_launcher_ui(Terraformer CONSOLE snes
     BOXART "${CMAKE_SOURCE_DIR}/launcher_assets/img/boxart.tga")
 
 # Generate & rebuild from inside the launcher: pick ROM -> recompile locally
@@ -216,9 +216,9 @@ recomp_target_launcher_ui(TerranigmaSNESRecomp CONSOLE snes
 # project contributes no configuration (snesrecomp_codegen_host_autowire in
 # src/main.c). recomp-ui/src is on the include path because the host speaks
 # RecompLauncherCGameInfo.
-target_sources(TerranigmaSNESRecomp PRIVATE
+target_sources(Terraformer PRIVATE
     ${SNESRECOMP_ROOT}/host/snesrecomp_codegen_host.c)
-target_include_directories(TerranigmaSNESRecomp PRIVATE
+target_include_directories(Terraformer PRIVATE
     ${SNESRECOMP_ROOT}/host
     ${RECOMP_UI_ROOT}/src)
 
