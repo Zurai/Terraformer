@@ -403,9 +403,6 @@ static void GrowPoll(void)
     if (mode == TERRA_TOWNS_FULL && TerraItemCollected(TERRA_ITEM_REVIVAL | 5) == 1) {
         SET_ALL(kLoire);
         SET_ALL(kOthers);
-        /* The mayor who wants an airfield told Will in the old Suncoast. */
-        if (TerraFlag(0x0B5) && !TerraFlag(0x0E4))
-            TerraSetFlag(0x0E4, true);
     } else if (mode == TERRA_TOWNS_VOTE && TerraFlag(0x078)) {
         SET_ALL(kLoire);
     }
@@ -525,6 +522,11 @@ void TerraTownPoll(void)
     if (TerraMapsCurrent() <= 1)
         return;
     RocksPoll();
+    /* Will draws the plans for the airfield once his airplane flies: no walk to
+     * the mayor of Suncoast, who wants one. In every seed, the logic counts on
+     * it; old seeds wanted that walk and only get there sooner. */
+    if (TerraSeedActive() && TerraFlag(0x0B5) && !TerraFlag(0x0E4))
+        TerraSetFlag(0x0E4, true);
     if (!s_on)
         return;
     for (int i = 0; i < PAYS; i++)

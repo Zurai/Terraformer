@@ -154,7 +154,7 @@ enum : Need {
     IS_FREEDOM = 1ull << 39, IS_FREEDOM2 = 1ull << 40,
     IS_LITZ = 1ull << 41, IS_BURNT = 1ull << 42, IS_NIRLAKE = 1ull << 43, IS_SUNCOAST = 1ull << 44,
     IS_RESCUED = 1ull << 45, IS_FLYING = 1ull << 46,    /* Will, out of the Great Lakes; his airplane */
-    IS_PLANNED = 1ull << 47,                            /* the mayor of Suncoast wants an airfield */
+    IS_PLANNED = 1ull << 47,                            /* Will has drawn the plans for an airfield */
     IS_SERVED = 1ull << 48, IS_SOLD = 1ull << 49,       /* the wine, the painting */
     IS_DRESSED = 1ull << 50, IS_FED = 1ull << 51,       /* the clothes; the sailor knows of his sardines */
     IS_LATER = 1ull << 52, IS_LATER2 = 1ull << 53,      /* shops of Freedom after the mermaids */
@@ -386,7 +386,7 @@ const struct Fact { Need is; int towns; Need need; int doors[4]; int item; } kFa
     {IS_BELL, kGrow, 0, {843, 942}, 0},
     {IS_RESCUED, kAny, NEED_LAKES | NEED_ANCHOR, {kLakes}, 0},
     {IS_FLYING, kAny, IS_RESCUED, {942}, 0},
-    {IS_PLANNED, kGrow, IS_FLYING, {1004}, 0}, {IS_PLANNED, kFull, IS_FLYING, {}, 0},
+    {IS_PLANNED, kAny, IS_FLYING, {}, 0},                /* Will draws them as soon as he flies */
     {IS_SERVED, kAny, NEED_WINE, {843}, 0},
     {IS_SOLD, kAny, NEED_PAINTING, {1098, 190}, 0},
     {IS_DRESSED, kAny, NEED_CLOTHES, {843}, 0},
@@ -484,7 +484,7 @@ const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_SUNCOAST, 0x20B, "Tasty Meat for Stoma in Freedom"}, {IS_SUNCOAST, 0x250, "the tourist office in Loire"},
     {IS_SUNCOAST, 0x251, "the tourist office in Freedom"}, {IS_SUNCOAST, 0x252, "the tourist office in Nirlake"},
     {IS_PLANNED, 0x12B, "Will in the Great Lakes"}, {IS_PLANNED, 0x0B5, "Will's airplane"},
-    {IS_PLANNED, 0x0E4, "the mayor of Suncoast, who wants an airfield"},
+    {IS_PLANNED, 0x0E4, "Will's first flight"},
 };
 
 /* terra_checks.c says what NEED_MU is in a seed without that item. */
