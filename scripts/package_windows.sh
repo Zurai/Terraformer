@@ -15,7 +15,7 @@ rm -rf "$STAGE" "dist/$NAME.zip"
 mkdir -p "$STAGE/licenses"
 cp "$BUILD/Terraformer.exe" "$BUILD/flags.txt" "$BUILD/maps.txt" "$STAGE/"
 cp -r "$BUILD/assets" "$BUILD/mods" "$STAGE/"
-cp README.md LICENSE VERSION "$STAGE/"
+cp README.md CHANGELOG.md LICENSE VERSION "$STAGE/"
 
 license() { cp "$1" "$STAGE/licenses/$2"; }
 license snesrecomp/LICENSE                              snesrecomp.txt
