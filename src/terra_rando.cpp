@@ -1456,13 +1456,14 @@ struct Place {
     int shore;              /* kShoreChest, kShoreRock: the map there, or 0 */
     int door = 0;           /* kKnown: the map behind the entrance, or 0 */
     Need need = 0;
-    Need inside = 0;        /* need without the entrance's kGate: the tracker takes the seed's */
     int map = 0;            /* chests and crystals */
     int price = 0;          /* shops: gems, BCD */
     int rocks = 0;          /* and Magirocks */
     bool picky = false;     /* no fillers */
     bool calm = false;      /* Ark needs no weapon to get there */
     bool excluded = false;  /* by the player: just a filler */
+    Need inside = 0;        /* need without the entrance's kGate: the tracker takes the seed's.
+                               Last: places are made with their fields in order */
 };
 
 const char kKindLetter[] = "tcrges";     /* of every Kind */
