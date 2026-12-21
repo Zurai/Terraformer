@@ -440,13 +440,13 @@ template <class At, class Shuffled, class Gate> Need Facts(Need have, int towns,
 }
 
 /* For the tracker: the flag of the game that says it is so, and what it is if a
- * place waits for it. */
-const struct { Need is; int flag; const char *town; } kFactFlag[] = {
-    {IS_BELL, 0x207, "Bell's thanks"}, {IS_LOIRE, 0x078, "Loire after the election"},
-    {IS_LOIRE2, 0x079, "The largest Loire"}, {IS_FREEDOM, 0x404, "The grown Freedom"},
-    {IS_FREEDOM2, 0x405, "The largest Freedom"}, {IS_LITZ, 0x415, "The grown Litz"},
-    {IS_BURNT, 0x0EB, "Nirlake after the fire"}, {IS_NIRLAKE, 0x0EC, "The new Nirlake"},
-    {IS_SUNCOAST, 0x416, "The grown Suncoast"}, {IS_PLANNED, 0x0E4, "Will's plans"},
+ * place waits for it. stage: a town as it grows, named at its shops. */
+const struct { Need is; int flag; const char *town; bool stage = false; } kFactFlag[] = {
+    {IS_BELL, 0x207, "Bell's thanks"}, {IS_LOIRE, 0x078, "Loire after the election", true},
+    {IS_LOIRE2, 0x079, "The largest Loire", true}, {IS_FREEDOM, 0x404, "The grown Freedom", true},
+    {IS_FREEDOM2, 0x405, "The largest Freedom", true}, {IS_LITZ, 0x415, "The grown Litz", true},
+    {IS_BURNT, 0x0EB, "Nirlake after the fire", true}, {IS_NIRLAKE, 0x0EC, "The new Nirlake", true},
+    {IS_SUNCOAST, 0x416, "The grown Suncoast", true}, {IS_PLANNED, 0x0E4, "Will's plans"},
     {IS_FLYING, 0x0B5, ""}, {IS_RESCUED, 0x12B, ""}, {IS_SERVED, 0x0D9, ""}, {IS_SOLD, 0x0DC, ""},
     {IS_DRESSED, 0x2A5, ""}, {IS_FED, 0x20E, ""},
     {IS_LATER, 0x25E, "Opens after a gift of the mermaids, or when Freedom grows"},
@@ -2803,11 +2803,14 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
                 open |= a.at == list->at && opened(a.door, 0);
         }
         bool later = false;
-        for (const auto &f : kFactFlag)
+        for (const auto &f : kFactFlag) {
             if ((p.need & f.is & ~done) && f.town[0]) {
                 later = true;
                 c.hint = hint(f.is, f.town);
             }
+            if (p.kind == kShopWare && (p.need & f.is) && f.stage)
+                c.stage = f.town;
+        }
         if (p.kind == kTower && p.key > 5 && !now->flag(0x109)) {
             later = true;
             c.hint = "Opens once tower 5 is cleared";
