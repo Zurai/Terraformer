@@ -527,6 +527,15 @@ void TerraTownPoll(void)
      * it; old seeds wanted that walk and only get there sooner. */
     if (TerraSeedActive() && TerraFlag(0x0B5) && !TerraFlag(0x0E4))
         TerraSetFlag(0x0E4, true);
+    /* The scene of Ark's first night in Loire, the bill for 1,000,000 gems in
+     * the pub, counts as seen: in a seed Ark often comes there only after the
+     * King. Else only Luki in Lhasa asks for it, and says his later words. */
+    if (TerraSeedActive() && !TerraFlag(0x05E))
+        TerraSetFlag(0x05E, true);
+    /* Tom has shown his skateboard in Freedom: the children's house is open.
+     * Else a woman next to it speaks of him. */
+    if (TerraSeedActive() && !TerraFlag(0x09A))
+        TerraSetFlag(0x09A, true);
     if (!s_on)
         return;
     for (int i = 0; i < PAYS; i++)
