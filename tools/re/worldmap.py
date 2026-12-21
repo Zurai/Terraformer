@@ -70,9 +70,14 @@ def land_components(world):
 
 def is_africa(x, y):
     """South of the Mediterranean and west of the Red Sea. From row 121 on the
-    Horn of Africa touches Arabia."""
-    if y >= 121:
+    Horn of Africa touches Arabia: in rows 121-123 the mouth of the Red Sea is at
+    x 61 and Arabia's tip east of it, from row 124 on there is only the Horn.
+    Seed files from before "world 2" have x 72 in rows 121-123 too
+    (src/terra_rando.cpp IsAfrica)."""
+    if y >= 124:
         return x < 72
+    if y >= 121:
+        return x < 62
     if y >= 117:
         return x < 61
     if y >= 106:

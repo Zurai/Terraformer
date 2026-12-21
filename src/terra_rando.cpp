@@ -180,6 +180,7 @@ const std::map<int, Need> kGate = {
     {984, NEED_HUMANS}, {293, NEED_HUMANS},     /* Neotokio, Astarica: somebody waits at its end */
     {1036, NEED_HUMANS}, {1098, NEED_HUMANS}, {1102, NEED_HUMANS},  /* Mosque, Rich's, tent */
     {97, NEED_HUMANS}, {420, NEED_HUMANS}, {519, NEED_HUMANS},      /* Louran by day, by night, as sand */
+    {470, NEED_HUMANS},                         /* Sylvain Castle: new seeds only, the seed file names it */
 };
 
 const int kGrecliff = 327, kEklemata = 370, kCastle = 156, kNorfest = 418, kSylvain = 470;
@@ -420,14 +421,11 @@ const struct Fact { Need is; int towns; Need need; int doors[4]; int item; } kFa
 };
 
 /* What becomes true with this. at: can Ark get to a door (and do something
- * there)? shuffled: is it an item of the seed? */
-template <class At, class Shuffled> Need Facts(Need have, int towns, At at, Shuffled shuffled)
+ * there)? shuffled: is it an item of the seed? gate: what shuts the door (GateOf). */
+template <class At, class Shuffled, class Gate> Need Facts(Need have, int towns, At at, Shuffled shuffled, Gate gate)
 {
     const Need before = have;
-    auto there = [&](int door) {
-        const auto gate = kGate.find(door);
-        return !door || ((gate == kGate.end() || !(gate->second & ~have)) && at(door));
-    };
+    auto there = [&](int door) { return !door || (!(gate(door) & ~have) && at(door)); };
     for (bool more = true; more;) {
         more = false;
         for (const Fact &f : kFact) {
@@ -588,6 +586,13 @@ const std::map<int, int> kShoreRock = {
 const std::set<int> kPeaceful = {121, 149, 910, 937, 938, 942, 956, 968, 1004, 1036};
 /* And where there are plenty, with gems. */
 const int kHunting[] = {kLumina, kGrecliff, 350, kEklemata, kLouran, kNorfest, kSylvain, kLakes, kLab, kLabtower};
+/* Overworld checks that come only after a fight: the bosses, and Lily's room in
+ * the Ra Tree, whose chest and find are there once she is saved. A seed counts
+ * on the first weapon in Crysta; the tracker wants it in Ark's hand. */
+const std::set<std::pair<char, int>> kFight = {
+    {'e', 0x1}, {'g', kGrassPin}, {'e', 0x2}, {'e', 0x4}, {'e', 0x5}, {'g', kHornPin},
+    {'c', 0x08C}, {'r', 0x0D},
+};
 
 /* A jetty: the ship lies south or north of this tile. The game has some
  * ($99:FAF3); these are ours, where a piece of land had none. */
@@ -875,6 +880,10 @@ struct World {
     std::map<int, std::vector<int>> door_tiles;     /* by the map behind */
 };
 World s_world;
+/* How the land is split into continents: seed files from before "world 2"
+ * keep the old border of Africa and Asia (IsAfrica). */
+const int kWorldNow = 2;
+int s_world_version = kWorldNow;
 
 int At(int x, int y) { return y * 256 + (x & 255); }
 
@@ -885,11 +894,15 @@ bool IsWater(int v)
 }
 
 /* South of the Mediterranean and west of the Red Sea. From row 121 on the Horn
- * of Africa touches Arabia. */
+ * of Africa touches Arabia: in rows 121-123 the mouth of the Red Sea is at
+ * x 61 and Arabia's tip east of it, from row 124 on there is only the Horn.
+ * Before world 2 the line ran at x 72 there too and cut off Arabia's tip. */
 bool IsAfrica(int x, int y)
 {
-    if (y >= 121)
+    if (y >= 124)
         return x < 72;
+    if (y >= 121)
+        return x < (s_world_version >= 2 ? 62 : 72);
     if (y >= 117)
         return x < 61;
     if (y >= 106)
@@ -1443,6 +1456,7 @@ struct Place {
     int shore;              /* kShoreChest, kShoreRock: the map there, or 0 */
     int door = 0;           /* kKnown: the map behind the entrance, or 0 */
     Need need = 0;
+    Need inside = 0;        /* need without the entrance's kGate: the tracker takes the seed's */
     int map = 0;            /* chests and crystals */
     int price = 0;          /* shops: gems, BCD */
     int rocks = 0;          /* and Magirocks */
@@ -1619,6 +1633,7 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
         auto know = [&](Place *p, int door, Need need) {
             const auto gate = kGate.find(door);
             p->door = door;
+            p->inside = need;
             p->need = need | (gate == kGate.end() ? 0 : gate->second);
         };
         for (Place &p : out) {
@@ -1971,7 +1986,7 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
         if (!seen.below && !(bag.box && bag.spear))
             return more;
         more = Facts(bag.have, Towns(su.settings), [&](int door) { return seen.doors.count(door) != 0; },
-                     [&](int item) { return Shuffled(su.settings, item); });
+                     [&](int item) { return Shuffled(su.settings, item); }, GateOf);
         if (!su.settings.shuffle_key_items)
             for (const auto &k : kKeyItem)
                 if ((k.door ? seen.doors.count(k.door) != 0 : seen.below) && !((k.home | GateOf(k.door)) & ~bag.have))
@@ -2197,6 +2212,7 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
             for (int n = 1; n <= 5; n++)
                 if (g.second >> n & 1)
                     out += Format("gate %X %d   # %s: %s\n", g.first, n, MapName(g.first).c_str(), kRevived[n]);
+    out += Format("world %d\n", kWorldNow);
     if (su.settings.towns_fully_grown || su.settings.loire_needs_vote)
         out += su.settings.towns_fully_grown ? "town full\n" : "town vote\n";
     if (su.settings.starstones)
@@ -2706,17 +2722,21 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     static bool below;
     static unsigned long long known = ~0ull;
     const Way way = {up, now->has(kShip), now->has(kPortal), (have & NEED_HUMANS) != 0, (have & NEED_PLANE) != 0};
-    const unsigned long long state = (unsigned long long)(now->start + 1) << 40 |
+    const unsigned long long state = (unsigned long long)s_world_version << 60 |
+                                     (unsigned long long)(now->start + 1) << 40 |
                                      (unsigned long long)(now->portal + 1) << 20 | way.Key();
     if (state != known) {
         known = state;
         below = Travel(now->start, now->portal, way, &in);
     }
 
+    /* The seed names its gates; one from before Sylvain Castle had one does not. */
+    auto gate_of = [&](int door) -> Need {
+        const unsigned deeds = now->gate ? now->gate(door) : ~0u;
+        return deeds != ~0u ? Need(deeds) : GateOf(door);
+    };
     auto opened = [&](int door, Need need) {
-        const auto gate = kGate.find(door);
-        if (gate != kGate.end())
-            need |= gate->second;
+        need |= gate_of(door);
         if (door == kCrysta)
             return below;
         return !(need & ~have) && ReachDoor(in, door);
@@ -2737,7 +2757,7 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         if (now->towns == TERRA_RANDO_TOWNS_FULL && f.towns == kFull && f.need == NEED_HUMANS && (have & NEED_HUMANS))
             done |= f.is;
     have |= done;
-    have |= Facts(have, now->towns, [&](int door) { return ReachDoor(in, door); }, now->shuffled);
+    have |= Facts(have, now->towns, [&](int door) { return ReachDoor(in, door); }, now->shuffled, gate_of);
     if (now->diligent)
         done = have;
     static std::map<Need, std::string> hints;
@@ -2772,8 +2792,10 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         else if (p.region == kRegionUnder)
             open = tower(p.map < 263 ? 1 : p.map < 270 ? 2 : p.map < 277 ? 3 : p.map < 284 ? 4 : 5);
         else if (p.door)
-            open = opened(p.door, p.need);
+            open = opened(p.door, p.inside);
         if (p.region == kRegionUnder && (p.need & ~have))
+            open = false;
+        if (p.region == kRegionSurface && !now->has(kCrySpear) && kFight.count({kKindLetter[p.kind], p.key}))
             open = false;
         if (p.kind == kShopWare) {
             const ListFact *list = slots[p.key - 1].list;
@@ -2824,6 +2846,15 @@ extern "C" int TerraRandoRockIn(int map)
     return at == rock.end() ? -1 : at->second;
 }
 
+extern "C" void TerraRandoWorld(int version)
+{
+    if (version == s_world_version)
+        return;
+    s_world_version = version;
+    if (!s_world.tile.empty())
+        FindContinents();
+}
+
 extern "C" void TerraRandoContinents(uint8_t *mask)
 {
     if (s_world.continent.empty())
@@ -2849,6 +2880,12 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
         std::snprintf(error, error_size, "not the ROM this randomizer knows");
         return false;
     }
+    /* A new seed has today's world; whatever was in play gets its own back. */
+    struct Keep {
+        int was = s_world_version;
+        Keep() { TerraRandoWorld(kWorldNow); }
+        ~Keep() { TerraRandoWorld(was); }
+    } keep;
     TerraRandoSettings s = *settings;
     TerraRandoNormalize(&s);
     const std::string key = SeedKey(s, seed);

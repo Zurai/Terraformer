@@ -10,6 +10,7 @@
 #include "common_rtl.h"
 #include "snes/ppu.h"
 #include "terra_rando.h"
+#include "terra_seed.h"
 #include "terra_state.h"
 #include "types.h"
 
@@ -199,14 +200,18 @@ static int Apply(unsigned mask)
 #define AREA_ENTRY 14
 #define AREAS      24
 
+static bool s_areas_known;
+
 static void AreasSink(unsigned mask)
 {
     static uint8 vanilla[AREAS * AREA_ENTRY];
     static uint8 continent[AREAS];
-    static bool known;
+    static bool vanilla_kept;
     uint8 *table = RomPtr(AREA_TABLE);
-    if (!known) {
+    if (!vanilla_kept)
         memcpy(vanilla, table, sizeof vanilla);
+    vanilla_kept = true;
+    if (!s_areas_known) {
         for (int i = 0; i < AREAS; i++) {
             int box[4], count[6] = {0}, most = 0;
             for (int k = 0; k < 4; k++)
@@ -220,7 +225,7 @@ static void AreasSink(unsigned mask)
             continent[i] = (uint8)most;
         }
     }
-    known = true;
+    s_areas_known = true;
     memcpy(table, vanilla, sizeof vanilla);
     for (int i = 0; i < AREAS; i++)
         if (continent[i] && (mask >> continent[i] & 1))
@@ -240,6 +245,7 @@ void TerraWorldInit(void)
     ChangesFind();
     NearestFind();
     s_ready = true;
+    TerraWorldUseSeed();
 
     const char *sink = getenv("TERRA_SINK");
     for (const char *p = sink ? sink : ""; *p; p++)
@@ -255,6 +261,29 @@ void TerraWorldInit(void)
 bool TerraWorldReady(void)
 {
     return s_ready;
+}
+
+void TerraWorldUseSeed(void)
+{
+    static int now = -1;
+    const int world = TerraSeedWorld();
+    if (!s_ready || world == now)
+        return;
+    const bool first = now < 0;
+    now = world;
+    TerraRandoWorld(world);
+    ChangesSink(0);             /* the entries' own maps again, ChangesFind wants them */
+    TerraRandoContinents(s_mask);
+    s_changes = 0;
+    ChangesFind();
+    NearestFind();
+    s_areas_known = false;
+    if (!first) {
+        Apply(s_sunk);
+        AreasSink(s_sunk);
+        fprintf(stderr, "[terra] continents as in world %d\n", world);
+        fflush(stderr);
+    }
 }
 
 bool TerraWorldSunkAt(int x, int y)

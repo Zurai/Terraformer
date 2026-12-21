@@ -126,12 +126,15 @@ bool TerraSeedEvent(int n, uint16 *item);
 int TerraSeedEventCount(void);
 /* What must be revived before the overworld leads to map: bit n = deed n (1-5). */
 unsigned TerraSeedGate(int map);
+int TerraSeedGateCount(void);
 /* Starstones the goal wants, 1-5; 0: the airship stays shut. */
 int TerraSeedStars(void);
 /* Time Bombs: 0 Ark gets them in the airship, 1 and 2 as the "bombs" line. */
 int TerraSeedBombs(void);
 enum { TERRA_TOWNS_QUESTS, TERRA_TOWNS_VOTE, TERRA_TOWNS_FULL };
 int TerraSeedTowns(void);
+/* How the land is split into continents (TerraRandoWorld); 0: as before the "world" line. */
+int TerraSeedWorld(void);
 bool TerraSeedSkipDryvale(void);
 bool TerraSeedStrongRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives
