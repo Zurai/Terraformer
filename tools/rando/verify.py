@@ -75,7 +75,8 @@ LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, AN
     0x7C, 0x3F, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x4A, 0x7E, 0x49, 0x4B
 THREAD, CAPE, ROCSPEAR = 0x32, 0xBF, 0x83
 SAPPHIRE, OPAL, RUBY, TOPAZ = JEWELS = 0x37, 0x38, 0x39, 0x3A
-SPEED_SHOES, SLEEPLESS_SEAL = 0x7B, 0x59    # useful or not, nothing asks for them
+SPEED_SHOES, SLEEPLESS_SEAL = 0x7B, 0x59    # useful or not, no seed asks for them
+SHOE_ROCK = ("rock", 0x52)      # Dragoon Castle, behind the door only the Speed Shoes open
 PORTRAIT, SHEET, SARDINES, WINE, CLOTHES, PAINTING, CAMERA, PLANS, MEAT, ROYAL, LETTERS, CRYSTAL = \
     0x3B, 0x5C, 0x56, 0x51, 0x4E, 0x4F, 0x53, 0x57, 0x52, 0x40, 0x5D, 0x55
 QUEST_CHESTS = {0x34, PORTRAIT, 0x50}   # scarf, portrait, mushroom
@@ -782,6 +783,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
     assert None not in result.values(), "a place is empty"
     assert len(result) == len(seed.items), "a place that does not exist"
     assert all(fits(p, i) for p, i in result.items()), "gift with money or own item"
+    assert seed.items.get(SHOE_ROCK) != SPEED_SHOES, "the Speed Shoes lie behind the door they open"
     out = {p for p in result if (p.kind, p.key) in seed.excluded}
     assert all(small(result[p]) for p in out), "an excluded place holds " + \
         ", ".join(f"{label(rom, result[p])} at {p.name}" for p in out if not small(result[p]))

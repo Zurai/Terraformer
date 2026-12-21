@@ -115,6 +115,9 @@ int main(int argc, char **argv)
             if (!placed.count(item) && !(item == 0x83 && placed.count(0x4021)))
                 s_has.insert(item);
 
+        if (!placed.count(0x7B))    /* the Speed Shoes, for one crystal in Dragoon Castle */
+            s_has.insert(0x7B);
+
         static TerraRandoCheck all[800];
         std::set<Key> got;
         bool labtower = false;

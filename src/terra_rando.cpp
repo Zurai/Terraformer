@@ -86,7 +86,10 @@ const int kHolySeal = 0x35, kProtectBell = 0x36, kDogWhistle = 0x43, kTowerKey =
 const int kRing = 0x4A, kAirHerb = 0x7E, kAnchor = 0x49, kSewerKey = 0x4B;
 const int kRocSpear = 0x83, kThread = 0x32, kCape = 0xBF;
 const int kSapphire = 0x37, kBlackOpal = 0x38, kRuby = 0x39, kTopaz = 0x3A;
-const int kSpeedShoes = 0x7B, kSleeplessSeal = 0x59;    /* nothing needs them */
+const int kSpeedShoes = 0x7B, kSleeplessSeal = 0x59;    /* no seed needs them */
+/* Dragoon Castle: the crystal in the west of the dungeon. Its door (1069) only
+ * gives way to who runs into it with the Speed Shoes, so they never lie there. */
+const int kShoeRock = 0x52;
 const int kCaravanCrystal = 0x55;
 /* "shuffle_quest_items": what somebody in the game wants to have, but no seed.
  * Red Scarf, Portrait, Mushroom. Only the election in Loire needs one of them. */
@@ -507,7 +510,8 @@ const struct { char kind; int key, door; Need need; int flag; bool sure; const c
      "Lumina grows once nothing is left in the Ra Tree"},
     {'c', 0x0C1, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C2, 1054, NEED_HUMANS, 0, true, ""},
     {'c', 0x0C3, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C4, 1054, NEED_HUMANS, 0, true, ""},
-    {'r', 0x04D, 1054, NEED_HUMANS, 0, true, ""}, {'r', 0x052, 1054, NEED_HUMANS, 0, true, ""},
+    {'r', 0x04D, 1054, NEED_HUMANS, 0, true, ""}, {'r', kShoeRock, 1054, NEED_HUMANS, 0, true,
+     "Up the stairs in the middle and past the guards. Use the Speed Shoes at the door between the statues"},
     {'r', 0x053, 1054, NEED_HUMANS, 0, true, ""},
     {'g', kAirshipSite, kLabtower, 0, kAboard, true, "In the airship, behind the last switch. Nothing leads back from there"},
 };
@@ -1693,6 +1697,8 @@ bool Fits(const Place &p, int item)
         return false;
     if (p.picky && !p.excluded && Filler(item))
         return false;
+    if (p.kind == kRock && p.key == kShoeRock && item == kSpeedShoes)
+        return false;
     if (p.kind == kShopWare && ((item & kGems) || (p.rocks && item == kMagirock)))
         return false;       /* nobody buys money */
     if (item == kAnyWeapon || item == kAnyArmor)
@@ -2751,6 +2757,8 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
                 c.state = q.flag && !now->flag(q.flag) ? TERRA_CHECK_QUEST
                         : q.sure ? TERRA_CHECK_OPEN : TERRA_CHECK_UNSURE;
         }
+        if (p.kind == kRock && p.key == kShoeRock && !now->has(kSpeedShoes))
+            c.state = TERRA_CHECK_SHUT;
         out[count++] = c;
     }
     *labtower = opened(kLabtower, 0);
