@@ -19,7 +19,7 @@
  *   Will     Builds his airplane without the story of the Dragoon Castle.
  *   Letters  Nirlake's nine letters are one item.
  *   Crystals What the old towns had stands in the new ones as well: the two
- *            chests as crystals of our own numbers.
+ *            chests as crystals of our own numbers. Will's Tin Sheet is one, too.
  *
  * Events 6-8 of the seed are what Rich and Stoma pay (terra_seed.h). Seed line
  * "town vote": with the election Loire is as large as it gets. "town full": all

@@ -250,9 +250,10 @@ static void PutText(uint32 addr, const char *text, const char *item)
         Put(addr + 128, code + 128, len - 128);
 }
 
-/* ---- crystals in the new towns ------------------------------------------ */
+/* ---- crystals in the new towns, and at Will's ---------------------------- */
 
-/* A room of the grown town; its list of objects goes to the end of bank $83,
+/* A room of the grown town, or Will's house, where the Tin Sheet is part of the
+ * floor and hard to tell from the scrap around it. The room's list of objects goes to the end of bank $83,
  * which is empty, with the crystal behind the others. */
 #define LISTS    0x838000u
 static const struct { int map, n, x, y; uint32 list; int room; } kRock[] = {
@@ -260,11 +261,16 @@ static const struct { int map, n, x, y; uint32 list; int room; } kRock[] = {
     {902, 0x4E, 18, 27, 0x83FE76, 100},                                          /* Tom's */
     {930, 0x31, 40, 26, 0x83FEFE, 122},                                          /* Litz, cannery */
     {1079, 0x32, 3, 42, 0x83FA7E, 94},                                           /* Nirlake */
+    {953, 0x33, 22, 88, 0x83FC82, 76},                                           /* Will's */
 };
 #define ROCKS (int)(sizeof kRock / sizeof kRock[0])
 
-static const struct { int n, chest; } kChest[] = {{0x31, 0x010}, {0x32, 0x011}};
+static const struct { int n, chest; } kChest[] = {{0x31, 0x010}, {0x32, 0x011}, {0x33, 0x00C}};
 #define CHESTS (int)(sizeof kChest / sizeof kChest[0])
+
+/* The flag of Will's chest in the list of its room, less $500. With one that is
+ * always set the game lays the floor without the sheet. */
+#define SHEET_FLAG    0x99E454u
 
 int TerraTownRockChest(int n)
 {
@@ -323,6 +329,11 @@ static void PutRocks(void)
         Put(kRock[i].list, list, size);
         const uint8 to[] = {(uint8)kRock[i].list, (uint8)(kRock[i].list >> 8)};
         Put(pointer, to, 2);
+        if (chest == 0x00C) {
+            static const uint8 kGone[2] = {(uint8)(FLAG_ALWAYS - 0x500), (uint8)((FLAG_ALWAYS - 0x500) >> 8 & 0xFF)};
+            TerraChestCount();      /* the save editor reads the list as it was */
+            Put(SHEET_FLAG, kGone, 2);
+        }
     }
 }
 
