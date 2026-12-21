@@ -45,6 +45,8 @@ struct TrackerSettings {
     bool checks_unsure = true;
     bool checks_shut = false;       /* also those out of reach */
     bool checks_skipped = true;
+    bool checks_done = false;       /* places that gave their item stay, in gray */
+    bool checks_last = false;       /* the one that gave its item last is struck out in orange */
     bool area_hidden[TRACK_AREAS] = {};     /* in the order of kPlaceName */
     bool area_folded[TRACK_AREAS] = {};     /* only their name stands there */
     bool only_here = false;         /* the area where Ark is stands open, the others are folded */
