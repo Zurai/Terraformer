@@ -261,7 +261,7 @@ static const struct { int map, n, x, y; uint32 list; int room; } kRock[] = {
     {902, 0x4E, 18, 27, 0x83FE76, 100},                                          /* Tom's */
     {930, 0x31, 40, 26, 0x83FEFE, 122},                                          /* Litz, cannery */
     {1079, 0x32, 3, 42, 0x83FA7E, 94},                                           /* Nirlake */
-    {953, 0x33, 22, 88, 0x83FC82, 76},                                           /* Will's */
+    {953, 0x33, 22, 89, 0x83FC82, 76},                                           /* Will's */
 };
 #define ROCKS (int)(sizeof kRock / sizeof kRock[0])
 
