@@ -386,6 +386,42 @@ ImVec4 TrackerPicture(void)
     return ImVec4(s_panel[0].z / scale.x, 0.0f, (s_panel[1].x - s_panel[0].z) / scale.x, size.y);
 }
 
+bool TrackerKeepWindow(SDL_Window *window)
+{
+    static SDL_Window *of;
+    static int seen[4];
+    static Uint64 since;
+    int *kept = g_tracker.game_window;
+    const bool whole = (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED |
+                                                      SDL_WINDOW_MINIMIZED)) != 0;
+    if (of != window) {                 /* back where it was, if that is still on a screen */
+        of = window;
+        const SDL_Rect want = {kept[0], kept[1], std::clamp(kept[2], 200, 8000), std::clamp(kept[3], 150, 8000)};
+        SDL_Rect screen, both;
+        const SDL_DisplayID display = kept[2] > 0 && !whole ? SDL_GetDisplayForRect(&want) : 0;
+        if (display && SDL_GetDisplayUsableBounds(display, &screen) && SDL_GetRectIntersection(&want, &screen, &both) &&
+            both.w > 80 && both.h > 40 && want.y >= screen.y) {
+            SDL_SetWindowSize(window, want.w, want.h);
+            SDL_SetWindowPosition(window, want.x, want.y);
+        }
+        std::copy(kept, kept + 4, seen);
+        return false;
+    }
+    int now[4];
+    if (whole || !SDL_GetWindowPosition(window, &now[0], &now[1]) || !SDL_GetWindowSize(window, &now[2], &now[3]))
+        return false;
+    const Uint64 ticks = SDL_GetTicks();
+    if (!std::equal(now, now + 4, seen)) {      /* still moving: wait until it rests a second */
+        std::copy(now, now + 4, seen);
+        since = ticks;
+        return false;
+    }
+    if (std::equal(now, now + 4, kept) || ticks - since < 1000)
+        return false;
+    std::copy(now, now + 4, kept);
+    return true;
+}
+
 void TrackerFitWindow(SDL_Window *window)
 {
     static int had[2];
@@ -812,6 +848,10 @@ bool TrackerSettingSet(const char *key, const char *value)
         int r[4];
         if (std::sscanf(value, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4)
             std::copy(r, r + 4, g_tracker.map_window);
+    } else if (!std::strcmp(key, "GameWindow")) {
+        int r[4];
+        if (std::sscanf(value, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4)
+            std::copy(r, r + 4, g_tracker.game_window);
     } else if (!std::strcmp(key, "TrackerHidden"))
         ReadBits(value, g_tracker.hidden, 0xC0);
     else if (!std::strcmp(key, "LocationsHidden"))
@@ -840,6 +880,9 @@ void TrackerSettingsWrite(FILE *f)
     const int *map = g_tracker.map_window;
     if (map[2] > 0)
         std::fprintf(f, "MapWindow = %d,%d,%d,%d\n", map[0], map[1], map[2], map[3]);
+    const int *game = g_tracker.game_window;
+    if (game[2] > 0)
+        std::fprintf(f, "GameWindow = %d,%d,%d,%d\n", game[0], game[1], game[2], game[3]);
     std::fprintf(f, "# One bit for every item and every area that is hidden\nTrackerHidden = %s\nLocationsHidden = %s\n"
                     "LocationsFolded = %s\n",
                  WriteBits(g_tracker.hidden, 0xC0).c_str(), WriteBits(g_tracker.area_hidden, TRACK_AREAS).c_str(),

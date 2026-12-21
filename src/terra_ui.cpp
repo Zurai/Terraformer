@@ -2334,6 +2334,8 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         s_pad_ready = false;
     static const bool tour = std::getenv("TERRA_UI_TOUR") != nullptr;
     TrackerFitWindow(window);
+    if (TrackerKeepWindow(window))
+        SaveSettings();
     if (!s_open && !s_settings.show_map && !tour && !TrackerShown() && !ChecklistRenaming())
         return;
     EnsureContext();
