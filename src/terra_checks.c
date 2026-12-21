@@ -169,11 +169,13 @@ static void AddWare(const TerraShopOnce *w, const TerraRandoCheck *all, int n, i
 {
     if (s_count >= MAX_CHECKS)
         return;
-    TerraCheck c = {NULL, shop, kPlaceName[shop].area, w->id, TERRA_CHECK_OPEN, "Sold only while you have none of it",
+    TerraCheck c = {NULL, shop, kPlaceName[shop].area, w->id, TERRA_CHECK_OPEN, "Sold only while you have none of it", -1,
                     w->sold, s_skip_ware[w->id], "", ""};
     for (int i = 0; i < n; i++)
-        if (all[i].kind == 's' && all[i].key == w->first)
+        if (all[i].kind == 's' && all[i].key == w->first) {
             c.state = all[i].state;
+            c.spot = all[i].spot;
+        }
     TerraPlaceTitle(shop, false, c.group, sizeof c.group);
     Price(c.label, sizeof c.label, TerraItemName(w->item), w->price, w->magirocks);
     s_check[s_count++] = c;
@@ -220,7 +222,7 @@ void TerraChecksUpdate(void)
             continue;
         for (int i = 0; i < n; i++)
             if (all[i].kind == p->kind && all[i].key == p->key && InSeed(&all[i]) && s_count < MAX_CHECKS) {
-                const TerraCheck c = {p, k, p->area, 0, all[i].state, all[i].hint,
+                const TerraCheck c = {p, k, p->area, 0, all[i].state, all[i].hint, all[i].spot,
                                       TerraRunDone(all[i].kind, all[i].key), s_skip[k], "", ""};
                 s_check[s_count] = c;
                 Label(&s_check[s_count++]);

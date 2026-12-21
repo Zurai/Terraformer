@@ -2620,6 +2620,49 @@ extern "C" int TerraRandoStartCount(void) { return (int)s_starts.size(); }
 extern "C" const char *TerraRandoStartId(int i) { return s_starts[i].id.c_str(); }
 extern "C" const char *TerraRandoStartLabel(int i) { return s_starts[i].label.c_str(); }
 
+/* Where a door is on its world map: the middle of its tiles, of the first ones if it
+ * has more than one. */
+static int DoorSpot(bool below, int door)
+{
+    int x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+    for (const Exit &e : Exits(below ? kUnderworld : kOverworld)) {
+        if (e.dest != door)
+            continue;
+        if (x1 < 0) {
+            x0 = x1 = e.x;
+            y0 = y1 = e.y;
+        } else if (std::abs(e.x - x0) > 3 || std::abs(e.y - y0) > 3) {
+            continue;
+        }
+        x0 = std::min(x0, e.x);
+        y0 = std::min(y0, e.y);
+        x1 = std::max(x1, e.x + e.w - 1);
+        y1 = std::max(y1, e.y + e.h - 1);
+    }
+    return x1 < 0 ? -1 : TERRA_SPOT(below, (x0 + x1) / 2, (y0 + y1) / 2);
+}
+
+/* For the map tracker: where Ark goes in to get to this place. */
+static int SpotOf(const Place &p)
+{
+    static const int kTowerDoor[] = {kCrysta, 256, 263, 270, 277, 284, 298, 299};   /* 6 and 7: Mu's and Polynesia's rooms */
+    if (p.region != kRegionSurface) {
+        int n = 0;
+        if (p.kind == kTower)
+            n = p.key;
+        else if (p.map >= 257)
+            n = p.map < 263 ? 1 : p.map < 270 ? 2 : p.map < 277 ? 3 : p.map < 284 ? 4 : 5;
+        return DoorSpot(true, kTowerDoor[n]);
+    }
+    if (p.need & NEED_MU)
+        return DoorSpot(false, 717);
+    int door = p.door ? p.door : p.shore;
+    for (const auto &q : kQuest)
+        if (!door && q.kind == kKindLetter[p.kind] && q.key == p.key)
+            door = q.door;
+    return DoorSpot(false, door);
+}
+
 extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, int max, bool *labtower)
 {
     *labtower = false;
@@ -2634,6 +2677,12 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         for (Slot &slot : slots)        /* any of them, the seed says which */
             slot.check = true;
         return Places(s, slots, "");
+    }();
+    static const std::vector<int> spots = [] {
+        std::vector<int> at;
+        for (const Place &p : all)
+            at.push_back(SpotOf(p));
+        return at;
     }();
 
     Need have = 0;
@@ -2712,7 +2761,7 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     for (const Place &p : all) {
         if (count == max)
             break;
-        TerraRandoCheck c = {kKindLetter[p.kind], p.key, TERRA_CHECK_SHUT, ""};
+        TerraRandoCheck c = {kKindLetter[p.kind], p.key, TERRA_CHECK_SHUT, "", spots[&p - all.data()]};
         bool open = false;
         if (p.region == kRegionStart)
             open = below;

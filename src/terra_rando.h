@@ -115,7 +115,14 @@ typedef struct TerraRandoCheck {
     int key;
     int state;              /* TERRA_CHECK_... */
     const char *hint;       /* "" if there is none */
+    int spot;               /* its entrance on the world map, TERRA_SPOT; -1: unknown */
 } TerraRandoCheck;
+
+/* A tile of a world map: 256 x 256 of them above, 64 x 64 in the Underworld. */
+#define TERRA_SPOT(below, x, y) ((below) << 16 | (y) << 8 | (x))
+#define TERRA_SPOT_BELOW(spot)  ((spot) >> 16)
+#define TERRA_SPOT_X(spot)      ((spot) & 255)
+#define TERRA_SPOT_Y(spot)      ((spot) >> 8 & 255)
 
 /* Every place a seed can have, with what the logic says about it now; -> how
  * many. *labtower: the way to the airship is free. */
