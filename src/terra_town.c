@@ -438,6 +438,27 @@ static bool Expected(uint32 addr, const uint8 *vanilla, int len)
     return false;
 }
 
+/* Stoma with food: straight to the last words before his reward. No "Let me
+ * sample some?", no word on where the food is from, one bite of three. */
+static void StomaShort(void)
+{
+    static const uint8 kToSure[2][2] = {{0x80, 0x27}, {0x80, 0x1B}};    /* BRA $82D6 */
+    Put(0x8B82AD, kToSure[0], 2);           /* the Sardines, after flag 001 */
+    Put(0x8B82B9, kToSure[1], 2);           /* the Tasty Meat */
+    static const uint8 kNop6[6] = {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA};
+    Put(0x8B82DC, kNop6, 6);                /* "It's beef from Suncoast" */
+    Put(0x8B82F8, kNop6, 6);                /* "It's tinned sardines from Litz" */
+    static const uint8 kNop22[22] = {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,
+                                     0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA};
+    Put(0x8B8221, kNop22, 22);              /* two bites: "appearance", "aroma" */
+    /* The third bite's words: only the box "I must reward you ... Please take this." */
+    uint8 last[60] = {0xC4, 0x01, 0xDA};
+    const int box = 0x871B - 0x86EC;
+    memcpy(last + 3, RomPtr(0x8B86EC), (size_t)box);
+    last[3 + box] = 0xD3;
+    Put(0x8B867D, last, 4 + box);
+}
+
 static bool PatchIn(void)
 {
     static const uint8 kTailor[2] = {0xA5, 0x02};
@@ -481,6 +502,8 @@ static bool PatchIn(void)
             Put(kPay[i].addr, kNops, 5);
             Put(kPay[i].text, &kEnd, 1);
         }
+    if (TerraSeedEvent(7, &item) || TerraSeedEvent(8, &item))
+        StomaShort();
     if (TerraSeedTowns()) {
         static const uint8 kOpen[2] = {FLAG_WORD(FLAG_ALWAYS, 0)};
         for (int i = 0; i < 2; i++)
