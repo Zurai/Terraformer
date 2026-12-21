@@ -33,6 +33,7 @@ typedef struct TerraCheck {
     bool done, skipped;
     char group[64];         /* the shop it is sold in, "" for anything else */
     char label[80];         /* the name; in a shop Ark looked at: item and price */
+    const char *stage;      /* wares: the town as it has to be for them (in group), NULL: none */
 } TerraCheck;
 
 /* The area Ark is in, "" if it has no name. It need not have places. */
