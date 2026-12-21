@@ -101,6 +101,7 @@ extern "C" {
 #include "terra_world.h"
 }
 #include "terra_checklist.h"
+#include "terra_maptracker.h"
 #include "terra_tracker.h"
 
 namespace {
@@ -326,11 +327,9 @@ float WantedScale(int pixel_height)
     return std::round(scale * 4.0f) / 4.0f;
 }
 
-/* Builds the font atlas and the style for a scale; rebuilt only on change. */
-void EnsureScale(float scale)
+/* Builds the font atlas and the style for a scale. */
+void MakeLook(float scale)
 {
-    if (s_font_scale > 0.0f && std::fabs(scale - s_font_scale) < 0.01f)
-        return;
     ImGuiIO &io = ImGui::GetIO();
     io.Fonts->Clear();
     ImFont *font = nullptr;
@@ -345,12 +344,20 @@ void EnsureScale(float scale)
         cfg.SizePixels = std::round(13.0f * scale);
         io.Fonts->AddFontDefault(&cfg);
     }
-    if (s_renderer_ready)
-        ImGui_ImplOpenGL3_DestroyFontsTexture(); /* NewFrame uploads the new atlas */
     ImGuiStyle style;
     BuildStyle(style);
     style.ScaleAllSizes(scale);
     ImGui::GetStyle() = style;
+}
+
+/* Rebuilt only on change. */
+void EnsureScale(float scale)
+{
+    if (s_font_scale > 0.0f && std::fabs(scale - s_font_scale) < 0.01f)
+        return;
+    MakeLook(scale);
+    if (s_renderer_ready)
+        ImGui_ImplOpenGL3_DestroyFontsTexture(); /* NewFrame uploads the new atlas */
     s_font_scale = scale;
 }
 
@@ -1190,6 +1197,25 @@ void LocationTrackerPage()
         SaveSettings();
 }
 
+void MapTrackerPage()
+{
+    bool changed = Check("Show the map tracker", &g_tracker.map,
+                         "A window of its own with the maps of both worlds and a box for every place with checks. "
+                         "Green: all that is left there is in reach. Yellow: some of it, or something has to be done first. "
+                         "Red: nothing. Gray: nothing is left.");
+    const bool columns = BeginColumns(2);
+    changed |= Check("Follow Ark", &g_tracker.map_follow, "Changes to the Underworld or the overworld when he gets there.");
+    changed |= Check("Names on the map", &g_tracker.map_names, "Where there is room; closer up there are more.");
+    NextColumn(columns);
+    changed |= Check("Boxes with nothing in reach", &g_tracker.map_red, "In red. Off: they appear as soon as something there is in reach.");
+    changed |= Check("Boxes with nothing left", &g_tracker.map_done, "In gray.");
+    EndColumns(columns);
+    Note("The mouse over a box shows its checks, a click keeps the list open: there a click on a check skips it. "
+         "The wheel zooms, drag to move the map, a double click shows all of it again.");
+    if (changed)
+        SaveSettings();
+}
+
 void ItemTrackerPage()
 {
     bool changed = Check("Show the item tracker", &g_tracker.items,
@@ -1572,6 +1598,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
     {"Randomizer", "New games", "Randomizer > New games", NewGamePage},
     {"Randomizer", "Exclude checks", "Randomizer > Exclude checks", ExcludePage},
     {"Randomizer", "Location tracker", "Randomizer > Location tracker", LocationTrackerPage},
+    {"Randomizer", "Map tracker", "Randomizer > Map tracker", MapTrackerPage},
     {"Randomizer", "Item tracker", "Randomizer > Item tracker", ItemTrackerPage},
     {"Dev Tools", "Map and warp", "Dev Tools > Map and warp", MapPage},
     {"Dev Tools", "Save and seed", "Dev Tools > Save and seed", SavePage},
@@ -1579,7 +1606,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
-int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 12};     /* the one last seen of each */
+int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 13};     /* the one last seen of each */
 char s_search[48];
 
 void OpenPage(const char *path)
@@ -2086,6 +2113,8 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 
     if (TerraKeyIsInjected(&e))
         return 0; /* the save state button of the controller, for the host */
+    if (MapTrackerEvent(&e, s_window))
+        return 1;
 
     /* A check gets another name: everything goes there, the menu may be closed. */
     if (ChecklistRenaming()) {
@@ -2267,6 +2296,12 @@ extern "C" void TerraUiShutdown(void)
 {
     /* GL objects go with the host's context; settings are saved on change. */
     s_open = false;
+    MapTrackerClose();
+}
+
+extern "C" void TerraUiLook(float scale)
+{
+    MakeLook(scale);
 }
 
 extern "C" void TerraUiRenderGl(SDL_Window *window)
@@ -2274,6 +2309,8 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     if (!window || window != s_window)
         return;
     ++s_gl_frames;
+    if (MapTrackerFrame(window, Playing()))
+        SaveSettings();
 
     if (!s_hit_test_installed) {
         SDL_SetWindowHitTest(window, HitTest, nullptr);

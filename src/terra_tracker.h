@@ -55,6 +55,12 @@ struct TrackerSettings {
     bool hidden[0xC0] = {};         /* single items */
     bool found_only = false;
     bool best_gear = false;         /* of weapons and armor just the best in the pack */
+    bool map = false;               /* the map tracker's window is open (terra_maptracker.h) */
+    bool map_follow = true;         /* it shows the world Ark gets to */
+    bool map_names = true;
+    bool map_red = true;            /* boxes with nothing in reach are shown */
+    bool map_done = true;           /* boxes with nothing left stay, in gray */
+    int map_window[4] = {};         /* x, y, width, height; no width: it never was open */
 };
 extern TrackerSettings g_tracker;
 

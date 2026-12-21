@@ -788,6 +788,9 @@ static const struct { const char *key; bool *on; } kSwitch[] = {
     {"LocationsUnsure", &g_tracker.checks_unsure}, {"LocationsOutOfReach", &g_tracker.checks_shut},
     {"LocationsSkipped", &g_tracker.checks_skipped}, {"TrackerSwap", &g_tracker.swap},
     {"TrackerBestGear", &g_tracker.best_gear}, {"LocationsOnlyHere", &g_tracker.only_here},
+    {"MapTracker", &g_tracker.map}, {"MapFollowsArk", &g_tracker.map_follow},
+    {"MapNames", &g_tracker.map_names}, {"MapDone", &g_tracker.map_done},
+    {"MapRed", &g_tracker.map_red},
 };
 
 static const char *const kGroupKey[TRACK_GROUPS] = {"TrackerRings", "TrackerConsumables", "TrackerWeapons",
@@ -805,7 +808,11 @@ bool TrackerSettingSet(const char *key, const char *value)
         g_tracker.width = std::clamp(n, 60, 160);
     else if (!std::strcmp(key, "LocationsWidth"))
         g_tracker.checks_width = std::clamp(n, 70, 200);
-    else if (!std::strcmp(key, "TrackerHidden"))
+    else if (!std::strcmp(key, "MapWindow")) {
+        int r[4];
+        if (std::sscanf(value, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4)
+            std::copy(r, r + 4, g_tracker.map_window);
+    } else if (!std::strcmp(key, "TrackerHidden"))
         ReadBits(value, g_tracker.hidden, 0xC0);
     else if (!std::strcmp(key, "LocationsHidden"))
         ReadBits(value, g_tracker.area_hidden, TRACK_AREAS);
@@ -830,6 +837,9 @@ void TrackerSettingsWrite(FILE *f)
     std::fprintf(f, "TrackerWidth = %d\nLocationsWidth = %d\n", g_tracker.width, g_tracker.checks_width);
     for (int g = 0; g < TRACK_GROUPS; g++)
         std::fprintf(f, "%s = %d\n", kGroupKey[g], g_tracker.group[g]);
+    const int *map = g_tracker.map_window;
+    if (map[2] > 0)
+        std::fprintf(f, "MapWindow = %d,%d,%d,%d\n", map[0], map[1], map[2], map[3]);
     std::fprintf(f, "# One bit for every item and every area that is hidden\nTrackerHidden = %s\nLocationsHidden = %s\n"
                     "LocationsFolded = %s\n",
                  WriteBits(g_tracker.hidden, 0xC0).c_str(), WriteBits(g_tracker.area_hidden, TRACK_AREAS).c_str(),

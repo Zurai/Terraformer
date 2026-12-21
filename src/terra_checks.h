@@ -29,6 +29,7 @@ typedef struct TerraCheck {
     int ware;               /* its TerraShopOnce.id */
     int state;              /* TERRA_CHECK_... */
     const char *hint;
+    int spot;               /* where it is on the world maps, TERRA_SPOT; -1: unknown */
     bool done, skipped;
     char group[64];         /* the shop it is sold in, "" for anything else */
     char label[80];         /* the name; in a shop Ark looked at: item and price */

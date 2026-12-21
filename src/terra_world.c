@@ -552,3 +552,8 @@ unsigned TerraWorldSunk(void)
 {
     return s_sunk;
 }
+
+const unsigned char *TerraWorldTiles(void)
+{
+    return s_original;
+}

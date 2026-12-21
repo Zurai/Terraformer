@@ -35,6 +35,9 @@ bool TerraWorldReady(void);
  * the others. Cheap when nothing changes. */
 void TerraWorldSetSunk(unsigned mask);
 unsigned TerraWorldSunk(void);
+/* The 256 x 256 tiles as they are with every continent risen: with the cave and
+ * the jetties of the seed, without the towns that are still hidden. */
+const unsigned char *TerraWorldTiles(void);
 /* The game draws most towns only once the humans are back (flag $400); some
  * are in the map from the start. Bit n set = those behind a "gate" of deed n
  * are bare ground. As TerraWorldSetCave. */

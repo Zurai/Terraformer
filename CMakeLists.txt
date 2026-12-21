@@ -78,6 +78,7 @@ add_executable(Terraformer
     src/terra_keys.c
     src/terra_bug.cpp
     src/terra_tracker.cpp
+    src/terra_maptracker.cpp
     src/terra_checks.c
     src/terra_checklist.cpp
     src/gen_stubs.c
