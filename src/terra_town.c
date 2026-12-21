@@ -250,27 +250,34 @@ static void PutText(uint32 addr, const char *text, const char *item)
         Put(addr + 128, code + 128, len - 128);
 }
 
-/* ---- crystals in the new towns, and at Will's ---------------------------- */
+/* ---- crystals in the new towns, and for what lies about ------------------ */
 
-/* A room of the grown town, or Will's house, where the Tin Sheet is part of the
- * floor and hard to tell from the scrap around it. The room's list of objects goes to the end of bank $83,
- * which is empty, with the crystal behind the others. */
-#define LISTS    0x838000u
-static const struct { int map, n, x, y; uint32 list; int room; } kRock[] = {
+/* Rooms of the grown towns; and the four where a chest is a thing that lies about.
+ * That is part of the map, looks the same whatever the seed has put there, and
+ * the Tin Sheet is hard to tell from the scrap around it. The room's list of
+ * objects goes where its bank is empty, with the crystal behind the others;
+ * flag: only once that is set. The list is found at $8000 of the same bank. */
+static const struct { int map, n, x, y; uint32 list; int room, flag; } kRock[] = {
     {857, 0x54, 44, 27, 0x83F980, 116}, {882, 0x54, 44, 27, 0x83FB80, 112},      /* Bell's */
     {902, 0x4E, 18, 27, 0x83FE76, 100},                                          /* Tom's */
     {930, 0x31, 40, 26, 0x83FEFE, 122},                                          /* Litz, cannery */
     {1079, 0x32, 3, 42, 0x83FA7E, 94},                                           /* Nirlake */
-    {953, 0x33, 22, 89, 0x83FC82, 76},                                           /* Will's */
+    {953, 0x33, 22, 89, 0x83FC82, 76},                                           /* Will's, Tin Sheet */
+    {315, 0x34, 18, 18, 0x82FBFC, 120, 0x1A0},          /* Ra Tree, Giant Leaves: Lily is saved */
+    {437, 0x35, 11, 11, 0x82FB00, 90},                                           /* Meilin's, Red Scarf */
+    {714, 0x36, 5, 27, 0x82FA00, 110},                                           /* Mushroom Forest */
 };
 #define ROCKS (int)(sizeof kRock / sizeof kRock[0])
 
-static const struct { int n, chest; } kChest[] = {{0x31, 0x010}, {0x32, 0x011}, {0x33, 0x00C}};
-#define CHESTS (int)(sizeof kChest / sizeof kChest[0])
+static bool s_there[ROCKS];
 
-/* The flag of Will's chest in the list of its room, less $500. With one that is
- * always set the game lays the floor without the sheet. */
-#define SHEET_FLAG    0x99E454u
+/* entry: where the list of chests has the flag of what lies about, less $500.
+ * With one that is always set the game lays the floor without it. */
+static const struct { int n, chest; uint32 entry; } kChest[] = {
+    {0x31, 0x010}, {0x32, 0x011},
+    {0x33, 0x00C, 0x99E454}, {0x34, 0x08C, 0x99E1FC}, {0x35, 0x08F, 0x99E2FE}, {0x36, 0x00F, 0x99E43C},
+};
+#define CHESTS (int)(sizeof kChest / sizeof kChest[0])
 
 int TerraTownRockChest(int n)
 {
@@ -282,10 +289,18 @@ int TerraTownRockChest(int n)
 
 int TerraTownRockIn(int map)
 {
-    for (int i = 0; s_on && i < ROCKS; i++)
-        if (kRock[i].map == map)
+    for (int i = 0; i < ROCKS; i++)
+        if (s_there[i] && kRock[i].map == map)
             return kRock[i].n;
     return -1;
+}
+
+static uint32 ChestEntry(int n)
+{
+    for (int i = 0; i < CHESTS; i++)
+        if (kChest[i].n == n)
+            return kChest[i].entry;
+    return 0;
 }
 
 /* How long the list is without its end mark; 0: not one we understand. */
@@ -306,10 +321,14 @@ static void PutRocks(void)
     for (int i = 0; i < ROCKS; i++) {
         uint16 item;
         const int chest = TerraTownRockChest(kRock[i].n);
+        const uint32 entry = ChestEntry(kRock[i].n);
+        s_there[i] = false;
+        if (!s_on && !entry)
+            continue;           /* the towns are as always */
         if (chest ? !TerraSeedChest((uint16)chest, &item) : !TerraSeedRock(kRock[i].n, &item))
             continue;
-        const uint32 pointer = LISTS + 2u * (unsigned)kRock[i].map;
-        const uint8 *old = RomPtr(0x830000u | RomPtr(pointer)[0] | (uint32)RomPtr(pointer)[1] << 8);
+        const uint32 bank = kRock[i].list & 0xFF0000u, pointer = bank + 0x8000u + 2u * (unsigned)kRock[i].map;
+        const uint8 *old = RomPtr(bank | RomPtr(pointer)[0] | (uint32)RomPtr(pointer)[1] << 8);
         const int len = ListLength(old);
         const uint8 crystal[] = {0x00, (uint8)kRock[i].x, (uint8)kRock[i].y, (uint8)kRock[i].n,
                                  0x38, 0xDD, 0x84, 0x6D, 0xF9, 0x82};
@@ -318,21 +337,29 @@ static void PutRocks(void)
         int rest = 1;
         while (len && rest < 30 && old[len + rest - 1] != 0xD4)
             rest++;
-        const int size = len + (int)sizeof crystal + rest;
+        /* With a flag: go on with a list of the crystal alone, or end here. */
+        const int more = kRock[i].flag ? 5 + rest : 0, second = (int)(kRock[i].list & 0xFFFF) + len + more;
+        const uint8 go[5] = {0xFA, FLAG_WORD(kRock[i].flag, 0), (uint8)second, (uint8)(second >> 8)};
+        const int size = len + more + (int)sizeof crystal + rest;
         if (!len || rest == 30 || size > kRock[i].room) {
             fprintf(stderr, "[terra] towns: no crystal for map %d\n", kRock[i].map);
             continue;
         }
         memcpy(list, old, (size_t)len);
-        memcpy(list + len, crystal, sizeof crystal);
-        memcpy(list + len + sizeof crystal, old + len, (size_t)rest);
+        if (more) {
+            memcpy(list + len, go, sizeof go);
+            memcpy(list + len + sizeof go, old + len, (size_t)rest);
+        }
+        memcpy(list + len + more, crystal, sizeof crystal);
+        memcpy(list + len + more + sizeof crystal, old + len, (size_t)rest);
         Put(kRock[i].list, list, size);
         const uint8 to[] = {(uint8)kRock[i].list, (uint8)(kRock[i].list >> 8)};
         Put(pointer, to, 2);
-        if (chest == 0x00C) {
+        s_there[i] = true;
+        if (entry) {
             static const uint8 kGone[2] = {(uint8)(FLAG_ALWAYS - 0x500), (uint8)((FLAG_ALWAYS - 0x500) >> 8 & 0xFF)};
             TerraChestCount();      /* the save editor reads the list as it was */
-            Put(SHEET_FLAG, kGone, 2);
+            Put(entry, kGone, 2);
         }
     }
 }
@@ -341,7 +368,12 @@ static void PutRocks(void)
 static void RocksPoll(void)
 {
     for (int i = 0; i < CHESTS; i++) {
+        uint16 item;
         const int flag = 0x500 + kChest[i].chest;
+        if (kChest[i].entry ? !TerraSeedChest((uint16)kChest[i].chest, &item) : !s_on)
+            continue;
+        if (kChest[i].entry && !TerraFlag(FLAG_ALWAYS))
+            TerraSetFlag(FLAG_ALWAYS, true);    /* terra_revive.c may be off */
         if (TerraFlag(flag) && !TerraRockTaken(kChest[i].n))
             TerraRockTake(kChest[i].n);
         else if (!TerraFlag(flag) && TerraRockTaken(kChest[i].n))
@@ -458,7 +490,6 @@ static bool PatchIn(void)
         for (int i = 0; i < STORY_SHOPS; i++)
             Put(kStoryShop[i].flag, kGrown, 2);
     }
-    PutRocks();
     return true;
 }
 
@@ -467,6 +498,7 @@ void TerraTownInit(void)
     const bool was = s_on;
     PutBack();
     s_on = TerraSeedEventCount() > 0 && PatchIn();
+    PutRocks();
     if (s_on != was) {
         fprintf(stderr, "[terra] towns %s\n", s_on ? "grow in any order" : "vanilla");
         fflush(stderr);
@@ -486,7 +518,10 @@ uint32_t TerraTownGiftSite(uint32_t site)
 void TerraTownPoll(void)
 {
     uint16 item;
-    if (!s_on || TerraMapsCurrent() <= 1)
+    if (TerraMapsCurrent() <= 1)
+        return;
+    RocksPoll();
+    if (!s_on)
         return;
     for (int i = 0; i < PAYS; i++)
         if (TerraFlag(kPay[i].flag) && !TerraTownPaid(kPay[i].event) && TerraSeedEvent(kPay[i].event, &item)) {
@@ -497,7 +532,6 @@ void TerraTownPoll(void)
         TerraSetFlag(FLAG_LETTERS, true);
         TerraInvSet(ITEM_LETTERS, LETTERS);
     }
-    RocksPoll();
     GrowPoll();
     NirlakeWaits();
 }

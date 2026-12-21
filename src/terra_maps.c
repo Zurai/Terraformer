@@ -260,6 +260,8 @@ static void TourStep(int now, int stable_frames)
                 break;
             if (flag >= 0x900)
                 TerraRockTake((int)flag - 0x900);
+            else if (flag <= -0x900)
+                TerraRockReturn(-(int)flag - 0x900);
             else
                 TerraSetFlag((int)labs(flag), flag >= 0);
             if (s_log) {

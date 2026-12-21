@@ -96,7 +96,6 @@ uint32 TerraShopLetter(CpuState *cpu, uint32 pc24)
 }
 
 #define LONGEST     12
-#define MONEY_LIKE  0x39        /* Ruby */
 #define JEWEL_BOX   0x7A        /* the box is an item of the game */
 
 /* Item id looks like the item `like`, or has the picture of our own item. */
@@ -181,7 +180,7 @@ int TerraShopPicture(int item)
             Look(FIRST_ID + i, kOurs[i].like, item);
             return FIRST_ID + i;
         }
-    return item & TERRA_ITEM_GEMS ? MONEY_LIKE : item > 0 && item < TERRA_ITEM_COUNT ? item : 0;
+    return item > 0 && item < TERRA_ITEM_COUNT ? item : 0;
 }
 
 static void NameOurs(void)

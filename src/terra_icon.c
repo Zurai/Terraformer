@@ -146,26 +146,45 @@ static void PutFrame(int at)
 #define BOX_COLORS      (0xF2FF15u + 32 * (CRYSTAL_PALETTE - 1))
 #define SHOP_COLORS     (0xF1E991u + 32 * (CRYSTAL_PALETTE - 1))
 
+const unsigned char *TerraIconSprites(void)
+{
+    static uint8 tiles[256 * 32];
+    if (!tiles[CRYSTAL_TILE * 32 + 14])
+        TerraUnpack(SPRITES, tiles, sizeof tiles);
+    return tiles;
+}
+
+/* The left half is at tile, the other one is its mirror image. */
+static void Mirrored(int tile, uint8 out[256])
+{
+    for (int y = 0; y < 16; y++) {
+        const uint8 *t = TerraIconSprites() + (tile + (y >> 3) * 16) * 32 + 2 * (y & 7);
+        for (int x = 0; x < 16; x++) {
+            const int bit = x < 8 ? 7 - x : x - 7;      /* both share the column in the middle */
+            out[y * 16 + x] = (uint8)(bit > 7 ? 0 : (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1 |
+                                                    (t[16] >> bit & 1) << 2 | (t[17] >> bit & 1) << 3);
+        }
+    }
+}
+
+#define GOLD_TILE  0x2F
+
+void TerraIconGold(unsigned char out[256])
+{
+    Mirrored(GOLD_TILE, out);
+}
+
 static void Crystal(uint8 out[256])
 {
     static const uint16 kColors[4] = {0x3902, 0x5DC6, 0x7ACD, 0x7373};     /* 12 to 15 of the sprites' third palette */
-    static uint8 tiles[(CRYSTAL_TILE + 17) * 32];
-    if (!tiles[CRYSTAL_TILE * 32 + 14])
-        TerraUnpack(SPRITES, tiles, sizeof tiles);
     for (int i = 0; i < 8; i++) {           /* as 10 to 13 */
         const uint8 v = (uint8)(kColors[i / 2] >> (i & 1) * 8);
         *RomPtr(BOX_COLORS + 20u + (unsigned)i) = v;
         *RomPtr(SHOP_COLORS + 20u + (unsigned)i) = v;
     }
-    for (int y = 0; y < 16; y++) {
-        const uint8 *t = tiles + (CRYSTAL_TILE + (y >> 3) * 16) * 32 + 2 * (y & 7);
-        for (int x = 0; x < 16; x++) {
-            const int bit = x < 8 ? 7 - x : x - 7;      /* both share the column in the middle */
-            const int v = bit > 7 ? 0 : (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1 | (t[16] >> bit & 1) << 2 |
-                                        (t[17] >> bit & 1) << 3;
-            out[y * 16 + x] = (uint8)(v >= 12 ? v - 2 : v ? 1 : 0);
-        }
-    }
+    Mirrored(CRYSTAL_TILE, out);
+    for (int i = 0; i < 256; i++)
+        out[i] = (uint8)(out[i] >= 12 ? out[i] - 2 : out[i] ? 1 : 0);
 }
 
 bool TerraIconPixels(int item, unsigned char out[256], int *palette)
