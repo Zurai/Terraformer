@@ -19,6 +19,7 @@
 #include "terra_quest.h"
 #include "terra_star.h"
 #include "terra_tower.h"
+#include "terra_town.h"
 #include "terra_ui.h"
 
 #define SEED_NUMBER      0x07D3u    /* 4 bytes, then a check word */
@@ -106,6 +107,7 @@ void TerraNewGamePoll(void)
     TerraGearInit();
     TerraSkipInit();
     TerraQuestInit();
+    TerraTownInit();
     TerraRunInit();
     if (id)
         Announce();

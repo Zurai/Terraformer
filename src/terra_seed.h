@@ -15,10 +15,13 @@
  *   gift  <site> <item>     script item give (COP 54 / COP 60) at ROM
  *                           address <site> (the COP byte, $C0-$FF bank form)
  *   tower <n> <item>        what the top of tower n (1-5) gives instead of
- *                           reviving its continent (terra_tower.h)
+ *                           reviving its continent (terra_tower.h); 6 and 7 are
+ *                           the rooms that raise Mu and Polynesia
  *
  *   event <n> <item>        what reviving plants, birds, wind, animals or
  *                           humans (1-5) gives (terra_revive.h)
+ *                           6 Rich for the painting, 7 and 8 Stoma for the meat
+ *                           and the sardines (terra_town.h)
  *   gate <map> <n>          the overworld's entrances to this map are shut
  *                           until n is revived
  *
@@ -49,19 +52,25 @@
  *   bombs <mode>            the Time Bombs for the airship are items of the seed:
  *                           1 all seven in one place, 2 each on its own
  *
+ *   town vote               Loire is as large as it gets once the election is over
+ *   town full               all towns are once the humans are back
+ *
  *   skip dryvale            enough Starstones in the pack open the airship,
  *                           nobody holds them up
  *   skip intro              no chapter card and no talk with Elle at the start
  *   skip towers             every tower is open, not one after the other
  *   skip crysta             open the start of the game, and no remarks on rooms
  *                           Ark sees for the first time (terra_story.h)
+ *   exclude <kind> <key>    the player excluded this place (terra_places.h; a shop
+ *                           by its first ware): it holds a filler, no tracker
+ *                           shows it and nothing waits for it
  *   text <address> <string> changed dialog (terra_story.h); no '#' comment
  *                           on this line
  *
  * Items as the chest lists hold them: $00-$BF inventory items, $8000 + BCD
  * gems ($8500 = 500 gems). Randomizer-only: $4001-$4005 is the continent
  * tower n revives in the vanilla game (1 Eurasia, 2 South America,
- * 3 Africa, 4 North America, 5 Australia); $4010 is the portal between the
+ * 3 Africa, 4 North America, 5 Australia), $4006 Mu, $4007 Polynesia; $4010 is the portal between the
  * Underworld and the overworld (terra_tower.h); $4011 is the box, i.e. the
  * game's menu on SELECT (terra_story.h); $4012 is the ship (terra_tower.h);
  * $4014 are seven Time Bombs (terra_star.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
@@ -93,7 +102,7 @@ const char *TerraSeedPath(void);
 /* Name from the "# seed <name>" header line, "" if there is none. */
 const char *TerraSeedName(void);
 
-#define TERRA_ITEM_CONTINENT 0x4000u   /* | 1-5 */
+#define TERRA_ITEM_CONTINENT 0x4000u   /* | 1-5, 6 Mu, 7 Polynesia */
 #define TERRA_ITEM_PORTAL    0x4010u
 #define TERRA_ITEM_BOX       0x4011u
 #define TERRA_ITEM_SHIP      0x4012u
@@ -108,9 +117,11 @@ const char *TerraSeedName(void);
 #define TERRA_ITEM_GEMS      0x8000u   /* | BCD amount */
 
 bool TerraSeedChest(uint16 flag, uint16 *item);
-/* Tower n = 1-5. */
+/* Tower n = 1-5, the rooms of Mu and Polynesia 6 and 7; the count is of the towers. */
+#define TERRA_TOWERS 7
 bool TerraSeedTower(int n, uint16 *item);
 int TerraSeedTowerCount(void);
+#define TERRA_EVENTS 8
 bool TerraSeedEvent(int n, uint16 *item);
 int TerraSeedEventCount(void);
 /* What must be revived before the overworld leads to map: bit n = deed n (1-5). */
@@ -119,11 +130,14 @@ unsigned TerraSeedGate(int map);
 int TerraSeedStars(void);
 /* Time Bombs: 0 Ark gets them in the airship, 1 and 2 as the "bombs" line. */
 int TerraSeedBombs(void);
+enum { TERRA_TOWNS_QUESTS, TERRA_TOWNS_VOTE, TERRA_TOWNS_FULL };
+int TerraSeedTowns(void);
 bool TerraSeedSkipDryvale(void);
 bool TerraSeedStrongRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives
  * (its address, 0 past the end). */
-int TerraSeedPlaceCount(void);
+int TerraSeedPlaceCount(void);      /* without the excluded ones */
+bool TerraSeedExcluded(char kind, int key);
 uint32 TerraSeedGiftSite(int n);
 
 typedef enum TerraPlaceKind {

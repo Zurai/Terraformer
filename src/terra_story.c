@@ -139,6 +139,10 @@ static const struct { uint32 site, text; } kGiftText[] = {
     {0xCFA6E8, 0x8FA761}, {0xD0A844, 0x90A899}, {0xD0DFC1, 0x90E096},
     {0xD68324, 0x9684D5}, {0xD7C2DD, 0x97C38D}, {0xD894A3, 0x989811},
     {0xD39F8F, 0x93A115},
+    /* Those whose quests make the towns grow; terra_town.c. */
+    {0xCAE90B, 0x8AEBA4}, {0xCADFE7, 0x8AE2AE}, {0xCAC9FB, 0x8AD160}, {0xCAF3D4, 0x8AF541},
+    {0xCB8063, 0x8B8117}, {0xCBE27B, 0x8BE6CD}, {0xCCCAFB, 0x8CD2E6}, {0xCCE030, 0x8CE27F},
+    {0xCCF8B0, 0x8CF9E7},
     /* The jewels of Sylvain Castle; Elle and Columbus: terra_quest.c. */
     {0xD1A42A, 0x91A492}, {0xD1A4CE, 0x91A52E}, {0xD1A5F1, 0x91A650},
 };
@@ -345,13 +349,17 @@ static bool Patch(const RomPatch *r, bool on)
     return on;
 }
 
-/* Texts that get shorter with the scenes. */
-static const struct { uint32 addr; const char *text; } kShort[] = {
-    {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!"},     /* Amanda */
+/* Texts that get shorter with the scenes, and (always) those that are wrong in
+ * any seed. */
+static const struct { uint32 addr; const char *text; bool always; } kShort[] = {
+    {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!", false},     /* Amanda */
+    /* The rooms of Mu and Polynesia, second page. The original asks for the five
+     * continents, but its script ($97:BD99) checks $109, the end of tower 5. */
+    {0x97BF53, "Return only when/you have cleared/Tower 5.", true},
 };
 #define SHORTS (int)(sizeof kShort / sizeof kShort[0])
 
-static void ShortTexts(bool on)
+static void ShortTexts(bool scenes)
 {
     static uint8 saved[SHORTS][64];
     static int len[SHORTS];
@@ -359,6 +367,7 @@ static void ShortTexts(bool on)
         uint8 *p = RomPtr(kShort[i].addr), code[64];
         memcpy(p, saved[i], (size_t)len[i]);
         len[i] = 0;
+        const bool on = kShort[i].always ? TerraSeedActive() : scenes;
         const int n = on ? TextEncode(kShort[i].text, code, sizeof code) : 0;
         if (n < 1 || n > TextLength(p))
             continue;

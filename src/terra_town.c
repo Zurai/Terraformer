@@ -1,0 +1,492 @@
+/* Towns that grow, see terra_town.h. */
+
+#include "terra_town.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "common_rtl.h"
+#include "terra_gear.h"
+#include "terra_maps.h"
+#include "terra_msg.h"
+#include "terra_rock.h"
+#include "terra_seed.h"
+#include "terra_state.h"
+#include "terra_story.h"
+#include "terra_tower.h"
+#include "types.h"
+
+#define FLAG_WORD(f, on) (uint8)(f), (uint8)((f) >> 8 | ((on) ? 0x80 : 0))
+#define LONG(a) (uint8)(a), (uint8)((a) >> 8), (uint8)((a) >> 16)
+#define NOP 0xEA
+#define NOP5 NOP, NOP, NOP, NOP, NOP
+
+#define FLAG_ALWAYS   0x3DE     /* set by terra_revive.c */
+#define FLAG_PAID     0x7C0     /* + event; past terra_tower.c's in the save */
+#define FLAG_LETTERS  0x7C9     /* the nine are in the pack */
+
+#define ITEM_CLOTHES  0x4E
+#define ITEM_LETTERS  0x5D
+#define LETTERS       9
+
+#define CLOTHES_SITE  0xCAE90Bu
+#define LETTERS_SITE  0xCCE030u
+
+static bool s_on;
+
+/* ---- patches ------------------------------------------------------------ */
+
+#define PATCHES_MAX 64
+static struct { uint32 addr; int len; uint8 was[128]; } s_was[PATCHES_MAX];
+static int s_patches;
+
+static void Put(uint32 addr, const uint8 *code, int len)
+{
+    if (s_patches == PATCHES_MAX || len > (int)sizeof s_was[0].was) {
+        fprintf(stderr, "[terra] towns: too many patches\n");
+        return;
+    }
+    s_was[s_patches].addr = addr;
+    s_was[s_patches].len = len;
+    memcpy(s_was[s_patches++].was, RomPtr(addr), (size_t)len);
+    memcpy(RomPtr(addr), code, (size_t)len);
+}
+
+static void PutBack(void)
+{
+    while (s_patches > 0) {
+        s_patches--;
+        memcpy(RomPtr(s_was[s_patches].addr), s_was[s_patches].was, (size_t)s_was[s_patches].len);
+    }
+}
+
+static uint16 ItemAt(uint32 site, uint16 vanilla)
+{
+    uint16 item = vanilla;
+    TerraSeedGift(site, &item);
+    return TerraGearNext(item);
+}
+
+typedef struct Patch {
+    uint32 addr;
+    int len;
+    uint8 vanilla[12], ours[12];
+} Patch;
+
+static const Patch kPatch[] = {
+    /* Nirlake burns: $0EA, $207 and Beruga's flag, which would change other towns, too. */
+    {0x94FD4A, 8, {0x02, 0x09, 0xEA, 0x20, 0x07, 0x22, 0xB9, 0x80},
+     {0x02, 0x09, 0xEA, 0x20, 0x07, 0x22, FLAG_WORD(FLAG_ALWAYS, 1)}},
+    /* The count of votes: Louis's ending is Jean's. */
+    {0x8AAB41, 6, {0x02, 0x08, 0x80, 0x80, 0xC2, 0xAB}, {0x02, 0x08, 0x80, 0x80, 0x9E, 0xAB}},
+    /* Will's airplane: the Dragoon Castle. */
+    {0x8CCB40, 4, {0x02, 0x08, 0xB4, 0x80}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 1)}},
+    /* The cook in Nirlake, once told to give up, would never make his burger,
+     * and the town could not grow. */
+    {0x8CD77A, 6, {0x02, 0x08, 0x1E, 0x82, 0xBF, 0xD8}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 0), 0xBF, 0xD8}},
+};
+
+/* COP 5C, gems; paid by TerraTownPoll. */
+static const struct { uint32 addr; uint8 vanilla[5]; int event, flag; const char *from; } kPay[] = {
+    {0x89E3B7, {0x02, 0x5C, 0x00, 0x10, 0x00}, 6, 0x0DB, "Rich"},
+    {0x8B8242, {0x02, 0x5C, 0x00, 0x01, 0x00}, 7, 0x20B, "Stoma"},
+    {0x8B8242, {0x02, 0x5C, 0x00, 0x01, 0x00}, 8, 0x20C, "Stoma"},
+};
+#define PAYS (int)(sizeof kPay / sizeof kPay[0])
+
+/* Shops that wait for the story ($99:CE26, 9 bytes each: map, flag, list, ...)
+ * are there as well in towns that are fully grown. */
+static const struct { uint32 flag; uint8 vanilla[2]; } kStoryShop[] = {
+    {0x99CE26 + 9 * 53 + 2, {0x5E, 0x02}}, {0x99CE26 + 9 * 55 + 2, {0x5E, 0x02}},   /* Freedom */
+    {0x99CE26 + 9 * 58 + 2, {0x2B, 0x01}},                                          /* Yunkou */
+};
+#define STORY_SHOPS (int)(sizeof kStoryShop / sizeof kStoryShop[0])
+
+/* The letters: after the first one COP 54 in a loop for the other eight. */
+#define LOOP      0x8CE04Bu
+static const uint8 kLoop[11] = {0x02, 0x02, 0x08, 0x00, 0x02, 0x54, 0x5D, 0xC6, 0xE0, 0x02, 0x03};
+
+/* COP 56, room for the item? site -> the item byte. */
+static const struct { uint32 site; uint32 room; uint8 item; } kRoom[] = {
+    {CLOTHES_SITE, 0x8AE8F4, 0x4E}, {0xCADFE7, 0x8ADFD0, 0x51}, {0xCAC9FB, 0x8AC9E4, 0x4F},
+    {0xCAF3D4, 0x8AF68C, 0x53}, {0xCB8063, 0x8B805A, 0x40}, {0xCBE27B, 0x8BE2F9, 0x56},
+    {0xCCCAFB, 0x8CCB9B, 0x57}, {LETTERS_SITE, 0x8CE0A9, 0x5D}, {0xCCF8B0, 0x8CF933, 0x52},
+};
+
+/* Where a talk begins to ask what has happened: first of all this. */
+typedef struct Giver {
+    uint32 site;
+    uint8 vanilla[6];       /* COP 08 or 0A, jumps if true */
+    int given, wants;       /* flags; wants 0: nothing */
+    uint32 give;            /* 0: our own talk (Marily) */
+    int only;               /* in this map; elsewhere on as in the game */
+} Giver;
+
+static const Giver kGiver[] = {
+    {0x8AC91A, {0x02, 0x08, 0xDC, 0x80, 0x2C, 0xCA}, 0x08F, 0x078, 0x8AC9D0, 0},     /* Matis */
+    {0x8AC99C, {0x02, 0x08, 0x11, 0x82, 0xA7, 0xC9}, 0x08F, 0x078, 0x8AC9D0, 0},
+    {0x8ADE40, {0x02, 0x08, 0xD9, 0x80, 0xFA, 0xDF}, 0x086, 0, 0x8ADE4C, 0},         /* winemaker */
+    {0x8AF615, {0x02, 0x0A, 0xF5, 0x00, 0xB0, 0xF6}, 0x0E3, 0, 0x8AF68A, 245},       /* Pierre */
+    {0x8BE2A1, {0x02, 0x08, 0x0C, 0x82, 0x24, 0xE3}, 0x0DF, 0, 0x8BE2AD, 0},         /* sailor in Litz */
+    {0x8CF8DD, {0x02, 0x08, 0x16, 0x84, 0x6F, 0xFC}, 0x20A, 0, 0x8CF8F7, 0},         /* rancher */
+    {0x8CCB20, {0x02, 0x08, 0xEC, 0x80, 0x33, 0xCD}, 0x0E7, 0x0E4, 0x8CCB80, 0},     /* Will: plans */
+    {0x8CE060, {0x02, 0x0A, 0x36, 0x04, 0xE2, 0xE0}, 0x0DD, 0, 0x8CE08E, 0},         /* Nirlake's letters */
+    {0x8AFBB2, {0x02, 0x08, 0x12, 0x82, 0xBD, 0xFB}, 0x084, 0, 0, 0},                /* Marily */
+};
+#define GIVERS (int)(sizeof kGiver / sizeof kGiver[0])
+
+/* In parts of bank $97 that nothing uses. */
+#define CODE          0x97E6A0u
+#define CODE_END      0x97E800u
+#define TEXT_CLOTHES  0x97F340u
+#define TEXT_FULL     0x97F3D0u
+#define TEXT_ROOM     0x90
+
+static uint8 s_code[CODE_END - CODE];
+static int s_size;
+static uint32 s_clothes_site;   /* our COP 60 */
+
+static int At(void) { return (int)(CODE & 0xFFFF) + s_size; }
+
+static void Emit(const uint8 *code, int len)
+{
+    if (s_size + len > (int)sizeof s_code) {
+        fprintf(stderr, "[terra] towns: code too long\n");
+        return;
+    }
+    memcpy(s_code + s_size, code, (size_t)len);
+    s_size += len;
+}
+
+#define EMIT(...) do { const uint8 c_[] = {__VA_ARGS__}; Emit(c_, (int)sizeof c_); } while (0)
+
+/* if flag (or not flag) goto, the place comes later: -> where to write it */
+static int EmitIf(int flag, bool on)
+{
+    EMIT(0x02, 0x08, FLAG_WORD(flag, on), 0, 0);
+    return s_size - 2;
+}
+
+static void Here(int at)
+{
+    const int to = At();
+    s_code[at] = (uint8)to;
+    s_code[at + 1] = (uint8)(to >> 8);
+}
+
+static void EmitJump(uint32 to) { EMIT(0x5C, LONG(to)); }
+
+static void EmitMarily(void)
+{
+    EMIT(0x02, 0x56, (uint8)ItemAt(CLOTHES_SITE, ITEM_CLOTHES), 0, 0);
+    const int full = s_size - 2;
+    EMIT(0x02, 0x21, 0, 0,  0xA9, 0x00, 0x01, 0x0C, 0x8A, 0x04,
+         0x02, 0x1B, (uint8)TEXT_CLOTHES, (uint8)(TEXT_CLOTHES >> 8), 0x02, 0x1F,  0x02, 0x2A, 0x50, 0xFF);
+    s_clothes_site = 0xD70000u | (uint32)At();
+    EMIT(0x02, 0x60, ITEM_CLOTHES, 0xA4, 0x01, 0x34);
+    const uint32 rest = 0x970000u | (uint32)(At() + 6);
+    EMIT(0x02, 0xC0, LONG(rest), 0x6B);
+    /* As she ends it in her old house ($CA:E883). */
+    EMIT(0x02, 0xC1, 0xE0, 0x01,  0xA9, 0x00, 0x01, 0x1C, 0x8A, 0x04,  0x02, 0x1C, 0x88, 0xE1, 0xDE,  0x02, 0x1F,
+         0x02, 0x21, 0, 0,  0x02, 0x07, FLAG_WORD(0x084, 1),  0x02, 0x29, 0x50, 0xFF,
+         0x02, 0xC0, 0xA1, 0xFB, 0x8A,  0x6B);
+    Here(full);
+    EMIT(0x02, 0x1B, (uint8)TEXT_FULL, (uint8)(TEXT_FULL >> 8), 0x02, 0x1F, 0x6B);
+}
+
+static void PutGiver(const Giver *g)
+{
+    const uint32 begin = 0x970000u | (uint32)At();
+    /* Will has no plans before his airplane flies. */
+    if (g->given == 0x0E7) {
+        const int flies = EmitIf(0x0B5, true);
+        EmitJump(0x8CCB65);
+        Here(flies);
+    }
+    const int given = EmitIf(g->given, true);
+    const int lacks = g->wants ? EmitIf(g->wants, false) : 0;
+    int here = 0;
+    if (g->only) {
+        EMIT(0x02, 0x0A, (uint8)g->only, (uint8)(g->only >> 8), 0, 0);
+        here = s_size - 2;
+    }
+    if (!g->only) {
+        if (g->give)
+            EmitJump(g->give);
+        else
+            EmitMarily();
+    }
+    Here(given);
+    if (lacks)
+        Here(lacks);
+    Emit(g->vanilla, 4);
+    EMIT(0, 0);
+    const int jumps = s_size - 2;
+    EmitJump(g->site + 6);
+    Here(jumps);
+    EmitJump((g->site & 0xFF0000u) | g->vanilla[4] | (uint32)g->vanilla[5] << 8);
+    if (here) {
+        Here(here);
+        EmitJump(g->give);
+    }
+    const uint8 to_us[] = {0x5C, LONG(begin), NOP, NOP};
+    Put(g->site, to_us, sizeof to_us);
+}
+
+static void PutText(uint32 addr, const char *text, const char *item)
+{
+    char line[256];
+    uint8 code[256];
+    snprintf(line, sizeof line, text, item);
+    const int len = TerraStoryEncode(line, code, TEXT_ROOM);
+    if (len < 1 || len > TEXT_ROOM) {
+        fprintf(stderr, "[terra] towns: no room for a text at $%06X\n", (unsigned)addr);
+        return;
+    }
+    if (item)
+        code[len - 1] = 0xD4;   /* the window stays until the jingle is over */
+    Put(addr, code, len > 128 ? 128 : len);
+    if (len > 128)
+        Put(addr + 128, code + 128, len - 128);
+}
+
+/* ---- crystals in the new towns ------------------------------------------ */
+
+/* A room of the grown town; its list of objects goes to the end of bank $83,
+ * which is empty, with the crystal behind the others. */
+#define LISTS    0x838000u
+static const struct { int map, n, x, y; uint32 list; int room; } kRock[] = {
+    {857, 0x54, 44, 27, 0x83F980, 116}, {882, 0x54, 44, 27, 0x83FB80, 112},      /* Bell's */
+    {902, 0x4E, 18, 27, 0x83FE76, 100},                                          /* Tom's */
+    {930, 0x31, 40, 26, 0x83FEFE, 122},                                          /* Litz, cannery */
+    {1079, 0x32, 3, 42, 0x83FA7E, 94},                                           /* Nirlake */
+};
+#define ROCKS (int)(sizeof kRock / sizeof kRock[0])
+
+static const struct { int n, chest; } kChest[] = {{0x31, 0x010}, {0x32, 0x011}};
+#define CHESTS (int)(sizeof kChest / sizeof kChest[0])
+
+int TerraTownRockChest(int n)
+{
+    for (int i = 0; i < CHESTS; i++)
+        if (kChest[i].n == n)
+            return kChest[i].chest;
+    return 0;
+}
+
+int TerraTownRockIn(int map)
+{
+    for (int i = 0; s_on && i < ROCKS; i++)
+        if (kRock[i].map == map)
+            return kRock[i].n;
+    return -1;
+}
+
+/* How long the list is without its end mark; 0: not one we understand. */
+static int ListLength(const uint8 *list)
+{
+    int a = 2;
+    while (list[a] != 0xFF) {
+        const int t = list[a];
+        if (t == 0xFA || t == 0xFC || a > 100)
+            return 0;
+        a += t == 0xFB || t == 0xFE ? 5 : t == 0xFD ? 7 : (list[a + 3] & 0xC0) == 0xC0 ? 16 : 10;
+    }
+    return a;
+}
+
+static void PutRocks(void)
+{
+    for (int i = 0; i < ROCKS; i++) {
+        uint16 item;
+        const int chest = TerraTownRockChest(kRock[i].n);
+        if (chest ? !TerraSeedChest((uint16)chest, &item) : !TerraSeedRock(kRock[i].n, &item))
+            continue;
+        const uint32 pointer = LISTS + 2u * (unsigned)kRock[i].map;
+        const uint8 *old = RomPtr(0x830000u | RomPtr(pointer)[0] | (uint32)RomPtr(pointer)[1] << 8);
+        const int len = ListLength(old);
+        const uint8 crystal[] = {0x00, (uint8)kRock[i].x, (uint8)kRock[i].y, (uint8)kRock[i].n,
+                                 0x38, 0xDD, 0x84, 0x6D, 0xF9, 0x82};
+        uint8 list[128];
+        /* Behind the end mark $FF: what the game calls the room, to its $D4. */
+        int rest = 1;
+        while (len && rest < 30 && old[len + rest - 1] != 0xD4)
+            rest++;
+        const int size = len + (int)sizeof crystal + rest;
+        if (!len || rest == 30 || size > kRock[i].room) {
+            fprintf(stderr, "[terra] towns: no crystal for map %d\n", kRock[i].map);
+            continue;
+        }
+        memcpy(list, old, (size_t)len);
+        memcpy(list + len, crystal, sizeof crystal);
+        memcpy(list + len + sizeof crystal, old + len, (size_t)rest);
+        Put(kRock[i].list, list, size);
+        const uint8 to[] = {(uint8)kRock[i].list, (uint8)(kRock[i].list >> 8)};
+        Put(pointer, to, 2);
+    }
+}
+
+/* Chest and crystal are one place. */
+static void RocksPoll(void)
+{
+    for (int i = 0; i < CHESTS; i++) {
+        const int flag = 0x500 + kChest[i].chest;
+        if (TerraFlag(flag) && !TerraRockTaken(kChest[i].n))
+            TerraRockTake(kChest[i].n);
+        else if (!TerraFlag(flag) && TerraRockTaken(kChest[i].n))
+            TerraSetFlag(flag, true);
+    }
+}
+
+/* ---- growing ------------------------------------------------------------- */
+
+/* Marily's boutique: its doors in both grown versions of Loire ask for $2A5. */
+static const uint32 kBoutique[] = {0x81F0FC, 0x81F108};
+
+static void SetAll(const int *flag, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (!TerraFlag(flag[i]))
+            TerraSetFlag(flag[i], true);
+}
+#define SET_ALL(a) SetAll(a, (int)(sizeof (a) / sizeof (a)[0]))
+
+static void GrowPoll(void)
+{
+    static const int kLoire[] = {0x078, 0x406, 0x079, 0x407, 0x2BD};
+    static const int kOthers[] = {0x415, 0x404, 0x405, 0x0EB, 0x3B6, 0x413, 0x0EC, 0x414, 0x416};
+    const int mode = TerraSeedTowns();
+    if (mode == TERRA_TOWNS_FULL && TerraItemCollected(TERRA_ITEM_REVIVAL | 5) == 1) {
+        SET_ALL(kLoire);
+        SET_ALL(kOthers);
+        /* The mayor who wants an airfield told Will in the old Suncoast. */
+        if (TerraFlag(0x0B5) && !TerraFlag(0x0E4))
+            TerraSetFlag(0x0E4, true);
+    } else if (mode == TERRA_TOWNS_VOTE && TerraFlag(0x078)) {
+        SET_ALL(kLoire);
+    }
+}
+
+/* Nirlake burns to the ground, but not before Ark has what is in it. The game
+ * raises these flags again at every change of maps. */
+static void NirlakeWaits(void)
+{
+    static const int kBurns[] = {0x0EB, 0x3B6, 0x413, 0x0EC, 0x414};
+    static bool told;
+    uint16 item;
+    if (TerraSeedTowns() == TERRA_TOWNS_FULL || !TerraSeedChest(0x011, &item) || TerraFlag(0x500 + 0x011) ||
+        TerraSeedExcluded('c', 0x011))
+        return;
+    for (int i = 0; i < 5; i++)
+        if (TerraFlag(kBurns[i])) {
+            TerraSetFlag(kBurns[i], false);
+            if (!told)
+                TerraMsgHint("Nirlake will change once its old chest is open", 6000);
+            told = true;
+        }
+}
+
+/* ---- all of it ----------------------------------------------------------- */
+
+static bool Expected(uint32 addr, const uint8 *vanilla, int len)
+{
+    if (memcmp(RomPtr(addr), vanilla, (size_t)len) == 0)
+        return true;
+    fprintf(stderr, "[terra] towns: unexpected bytes at $%06X, left alone\n", (unsigned)addr);
+    fflush(stderr);
+    return false;
+}
+
+static bool PatchIn(void)
+{
+    static const uint8 kTailor[2] = {0xA5, 0x02};
+    uint16 item;
+    bool good = Expected(LOOP, kLoop, sizeof kLoop);
+    for (int i = 0; i < STORY_SHOPS; i++)
+        good &= Expected(kStoryShop[i].flag, kStoryShop[i].vanilla, 2);
+    for (unsigned i = 0; i < sizeof kPatch / sizeof kPatch[0]; i++)
+        good &= Expected(kPatch[i].addr, kPatch[i].vanilla, kPatch[i].len);
+    for (int i = 0; i < PAYS; i++)
+        good &= Expected(kPay[i].addr, kPay[i].vanilla, 5);
+    for (int i = 0; i < GIVERS; i++)
+        good &= Expected(kGiver[i].site, kGiver[i].vanilla, 6);
+    for (unsigned i = 0; i < sizeof kRoom / sizeof kRoom[0]; i++)
+        good &= Expected(kRoom[i].room, &kRoom[i].item, 1);
+    for (int i = 0; i < 2; i++)
+        good &= Expected(kBoutique[i], kTailor, 2);
+    if (!good)
+        return false;
+
+    for (unsigned i = 0; i < sizeof kPatch / sizeof kPatch[0]; i++)
+        Put(kPatch[i].addr, kPatch[i].ours, kPatch[i].len);
+    s_size = 0;
+    for (int i = 0; i < GIVERS; i++)
+        PutGiver(&kGiver[i]);
+    for (int at = 0; at < s_size; at += 128)
+        Put(CODE + (unsigned)at, s_code + at, s_size - at > 128 ? 128 : s_size - at);
+    PutText(TEXT_CLOTHES, "{C4 01 DA}/I made these, but/nobody knows me.|Would you take them/along?|"
+            "{ark} obtained/{C6 04}%s{C6 00}!", TerraItemName(ItemAt(CLOTHES_SITE, ITEM_CLOTHES)));
+    PutText(TEXT_FULL, "{C4 01 DA}/I have something for/you, but your pack/is full.", NULL);
+    for (unsigned i = 0; i < sizeof kRoom / sizeof kRoom[0]; i++) {
+        const uint8 id = (uint8)ItemAt(kRoom[i].site, kRoom[i].item);
+        Put(kRoom[i].room, &id, 1);
+    }
+    static const uint8 kNops[11] = {NOP5, NOP5, NOP};
+    if (TerraSeedGift(LETTERS_SITE, &item))
+        Put(LOOP, kNops, sizeof kNops);
+    for (int i = 0; i < 2; i++)     /* Stoma's two are one place in the code */
+        if (TerraSeedEvent(kPay[i].event, &item))
+            Put(kPay[i].addr, kNops, 5);
+    if (TerraSeedTowns()) {
+        static const uint8 kOpen[2] = {FLAG_WORD(FLAG_ALWAYS, 0)};
+        for (int i = 0; i < 2; i++)
+            Put(kBoutique[i], kOpen, 2);
+    }
+    if (TerraSeedTowns() == TERRA_TOWNS_FULL) {
+        static const uint8 kGrown[2] = {FLAG_WORD(0x078, 0)};
+        for (int i = 0; i < STORY_SHOPS; i++)
+            Put(kStoryShop[i].flag, kGrown, 2);
+    }
+    PutRocks();
+    return true;
+}
+
+void TerraTownInit(void)
+{
+    const bool was = s_on;
+    PutBack();
+    s_on = TerraSeedEventCount() > 0 && PatchIn();
+    if (s_on != was) {
+        fprintf(stderr, "[terra] towns %s\n", s_on ? "grow in any order" : "vanilla");
+        fflush(stderr);
+    }
+}
+
+bool TerraTownPaid(int event)
+{
+    return TerraFlag(FLAG_PAID + event);
+}
+
+uint32_t TerraTownGiftSite(uint32_t site)
+{
+    return s_on && site == s_clothes_site ? CLOTHES_SITE : site;
+}
+
+void TerraTownPoll(void)
+{
+    uint16 item;
+    if (!s_on || TerraMapsCurrent() <= 1)
+        return;
+    for (int i = 0; i < PAYS; i++)
+        if (TerraFlag(kPay[i].flag) && !TerraTownPaid(kPay[i].event) && TerraSeedEvent(kPay[i].event, &item)) {
+            TerraSetFlag(FLAG_PAID + kPay[i].event, true);
+            TerraGiveItem(kPay[i].from, item);
+        }
+    if (!TerraFlag(FLAG_LETTERS) && TerraSeedGift(LETTERS_SITE, &item) && TerraInvCount(ITEM_LETTERS) > 0) {
+        TerraSetFlag(FLAG_LETTERS, true);
+        TerraInvSet(ITEM_LETTERS, LETTERS);
+    }
+    RocksPoll();
+    GrowPoll();
+    NirlakeWaits();
+}

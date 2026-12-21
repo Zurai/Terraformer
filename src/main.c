@@ -45,6 +45,7 @@
 #include "terra_scale.h"
 #include "terra_skip.h"
 #include "terra_tower.h"
+#include "terra_town.h"
 #include "terra_tracker.h"
 #include "terra_ui.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
@@ -74,6 +75,7 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraGearPoll();
     TerraSkipPoll();
     TerraRevivePoll();
+    TerraTownPoll();
     TerraStarPoll();
     TerraShopPoll();
     TerraRockPoll();

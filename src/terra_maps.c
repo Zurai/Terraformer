@@ -9,6 +9,7 @@
  */
 
 #include "terra_maps.h"
+#include "terra_rock.h"
 #include "terra_state.h"
 
 #include <stdio.h>
@@ -248,7 +249,7 @@ static void TourStep(int now, int stable_frames)
         return;
     static bool flags_set;
     if (!flags_set) {
-        /* TERRA_SET_FLAGS=074,1AF: set these flags (hex; -074: clear it) right before the
+        /* TERRA_SET_FLAGS=074,1AF: set these flags (hex; -074: clear it; 9xx: crystal xx) right before the
          * first warp, i.e. after a save state was loaded. */
         flags_set = true;
         const char *f = getenv("TERRA_SET_FLAGS");
@@ -257,12 +258,26 @@ static void TourStep(int now, int stable_frames)
             long flag = strtol(f, &e, 16);
             if (e == f)
                 break;
-            TerraSetFlag((int)labs(flag), flag >= 0);
+            if (flag >= 0x900)
+                TerraRockTake((int)flag - 0x900);
+            else
+                TerraSetFlag((int)labs(flag), flag >= 0);
             if (s_log) {
                 fprintf(s_log, "# tour: flag %03lX %s\n", labs(flag), flag < 0 ? "cleared" : "set");
                 fflush(s_log);
             }
             f = *e ? e + 1 : e;
+        }
+        /* TERRA_SET_ITEMS=4F,5D: these are in the pack, the last one in Ark's hand
+         * ($0648), as people want to see it (COP 58). */
+        for (const char *i = getenv("TERRA_SET_ITEMS"); i && *i;) {
+            char *e;
+            const long item = strtol(i, &e, 16);
+            if (e == i)
+                break;
+            TerraInvSet((int)item, 1);
+            g_ram[0x648] = (uint8)item;
+            i = *e ? e + 1 : e;
         }
     }
     char *end;

@@ -1,6 +1,6 @@
 /* Enemy scaling, see terra_scale.h.
  *
- * Enemy types: pointers at $8D:BCC3 + 2 * type (1-$61), each to 25 bytes, two
+ * Enemy types: pointers at $8D:BCC3 + 2 * type (1-$62), each to 25 bytes, two
  * bosses have more:
  *
  *   +0   resistances, 8 bytes
@@ -43,7 +43,7 @@
 #include "terra_seed.h"
 #include "types.h"
 
-#define TYPES      0x62
+#define TYPES      0x63
 #define NO_TYPE    0x4A             /* its pointer is 0 */
 #define POINTERS   0x8DBCC3u
 #define RECORD     25
@@ -202,7 +202,7 @@ static void Rewrite(const Ark *ark, int mode)
         }
         changed++;
     }
-    fprintf(stderr, "[terra] enemies: mode %d, Ark level %d, HP %d, weapon %d, armour %d: %d of 96 types changed\n",
+    fprintf(stderr, "[terra] enemies: mode %d, Ark level %d, HP %d, weapon %d, armour %d: %d of 97 types changed\n",
             mode, ark->level, ark->hp, ark->weapon, ark->armour, changed);
     fflush(stderr);
 }

@@ -59,6 +59,7 @@ add_executable(Terraformer
     src/terra_cliff.c
     src/terra_skip.c
     src/terra_quest.c
+    src/terra_town.c
     src/terra_icon.c
     src/terra_rock.c
     src/terra_shop.c
@@ -77,6 +78,7 @@ add_executable(Terraformer
     src/terra_bug.cpp
     src/terra_tracker.cpp
     src/terra_checks.c
+    src/terra_checklist.cpp
     src/gen_stubs.c
 )
 

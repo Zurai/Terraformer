@@ -15,6 +15,7 @@
 #include "terra_state.h"
 #include "terra_story.h"
 #include "terra_tower.h"
+#include "terra_town.h"
 #include "types.h"
 
 #define VALUES        0x8DBB5Bu     /* 4 bytes each, from item $80 on */
@@ -267,5 +268,6 @@ void TerraGearPoll(void)
     TerraReviveGifts();
     TerraStarGifts();
     TerraQuestInit();
+    TerraTownInit();
     TerraShopRestock();
 }

@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "terra_places.h"
+
 /*
  * The randomizer itself: makes a seed file (format: src/terra_seed.h) and its
  * spoiler log from settings and a seed name. Knows nothing of the running
@@ -20,8 +22,9 @@
 extern "C" {
 #endif
 
-/* Raise whenever the same seed name would give another result than before. */
-#define TERRA_RANDO_VERSION 19
+/* The number of the build branch (CLAUDE.md), raised when one is opened: in a new
+ * release the same seed name may give another result than before. */
+#define TERRA_RANDO_VERSION 21
 
 enum { TERRA_PRICES_RANDOM, TERRA_PRICES_FAIR, TERRA_PRICES_ORIGINAL };
 enum { TERRA_BOMBS_OFF, TERRA_BOMBS_TOGETHER, TERRA_BOMBS_SINGLE };
@@ -35,20 +38,29 @@ typedef struct TerraRandoSettings {
     bool shuffle_world;     /* towers, continents, portal, box */
     bool shuffle_revivals;  /* plants, birds, wind, animals, humans (terra_revive.h) */
     bool shuffle_key_items; /* kKeyItem: Giant Leaves, Holy Seal, ... */
-    bool shuffle_quest_items;   /* Mushroom, Red Scarf, ...: needed by nobody but their quests */
+    bool shuffle_quest_items;   /* Mushroom, Red Scarf, Portrait: for their quests */
     bool progressive_weapons, progressive_armor;    /* each is the next better one (terra_gear.h) */
     bool strong_weapons;    /* what is better than the RocSpear breaks its rocks, too */
     int starstones;         /* 0-5: so many open the airship (terra_star.h); 0: no goal */
     bool skip_dryvale;      /* having them is enough, nobody holds them up */
     int time_bombs;         /* TERRA_BOMBS_...: the seven for the airship are items */
     bool shuffle_gifts, shuffle_magirocks;
-    bool growth_checks;     /* places that only a grown town has; off: money lies there */
+    bool growth_checks;     /* places that only a grown town has; off: they are none of the seed */
+    bool town_quest_items;  /* what people in towns hand out and want (terra_town.h) */
+    bool towns_fully_grown; /* they are as soon as the humans are back */
+    bool loire_needs_vote;  /* Loire is at its largest right after the election */
     bool shopsanity;        /* every weapon and armor for sale is a place of the seed */
     bool shop_rings;        /* and every ring and pin */
     bool ring_magirocks;    /* those cost Magirocks, too */
     int shop_prices;        /* TERRA_PRICES_...: 10-5000, 100-1000, as the ware that was there */
     bool open_towers, skip_scenes;
     int scale_enemies;      /* TERRA_SCALE_... (terra_scale.h) */
+    /* By the line in kPlaceName: this check holds only a filler (S.Bulb, P. Cure, a
+     * few gems). The wares of a shop go together. "excluded_checks" in files: kind
+     * and key with commas between them, a shop by its first ware, or "none". What
+     * a seed has no place for then: money, Bulbs, Magirocks, rings, potions, gear,
+     * in this order. */
+    bool excluded[TERRA_PLACES_MAX];
 } TerraRandoSettings;
 
 /* rom: the 4 MB of the EU ROM, unpatched; it is copied. map_name gives the
@@ -59,11 +71,16 @@ void TerraRandoDefaults(TerraRandoSettings *s);
 /* Settings by name, as they stand in seed files and randomizer.ini. */
 int TerraRandoSettingCount(void);
 const char *TerraRandoSettingName(int i);
+/* Room for every value. */
+#define TERRA_RANDO_VALUE 2560
 void TerraRandoSettingGet(const TerraRandoSettings *s, int i, char *out, size_t size);
 /* False for an unknown name or a value that does not fit. */
 bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, const char *value);
 /* Settings that exclude each other: what the generator will really use. */
 void TerraRandoNormalize(TerraRandoSettings *s);
+
+/* Which lines of kPlaceName can be checks with these settings. */
+void TerraRandoInGame(const TerraRandoSettings *s, bool in[TERRA_PLACES_MAX]);
 
 /* Every place a game can begin, for the menu. */
 int TerraRandoStartCount(void);
@@ -79,12 +96,18 @@ enum {
     TERRA_CHECK_UNSURE,     /* should work, but was never proven: hint */
 };
 
+/* How towns grow, as TERRA_TOWNS_... in terra_seed.h. */
+enum { TERRA_RANDO_TOWNS_QUESTS, TERRA_RANDO_TOWNS_VOTE, TERRA_RANDO_TOWNS_FULL };
+
 typedef struct TerraRandoNow {
     bool (*has)(int item);  /* found, or from the start; items as in seed files */
     bool (*flag)(int flag); /* of the game */
     int start;              /* y << 8 | x on the overworld where the game began; -1: below */
     int portal;             /* the same for the portal's cave, -1: where it always was */
     bool open_towers, stars;
+    int towns;              /* TERRA_RANDO_TOWNS_... */
+    bool (*shuffled)(int item);     /* quest items: one of the seed, not where the game has it */
+    bool diligent;          /* for tests: what Ark can do for the towns he has done */
 } TerraRandoNow;
 
 typedef struct TerraRandoCheck {

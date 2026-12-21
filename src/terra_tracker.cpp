@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "terra_checklist.h"
 #include "terra_tracker.h"
 
 extern "C" {
@@ -55,7 +56,11 @@ const struct { int item, row; } kOurs[] = {
     {TERRA_ITEM_CONTINENT | 4, 1}, {TERRA_ITEM_CONTINENT | 5, 1},
     {TERRA_ITEM_REVIVAL | 1, 2}, {TERRA_ITEM_REVIVAL | 2, 2}, {TERRA_ITEM_REVIVAL | 3, 2},
     {TERRA_ITEM_REVIVAL | 4, 2}, {TERRA_ITEM_REVIVAL | 5, 2},
+    /* at the end: the settings count them */
+    {TERRA_ITEM_CONTINENT | 6, 1}, {TERRA_ITEM_CONTINENT | 7, 1},
 };
+const int kOrder[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 14, 15, 9, 10, 11, 12, 13};     /* as they are shown */
+static_assert(std::size(kOrder) == std::size(kOurs));
 
 /* Icon of every item, 0 = none. */
 const uint8_t kIcon[0xC0] = {
@@ -103,7 +108,7 @@ std::vector<int> GroupItems(int group)
     static const int kRange[TRACK_GROUPS][2] = {{0x01, 0x0F}, {0x10, 0x1A}, {0x80, 0x9F}, {0xA0, 0xBF}, {0x30, 0x7F}};
     std::vector<int> out;
     if (group == TRACK_OURS) {
-        for (int i = 0; i < (int)std::size(kOurs); i++)
+        for (int i : kOrder)
             out.push_back(OURS_FIRST + i);
         return out;
     }
@@ -253,12 +258,12 @@ void Look(bool playing)
 std::vector<std::vector<int>> Shown()
 {
     std::vector<std::vector<int>> out;
-    for (size_t i = 0; i < std::size(kOurs); i++) {
+    for (int i : kOrder) {
         if (!s_ours[i] || !g_tracker.group[TRACK_OURS] || g_tracker.hidden[OURS_FIRST + i])
             continue;
         if (out.empty() || kOurs[out.back().back() - OURS_FIRST].row != kOurs[i].row)
             out.emplace_back();
-        out.back().push_back(OURS_FIRST + (int)i);
+        out.back().push_back(OURS_FIRST + i);
     }
     out.emplace_back();
     std::vector<int> &keys = out.back();
@@ -460,6 +465,8 @@ static void CheckRow(int i, const TerraCheck &c)
     ImGui::PushID(i);
     if (ImGui::InvisibleButton("##check", ImVec2(std::max(width, 1.0f), text.y)))
         TerraCheckSkip(i, !c.skipped);
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+        ChecklistRename(c.place);
     ImGui::PopID();
     ImDrawList *draw = ImGui::GetWindowDrawList();
     if (ImGui::IsItemHovered()) {
@@ -473,6 +480,7 @@ static void CheckRow(int i, const TerraCheck &c)
             if (c.hint[0])
                 ImGui::TextUnformatted(c.hint);
             ImGui::TextDisabled("%s", c.skipped ? "Click: no longer skipped" : "Click: skip");
+            ImGui::TextDisabled("%s", c.group[0] ? "Right click: rename the shop" : "Right click: rename");
             ImGui::PopTextWrapPos();
             ImGui::EndTooltip();
         }
@@ -560,9 +568,18 @@ static bool DrawArea(const std::string &area, int count, bool here)
             if (c.group[0] && (!r || std::strcmp(c.group, TerraCheckAt(rows[r - 1])->group) != 0)) {
                 const float dent = std::floor(fs * 0.9f);
                 ImGui::Indent(dent);
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                const float width = ImGui::GetContentRegionAvail().x;
                 ImGui::PushTextWrapPos(0.0f);
                 ImGui::TextColored(ImVec4(0.72f, 0.72f, 0.80f, 1.0f), "%s", c.group);
                 ImGui::PopTextWrapPos();
+                /* The whole row, as with the checks. */
+                if (ImGui::IsWindowHovered() &&
+                    ImGui::IsMouseHoveringRect(at, ImVec2(at.x + width, ImGui::GetItemRectMax().y))) {
+                    ImGui::SetTooltip("Right click: rename the shop");
+                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+                        ChecklistRename(c.place);
+                }
                 ImGui::Unindent(dent);
             }
             CheckRow(rows[r], c);

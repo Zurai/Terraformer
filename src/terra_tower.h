@@ -27,6 +27,10 @@ extern "C" {
  * The portal ($4010) connects the Underworld and the overworld directly
  * once collected; details in terra_tower.c.
  *
+ * Mu and Polynesia ($4006, $4007) rise the same way. The two rooms off the
+ * Underworld where the game raises them once tower 5 is done are places of
+ * their own, the seed's "tower" 6 and 7.
+ *
  * A continent the seed places (item $4001-$4005, in a chest or at a tower)
  * stays under water until its place is collected: the chest opened, the
  * tower done. Both are flags the game saves anyway, so no state of our own.
@@ -44,10 +48,10 @@ bool TerraTowerDone(int n);
  * items with a place that the game remembers (not for script gifts). */
 int TerraItemCollected(uint16_t item);
 
-/* Continent n (1-5) is on the map. */
+/* Continent n (1-5, 6 Mu, 7 Polynesia) is on the map. */
 bool TerraContinentPresent(int n);
 const char *TerraContinentName(int n);
-/* Names and pick-up messages of the randomizer-only items ($4001-$4005,
+/* Names and pick-up messages of the randomizer-only items ($4001-$4007,
  * $4010-$4012, see terra_seed.h). */
 const char *TerraOurItemName(uint16_t item);
 /* As it stands after "obtained": "the Box", "Africa". */

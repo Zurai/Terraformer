@@ -15,6 +15,7 @@
 #include "terra_star.h"
 #include "terra_state.h"
 #include "terra_tower.h"
+#include "terra_town.h"
 #include "terra_world.h"
 
 enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
@@ -86,7 +87,7 @@ const char *TerraReviveMessage(int n)
 
 bool TerraReviveDone(int n)
 {
-    return TerraFlag(FLAG_DONE + n);
+    return n > TERRA_REVIVALS ? TerraTownPaid(n) : TerraFlag(FLAG_DONE + n);
 }
 
 /* ---- script patches ----------------------------------------------------- */
@@ -383,14 +384,26 @@ static void GatesPoll(int map)
 
 #define FLAG_CHEST(n)     (0x500 + (n))
 
+/* Nothing waits for what the player excluded. */
+static bool ChestDone(int chest)
+{
+    return TerraFlag(FLAG_CHEST(chest)) || TerraSeedExcluded('c', chest);
+}
+
+static bool RockDone(int n)
+{
+    return TerraRockTaken(n) || TerraSeedExcluded('r', n);
+}
+
 static bool TreeEmpty(void)
 {
     static const uint8 kChest[] = {0x8A, 0x8B, 0x8C, 0x8D, 0x9A, 0x9B, 0x9C, 0xA4,
                                    0xAC, 0xB2, 0xD3, 0xD4, 0xD6, 0xEC, 0xED};
     for (unsigned i = 0; i < sizeof kChest; i++)
-        if (!TerraFlag(FLAG_CHEST(kChest[i])))
+        if (!ChestDone(kChest[i]))
             return false;
-    return TerraRockTaken(0x0D) && TerraRockTaken(0x0E) && (!s_once[0] || TerraFlag(FLAG_SPRING));
+    return RockDone(0x0D) && RockDone(0x0E) &&
+           (!s_once[0] || TerraFlag(FLAG_SPRING) || TerraSeedExcluded('g', (int)kOnce[0].site));
 }
 
 static void SetIf(int flag, bool on)
@@ -413,13 +426,13 @@ static void LuminaPoll(int map, int prev)
  * it is in the lists of maps 102 and 103, but there is none. */
 static void LouranPoll(int map, int prev)
 {
-    const bool empty = TerraRockTaken(0x49) && TerraShopEmpty(0xD0E1);
+    const bool empty = RockDone(0x49) && TerraShopEmpty(0xD0E1);
     if (map >= 96 && map <= 112 && empty && !TerraFlag(FLAG_LOURAN_NIGHT))
         TerraMsgHint("Night falls over Louran: leave and come back", 6000);
     SetIf(FLAG_LOURAN_NIGHT, empty);
     if (map == MAP_LOURAN && prev == MAP_OVERWORLD && !empty)
-        TerraMsgHint(TerraRockTaken(0x49) ? "Louran by day: the shop still sells items"
-                                        : "Louran by day: a crystal waits here", 4000);
+        TerraMsgHint(RockDone(0x49) ? "Louran by day: the shop still sells items"
+                                    : "Louran by day: a crystal waits here", 4000);
     if (map == MAP_LOURAN_NIGHT && prev == MAP_OVERWORLD)
         SetIf(0x132, true);     /* as after the inn; no scene in its room */
 }
@@ -429,7 +442,7 @@ static void LouranPoll(int map, int prev)
  * nothing is left to find there. */
 static void CastlePoll(void)
 {
-    const bool empty = TerraFlag(FLAG_CHEST(0x0B)) && TerraRockTaken(0x59) && TerraRockTaken(0x5A);
+    const bool empty = ChestDone(0x0B) && RockDone(0x59) && RockDone(0x5A);
     if (TerraFlag(0x148) && !TerraFlag(FLAG_PORTRAIT)) {
         TerraSetFlag(FLAG_PORTRAIT, true);
         TerraSetFlag(0x1B7, true);      /* nor does she stop him at the end of the village */
@@ -437,38 +450,10 @@ static void CastlePoll(void)
             TerraMsgHint("The Princess waits until Loire Castle is empty", 6000);
     }
     SetIf(0x148, TerraFlag(FLAG_PORTRAIT) && empty);
+    /* Awake: the castle sleeps while only one of $065 and $148 is set. */
+    if (TerraFlag(0x148))
+        SetIf(0x065, true);
     SetIf(FLAG_FEAST, TerraFlag(0x083) && empty);
-}
-
-/* Towns that grow are other maps, without what the old ones had. They wait for
- * Ark to take it. The game raises these flags again at every change of maps. */
-static void TownsWait(void)
-{
-    static const struct {
-        int flags[5];
-        int chest, rocks[2];
-        const char *message;
-    } kTown[] = {
-        {{0x415}, 0x010, {0}, "Litz will grow once its old chest is open"},
-        {{0x404}, 0, {0x54}, "Freedom will grow once Bell's crystal is taken"},
-        {{0x405}, 0, {0x54, 0x4E}, "Freedom will grow again once Tom's crystal is taken"},
-        {{0x0EB, 0x3B6, 0x413, 0x0EC, 0x414}, 0x011, {0}, "Nirlake will change once its old chest is open"},
-    };
-    static bool told[sizeof kTown / sizeof kTown[0]];
-    for (int i = 0; i < (int)(sizeof kTown / sizeof kTown[0]); i++) {
-        uint16 item;
-        bool left = kTown[i].chest && TerraSeedChest((uint16)kTown[i].chest, &item) &&
-                    !TerraFlag(FLAG_CHEST(kTown[i].chest));
-        for (int k = 0; k < 2; k++)
-            left |= kTown[i].rocks[k] && TerraSeedRock(kTown[i].rocks[k], &item) && !TerraRockTaken(kTown[i].rocks[k]);
-        for (int k = 0; left && k < 5 && kTown[i].flags[k]; k++)
-            if (TerraFlag(kTown[i].flags[k])) {
-                TerraSetFlag(kTown[i].flags[k], false);
-                if (!told[i])
-                    TerraMsgHint(kTown[i].message, 6000);
-                told[i] = true;
-            }
-    }
 }
 
 /* ---- poll --------------------------------------------------------------- */
@@ -529,5 +514,4 @@ void TerraRevivePoll(void)
     LuminaPoll(map, prev);
     LouranPoll(map, prev);
     CastlePoll();
-    TownsWait();
 }

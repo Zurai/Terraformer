@@ -50,7 +50,7 @@ int TerraShopOnceWares(TerraShopOnce *out, int max);
 /* Place n was bought; Ark has seen that it is for sale. */
 bool TerraShopSold(int n);
 bool TerraShopSeen(int n);
-/* All places of the list at $99:list were bought. */
+/* All places of the list at $99:list were bought, or are excluded. */
 bool TerraShopEmpty(int list);
 
 #ifdef __cplusplus

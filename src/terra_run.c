@@ -35,7 +35,9 @@
 /* Our own story flags: gifts taken, in the order of the seed file.
  * (0x3D0-0x3E7: terra_story.c, terra_revive.c, terra_star.c, terra_quest.c) */
 #define FLAG_GIFT         0x3E8
-#define GIFTS             20
+#define FLAG_GIFT_MORE    0x7D0     /* + 0-31: from the 21st on */
+#define GIFTS             40
+#define GiftFlag(i)       ((i) < 20 ? FLAG_GIFT + (i) : FLAG_GIFT_MORE + (i) - 20)
 
 /* Storkolm: the last scene, and that the door there opened. The picture goes dark,
  * then the original writes "THE END" and stays there for ever. */
@@ -118,30 +120,33 @@ void TerraRunGift(uint32_t site)
 {
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
         if (TerraSeedGiftSite(i) == site)
-            TerraSetFlag(FLAG_GIFT + i, true);
+            TerraSetFlag(GiftFlag(i), true);
 }
 
-/* Every place of the seed that gave its item adds to found[item]; n: all of them. */
+/* Every place of the seed that gave its item adds to found[item]; n: all of them
+ * but the excluded ones. */
 static int Found(int *found, int count)
 {
     uint16 item;
     int n = 0;
-#define GAVE(has, flag) do { if ((has) && (flag)) { n++; if (item < count) found[item]++; } } while (0)
-    for (int i = 1; i <= 5; i++) {
-        GAVE(TerraSeedTower(i, &item), TerraTowerDone(i));
-        GAVE(TerraSeedEvent(i, &item), TerraReviveDone(i));
+#define GAVE(kind, key, has, flag) do { if ((has) && (flag)) { \
+        n += !TerraSeedExcluded(kind, key); if (item < count) found[item]++; } } while (0)
+    for (int i = 1; i <= TERRA_TOWERS; i++) {
+        GAVE('t', i, TerraSeedTower(i, &item), TerraTowerDone(i));
     }
+    for (int i = 1; i <= TERRA_EVENTS; i++)
+        GAVE('e', i, TerraSeedEvent(i, &item), TerraReviveDone(i));
     for (int i = 0; i < 0x200; i++)
-        GAVE(TerraSeedChest((uint16)i, &item), TerraFlag(i + 0x500));
+        GAVE('c', i, TerraSeedChest((uint16)i, &item), TerraFlag(i + 0x500));
     for (int i = 0; i < 0x100; i++)
-        GAVE(TerraSeedRock(i, &item), TerraRockTaken(i));
+        GAVE('r', i, TerraSeedRock(i, &item), TerraRockTaken(i));
     for (int i = 1; i < TERRA_MAX_SHOPS; i++) {
         const TerraShopPlace *s = TerraSeedShop(i);
         item = s ? s->item : 0;
-        GAVE(s, TerraShopSold(i));
+        GAVE('s', i, s, TerraShopSold(i));
     }
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
-        GAVE(TerraSeedGift(TerraSeedGiftSite(i), &item), TerraFlag(FLAG_GIFT + i));
+        GAVE('g', (int)TerraSeedGiftSite(i), TerraSeedGift(TerraSeedGiftSite(i), &item), TerraFlag(GiftFlag(i)));
 #undef GAVE
     return n;
 }
@@ -157,7 +162,7 @@ bool TerraRunDone(char kind, int key)
     }
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
         if (TerraSeedGiftSite(i) == (uint32)key)
-            return TerraFlag(FLAG_GIFT + i);
+            return TerraFlag(GiftFlag(i));
     return false;
 }
 

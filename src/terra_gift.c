@@ -38,6 +38,7 @@
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
+#include "terra_town.h"
 
 #define TERRA_GIFT_SILENT_PC  0x8099F3u
 #define TERRA_GIFT_TEXT_PC    0x809A0Cu
@@ -58,7 +59,7 @@ static uint32 GiftSite(const CpuState *cpu)
 static uint32 GiftHook(CpuState *cpu, const char *kind)
 {
     uint16 original = cpu->A;
-    uint32 site = GiftSite(cpu);
+    uint32 site = TerraTownGiftSite(GiftSite(cpu));
     uint16 given = original;
     uint16 seeded;
     const char *source = "vanilla";

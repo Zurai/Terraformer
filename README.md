@@ -83,8 +83,8 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 
 - **Seeds are made in the game**, with a spoiler log (*Randomizer > This game*)
 - **Shuffled**: chests, tower rewards, Magirock crystals, NPC gifts, shops
-- **The world as items**: the continents rise from the sea when found; the
-  portal between Underworld and surface, the box (the game's menu), the ship and
+- **The world as items**: the continents, Mu and Polynesia rise from the sea
+  when found; the portal between Underworld and surface, the box (the game's menu), the ship and
   the airplane have to be found
 - **Revivals as items**: plants, birds, wind, animals and humans; what they
   would open stays closed until then
@@ -95,6 +95,8 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
   optionally all rings and pins of the magic shops; random, fair or original
   prices
 - **Progressive weapons and armor** (optional)
+- **Exclude checks** (*Randomizer > Exclude checks*): checks you do not want to
+  do only hold a small filler, and the location tracker leaves them out
 - **Enemy scaling** to Ark's level and gear
 - **Time Bombs** as items (optional, all seven at once or one by one)
 - **Shorter game**: scenes at the start are skipped, all towers are open, a
@@ -103,7 +105,8 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 ### Trackers
 
 - **Location tracker** beside the picture: what can be reached right now, by
-  area. Click a place to skip it.
+  area. Click a place to skip it, right click to rename it. The names are the
+  same under *Exclude checks* and are kept in `check_names.txt`.
 - **Item tracker** with the game's own icons
 
 Switch them on under *Randomizer > Location tracker* and *Item tracker*.
@@ -166,6 +169,10 @@ game is run from your ROM while you play.
 | `recomp/` | analysis input and hook points |
 | `tools/rando/` | seed generator tools and checks |
 | `tools/re/` | reverse engineering scripts |
+
+Work happens on the build branch (`build-<n>`), features on `feature/<name>` branches
+from there. Each brings a note along in [changes/](changes/), which become the
+[changelog](CHANGELOG.md) of the next release.
 
 ## License
 

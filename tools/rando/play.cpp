@@ -21,6 +21,8 @@
 #include <vector>
 
 static std::set<int> s_has, s_flags;
+static std::set<int> s_placed;
+static bool Shuffled(int item) { return s_placed.count(item) != 0; }
 static int s_weapons;           /* progressive ones; the third is the RocSpear */
 static bool Has(int item) { return s_has.count(item) != 0 || (item == 0x83 && s_weapons >= 3); }
 static bool Flag(int flag) { return s_flags.count(flag) != 0; }
@@ -65,8 +67,9 @@ int main(int argc, char **argv)
         s_flags = {0x3D8, 0x3D9};   /* the Ra Tree is empty: Lumina grows */
         s_weapons = 0;
         std::map<Key, int> place;
-        std::set<int> placed;
-        TerraRandoNow now = {Has, Flag, -1, -1, false, false};
+        std::set<int> &placed = s_placed;
+        placed.clear();
+        TerraRandoNow now = {Has, Flag, -1, -1, false, false, TERRA_RANDO_TOWNS_QUESTS, Shuffled, true};
         std::ifstream seed("play.seed");
         for (std::string line, word; std::getline(seed, line);) {
             std::istringstream in(line);
@@ -82,6 +85,9 @@ int main(int argc, char **argv)
             } else if (word == "have") {
                 in >> a;
                 s_has.insert(a);
+            } else if (word == "town") {
+                in >> word;
+                now.towns = word == "full" ? TERRA_RANDO_TOWNS_FULL : TERRA_RANDO_TOWNS_VOTE;
             } else if (word == "stars") {
                 now.stars = true;
             } else if (word == "skip") {
@@ -99,7 +105,7 @@ int main(int argc, char **argv)
             }
         }
         /* What no item brings comes with the story: life, the plane. */
-        for (int item : {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4010, 0x4011, 0x4012, 0x4013,
+        for (int item : {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4006, 0x4007, 0x4010, 0x4011, 0x4012, 0x4013,
                          0x4031, 0x4032, 0x4033, 0x4034, 0x4035, 0x81})
             if (!placed.count(item))
                 s_has.insert(item);
@@ -126,8 +132,8 @@ int main(int argc, char **argv)
                 s_weapons += place[key] == 0x4021;
                 if (key.first == 't')
                     s_flags.insert(0xFF + 2 * key.second);
-                if (key == Key('t', 5))     /* the door to Mu and Polynesia */
-                    s_flags.insert({0x11F, 0x120});
+                if (place[key] == 0x4006)
+                    s_flags.insert(0x11F);
             }
             s_has.insert(found.begin(), found.end());
         }

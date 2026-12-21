@@ -16,6 +16,7 @@
 #include "terra_state.h"
 #include "terra_story.h"
 #include "terra_tower.h"
+#include "terra_town.h"
 
 #define MAGIROCKS  0x07EDu
 #define TAKEN      0x07E0u   /* bits, flags $900 + n; past what TerraFlag knows */
@@ -26,9 +27,16 @@ static int RockNumber(const CpuState *cpu)
     return cpu->ram[(uint16)(cpu->X + 0x26)];
 }
 
+/* Some stand for a chest of an old town (terra_town.h). */
+static bool RockSeed(int n, uint16 *item)
+{
+    const int chest = TerraTownRockChest(n);
+    return chest ? TerraSeedChest((uint16)chest, item) : TerraSeedRock(n, item);
+}
+
 static bool RockItem(const CpuState *cpu, uint16 *item)
 {
-    return TerraSeedRock(RockNumber(cpu), item);
+    return RockSeed(RockNumber(cpu), item);
 }
 
 void TerraRockAdd(int n)
@@ -44,6 +52,11 @@ void TerraRockAdd(int n)
 bool TerraRockTaken(int n)
 {
     return (g_ram[TAKEN + (unsigned)(n >> 3)] >> (n & 7)) & 1;
+}
+
+void TerraRockTake(int n)
+{
+    g_ram[TAKEN + (unsigned)(n >> 3)] |= (uint8)(1 << (n & 7));
 }
 
 /* ---- the picture --------------------------------------------------------- */
@@ -149,7 +162,7 @@ static int Draw(int item, uint16 tiles[4][16])
 static int Picture(int n)
 {
     uint16 item;
-    if (!TerraSeedRock(n, &item) || item == TERRA_ITEM_MAGIROCK)
+    if (!RockSeed(n, &item) || item == TERRA_ITEM_MAGIROCK)
         return 0;
     return TerraShopPicture(TerraGearNext(item));
 }
@@ -186,7 +199,8 @@ void TerraRockPoll(void)
         map = now;
         free_for = 1000;        /* what is there is of the map before */
     }
-    const int n = map > 1 ? TerraRandoRockIn(map) : -1;
+    const int town = TerraTownRockIn(map);
+    const int n = town >= 0 ? town : map > 1 ? TerraRandoRockIn(map) : -1;
     if (n < 0)
         return;
     const int item = TerraRockTaken(n) ? drawn : Picture(n);

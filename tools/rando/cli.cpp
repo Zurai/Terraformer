@@ -81,7 +81,7 @@ int main(int argc, char **argv)
             return 0;
         } else if (a == "--list-settings") {
             for (int k = 0; k < TerraRandoSettingCount(); k++) {
-                char value[32];
+                static char value[TERRA_RANDO_VALUE];
                 TerraRandoSettingGet(&settings, k, value, sizeof value);
                 std::printf("%s = %s\n", TerraRandoSettingName(k), value);
             }

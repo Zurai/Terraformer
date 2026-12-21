@@ -41,9 +41,26 @@ static const Tower kTowers[6] = {
     {0xD0A702u, {291, 291}, 0x109, 880, 688},
 };
 
-static const char *const kContinent[6] = {
-    "", "Eurasia", "South America", "Africa", "North America", "Australia",
+static const char *const kContinent[8] = {
+    "", "Eurasia", "South America", "Africa", "North America", "Australia", "Mu", "Polynesia",
 };
+
+/* "Towers" 6 and 7 are two rooms off the Underworld where the game raises an
+ * island once tower 5 is done ($97:BD55, the same script in both). */
+typedef struct Isle {
+    int map, done;        /* the room; our flag: it gave its item */
+    int asked;            /* ours, from the script to TerraTowerPoll */
+    int risen[2];         /* the way in, the land on the overworld ($DA:0000) */
+    uint32 once;          /* COP 48, nobody there any more once the island is */
+    int x, y;             /* Underworld arrival of its scene */
+    const char *name;
+} Isle;
+static const Isle kIsle[2] = {
+    {298, 0x7CA, 0x7CC, {0x11F, 0x40E}, 0x97BD6Du, 656, 704, "Mu's cave"},
+    {299, 0x7CB, 0x7CD, {0x120, 0x40D}, 0x97BD7Bu, 688, 480, "Polynesia's temple"},
+};
+#define ISLE_SCENE 0x97BD9Fu   /* where it begins, the rest of the script is for it alone */
+#define ISLE_CODE  0x97F790u   /* unused bytes behind terra_box.c's */
 
 #define HAS_BOX_FLAG   0x0FE
 #define SHIP_FLAG      0x0F4
@@ -70,7 +87,7 @@ static int DevIndex(uint16 item)
 {
     static const uint16 kItem[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, TERRA_ITEM_PORTAL,
         TERRA_ITEM_BOX, TERRA_ITEM_SHIP, TERRA_ITEM_PLANE, TERRA_ITEM_BOMBS,
-        0x4031, 0x4032, 0x4033, 0x4034, 0x4035};
+        0x4031, 0x4032, 0x4033, 0x4034, 0x4035, 0x4006, 0x4007};
     for (int i = 0; i < (int)(sizeof kItem / sizeof kItem[0]); i++)
         if (kItem[i] == item)
             return i;
@@ -85,7 +102,7 @@ static int Placed(uint16 item)
         return 1;
     switch (TerraSeedPlacedAt(item, &key)) {
     case TERRA_PLACE_TOWER:
-        return TerraFlag(kTowers[key].flag);
+        return TerraTowerDone(key);
     case TERRA_PLACE_ROCK:
         return TerraRockTaken(key);
     case TERRA_PLACE_EVENT:
@@ -117,6 +134,8 @@ static int StoryFlags(uint16 item, int *flag)
         return flag[0] = AIRFIELDS_FLAG, flag[1] = SUNCOAST_FLAG, 2;
     if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
         return flag[0] = kAlive[item & 7], 1;
+    if ((item & 0xFFFEu) == (TERRA_ITEM_CONTINENT | 6))
+        return flag[0] = kIsle[item & 1].risen[0], flag[1] = kIsle[item & 1].risen[1], 2;
     return 0;
 }
 
@@ -161,7 +180,7 @@ void TerraDevItemSet(uint16_t item, bool on)
 
 bool TerraTowerDone(int n)
 {
-    return TerraFlag(kTowers[n].flag);
+    return TerraFlag(n > 5 ? kIsle[n - 6].done : kTowers[n].flag);
 }
 
 int TerraItemCollected(uint16_t item)
@@ -176,11 +195,13 @@ bool TerraTowerActive(void)
 
 const char *TerraContinentName(int n)
 {
-    return n >= 1 && n <= 5 ? kContinent[n] : "";
+    return n >= 1 && n <= 7 ? kContinent[n] : "";
 }
 
 bool TerraContinentPresent(int n)
 {
+    if (n > 5)
+        return TerraFlag(kIsle[n - 6].risen[0]);
     return !s_patched || Collected((uint16)(TERRA_ITEM_CONTINENT | (unsigned)n)) != 0;
 }
 
@@ -385,6 +406,11 @@ static void VehiclePoll(void)
         TerraSetFlag(AIRFIELDS_FLAG, true);
         TerraSetFlag(SUNCOAST_FLAG, true);
     }
+    for (int i = 0; i < 2; i++)
+        if (Collected((uint16)(TERRA_ITEM_CONTINENT | (unsigned)(6 + i))) == 1)
+            for (int k = 0; k < 2; k++)
+                if (!TerraFlag(kIsle[i].risen[k]))
+                    TerraSetFlag(kIsle[i].risen[k], true);
 }
 
 static void OurItemCollected(uint16 item)
@@ -405,6 +431,55 @@ void TerraOurItemFromChest(uint16_t item)
     OurItemCollected(item);
 }
 
+/* ---- the rooms of Mu and Polynesia -------------------------------------- */
+
+/* Instead of the scene: the text, our flag, and out to the Underworld, as it
+ * ends in the game. Whoever waits there goes by our flag, not by the island. */
+static void IslePatch(bool on)
+{
+    static bool patched;
+    static const uint8 kScene[4] = {0x02, 0x2A, 0xF0, 0xFF};
+    if (on == patched)
+        return;
+    uint8 *scene = RomPtr(ISLE_SCENE);
+    if (on) {
+        bool good = memcmp(scene, kScene, 4) == 0;
+        for (int i = 0; i < 2; i++) {
+            const uint8 *p = RomPtr(kIsle[i].once);
+            good &= p[0] == 0x02 && p[1] == 0x48 && (p[2] | p[3] << 8) == (kIsle[i].risen[0] | 0x8000);
+        }
+        if (!good) {
+            fprintf(stderr, "[terra] Mu and Polynesia: unexpected bytes, left alone\n");
+            fflush(stderr);
+            return;
+        }
+        uint8 code[64] = {0x02, 0x1B, (uint8)TERRA_BOX_TOWER_TEXT, (uint8)(TERRA_BOX_TOWER_TEXT >> 8), 0x02, 0x1F,
+                          0x02, 0x0A};     /* if this is the map of the second one goto */
+        int n = 12;
+        Put16(code + 8, kIsle[1].map);
+        for (int i = 0; i < 2; i++) {
+            if (i)
+                Put16(code + 10, (int)(ISLE_CODE & 0xFFFF) + n);
+            const uint8 part[17] = {0x02, 0x07, (uint8)kIsle[i].asked, (uint8)(kIsle[i].asked >> 8 | 0x80),
+                                    0x02, 0x14, MAP_UNDERWORLD, 0x00, 0x00, 0x55,
+                                    (uint8)kIsle[i].x, (uint8)(kIsle[i].x >> 8), (uint8)kIsle[i].y, (uint8)(kIsle[i].y >> 8),
+                                    0x02, 0xBC, 0x6B};
+            memcpy(code + n, part, sizeof part);
+            n += (int)sizeof part;
+        }
+        memcpy(RomPtr(ISLE_CODE), code, (size_t)n);
+        const uint8 to_us[4] = {0x5C, (uint8)ISLE_CODE, (uint8)(ISLE_CODE >> 8), (uint8)(ISLE_CODE >> 16)};
+        memcpy(scene, to_us, 4);
+    } else {
+        memcpy(scene, kScene, 4);
+    }
+    for (int i = 0; i < 2; i++)
+        Put16(RomPtr(kIsle[i].once) + 2, (on ? kIsle[i].done : kIsle[i].risen[0]) | 0x8000);
+    patched = on;
+    fprintf(stderr, "[terra] Mu and Polynesia %s\n", on ? "are items" : "vanilla");
+    fflush(stderr);
+}
+
 /* ---- tower ends -------------------------------------------------------- */
 
 void TerraTowerInit(void)
@@ -414,6 +489,8 @@ void TerraTowerInit(void)
                 TerraSeedPlacedAt(TERRA_ITEM_PORTAL, &key) != TERRA_PLACE_NONE);
 
     TerraWorldSetDocks(TerraSeedDocks(), TerraSeedDockCount());
+    uint16 isle;
+    IslePatch(TerraSeedTower(6, &isle) && TerraSeedTower(7, &isle));
 
     const bool want = TerraSeedTowerCount() > 0;
     for (int n = 1; n <= 5; n++) {
@@ -455,6 +532,15 @@ static int Bcd(int v)
     return out;
 }
 
+static const char *TowerName(int n)
+{
+    static char name[16];
+    if (n > 5)
+        return kIsle[n - 6].name;
+    snprintf(name, sizeof name, "Tower %d", n);
+    return name;
+}
+
 /* Shown by the script of the tower top, before the item is Ark's. */
 static void TowerText(int n)
 {
@@ -466,9 +552,9 @@ static void TowerText(int n)
     if (TERRA_ITEM_IS_OURS(item))
         snprintf(msg, sizeof msg, "%s", TerraOurItemMessage(item));
     else if (item & TERRA_ITEM_GEMS)
-        snprintf(msg, sizeof msg, "Tower %d: %d gems", n, Bcd(item & 0x7FFF));
+        snprintf(msg, sizeof msg, "%s: %d gems", TowerName(n), Bcd(item & 0x7FFF));
     else
-        snprintf(msg, sizeof msg, "Tower %d: %s", n, TerraItemName(item));
+        snprintf(msg, sizeof msg, "%s: %s", TowerName(n), TerraItemName(item));
     TerraBoxTowerText(msg);
 }
 
@@ -514,11 +600,8 @@ void TerraGiveItem(const char *from, uint16_t item)
 static void GiveTowerItem(int n)
 {
     uint16 item;
-    char from[16];
-    if (!TerraSeedTower(n, &item))
-        return;
-    snprintf(from, sizeof from, "Tower %d", n);
-    TerraGiveItemSilent(from, item);
+    if (TerraSeedTower(n, &item))
+        TerraGiveItemSilent(TowerName(n), item);
 }
 
 void TerraTowerPoll(void)
@@ -539,6 +622,17 @@ void TerraTowerPoll(void)
         for (int n = 1; n <= 5; n++)
             if (map == kTowers[n].top_map[0] || map == kTowers[n].top_map[1])
                 TowerText(n);
+    for (int i = 0; i < 2; i++) {
+        if (map != s_last_map && map == kIsle[i].map)
+            TowerText(6 + i);
+        if (!TerraFlag(kIsle[i].asked))
+            continue;
+        TerraSetFlag(kIsle[i].asked, false);
+        if (!TerraFlag(kIsle[i].done)) {
+            TerraSetFlag(kIsle[i].done, true);
+            GiveTowerItem(6 + i);
+        }
+    }
     s_last_map = map;
     PortalPoll(map);
     VehiclePoll();

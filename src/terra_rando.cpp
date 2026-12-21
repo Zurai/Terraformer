@@ -3,7 +3,7 @@
  *
  * Shuffles the chests, the free-standing Magirock crystals, a few safe NPC
  * gifts and the five tower ends, together with the randomizer-only items: the
- * five continents, the portal to the surface and the box (the game's menu).
+ * five continents, Mu, Polynesia, the portal to the surface and the box (the game's menu).
  * Two chests that the vanilla game does not have replace the scene with the
  * sealed box (terra_story.h). Key items (chest type $08: keys, quest items)
  * stay in their vanilla chests. The shops' wares change places among the
@@ -17,7 +17,8 @@
  *               menu to equip it.
  *   Underworld  needs the box and the CrySpear. Tower chests, crystals and
  *               tower ends. With the key items two places there want more: the
- *               top of tower 5 the ElleCape, and Elle the Crystal Thread. It is
+ *               top of tower 5 the ElleCape, and Elle the Crystal Thread; two
+ *               rooms that raise Mu and Polynesia open after tower 5. It is
  *               one piece on foot, so every start there reaches Crysta, the
  *               towers and the portal.
  *   Surface     Ark comes from his start or through the portal and gets as far
@@ -48,6 +49,7 @@
  * kShoreChest, kShoreRock); what finds no such place Ark has from the beginning.
  * With "portal_near_start", and where there is no coast, it is simpler: he has
  * the portal, and it comes out near the start.
+ * "excluded_checks" get a small filler before anything else is placed (FillExcluded).
  *
  * The readers of the ROM's tables are explained where they were worked out:
  * tools/re/{chests,exits,script,worldmap}.py, tools/rando/{shops,starts,
@@ -59,6 +61,7 @@
 #include "terra_scale.h"
 
 #include <algorithm>
+#include <climits>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -86,15 +89,21 @@ const int kSapphire = 0x37, kBlackOpal = 0x38, kRuby = 0x39, kTopaz = 0x3A;
 const int kSpeedShoes = 0x7B, kSleeplessSeal = 0x59;    /* nothing needs them */
 const int kCaravanCrystal = 0x55;
 /* "shuffle_quest_items": what somebody in the game wants to have, but no seed.
- * Red Scarf, Portrait, Mushroom, Tin Sheet; the caravan sells the fifth. */
-const int kQuestItem[] = {0x34, 0x3B, 0x50, 0x5C, kCaravanCrystal};
+ * Red Scarf, Portrait, Mushroom. Only the election in Loire needs one of them. */
+const int kPortrait = 0x3B;
+const int kQuestItem[] = {0x34, kPortrait, 0x50};
+/* "town_quest_items": what makes towns grow, see kTownGift. The Tin Sheet lies in
+ * a chest, the Crystal is for sale. */
+const int kTinSheet = 0x5C, kSardines = 0x56, kWine = 0x51, kClothes = 0x4E, kPainting = 0x4F;
+const int kCamera = 0x53, kPlans = 0x57, kMeat = 0x52, kRoyalLetter = 0x40, kLetters = 0x5D;
 const int kHeroPike = 0x9C, kHeroArmor = 0xBC, kXSpear = 0x96, kNeoFang = 0x85;
 const int kExtra[] = {kHeroPike, kHeroArmor, kXSpear, kNeoFang};
 const int kStarstone = 0x4C, kTimeBomb = 0x48, kTimeBombs = 0x4014, kBombCount = 7;
 const int kKeyItemType = 0x08;
 const int kFillers[] = {0x10, 0x11};   /* S.Bulb, M.Bulb */
-const char *const kContinentName[6] = {"", "Eurasia", "South America", "Africa",
-                                       "North America", "Australia"};
+const int kMu = kOurs | 6, kPolynesia = kOurs | 7;     /* only the ship gets there, and nobody walks on */
+const char *const kContinentName[8] = {"", "Eurasia", "South America", "Africa",
+                                       "North America", "Australia", "Mu", "Polynesia"};
 
 /* Script gifts (COP $54/$60) that are safe to shuffle without logic:
  * equipment handed out once, not a story requirement, no second variant. */
@@ -118,7 +127,8 @@ const char *const kRevived[6] = {"", "Plants", "Birds", "Wind", "Animals", "Huma
 const char *const kDeed[6] = {"", "Ra Tree - Parasite", "Grecliff - Dark Twins", "Windvale - wind room",
                               "Zue - Stormkeeper", "Eklemata - Dark Morph"};
 
-enum {
+typedef uint64_t Need;
+enum : Need {
     NEED_PLANTS = 1 << 1, NEED_BIRDS = 1 << 2, NEED_WIND = 1 << 3, NEED_ANIMALS = 1 << 4,
     NEED_HUMANS = 1 << 5,
     NEED_LEAVES = 1 << 6, NEED_DEWDROP = 1 << 7,
@@ -132,9 +142,25 @@ enum {
     NEED_SAPPHIRE = 1 << 22, NEED_OPAL = 1 << 23, NEED_RUBY = 1 << 24, NEED_TOPAZ = 1 << 25,
     NEED_JEWELS = NEED_SAPPHIRE | NEED_OPAL | NEED_RUBY | NEED_TOPAZ,
     NEED_LAKES = NEED_RING | NEED_LEAVES | NEED_HERB,   /* past the first waterfall and the whirlpools */
+    NEED_PORTRAIT = 1ull << 26, NEED_TIN = 1ull << 27, NEED_SARDINES = 1ull << 28, NEED_WINE = 1ull << 29,
+    NEED_CLOTHES = 1ull << 30, NEED_PAINTING = 1ull << 31, NEED_PLANS = 1ull << 32, NEED_MEAT = 1ull << 33,
+    NEED_LETTERS = 1ull << 34, NEED_CRYSTAL = 1ull << 35,
+    /* No items: what follows from them and from where Ark gets, see kFact. */
+    IS_BELL = 1ull << 36,       /* Amanda has heard what Bell says */
+    IS_LOIRE = 1ull << 37, IS_LOIRE2 = 1ull << 38,      /* after the vote; the largest town */
+    IS_FREEDOM = 1ull << 39, IS_FREEDOM2 = 1ull << 40,
+    IS_LITZ = 1ull << 41, IS_BURNT = 1ull << 42, IS_NIRLAKE = 1ull << 43, IS_SUNCOAST = 1ull << 44,
+    IS_RESCUED = 1ull << 45, IS_FLYING = 1ull << 46,    /* Will, out of the Great Lakes; his airplane */
+    IS_PLANNED = 1ull << 47,                            /* the mayor of Suncoast wants an airfield */
+    IS_SERVED = 1ull << 48, IS_SOLD = 1ull << 49,       /* the wine, the painting */
+    IS_DRESSED = 1ull << 50, IS_FED = 1ull << 51,       /* the clothes; the sailor knows of his sardines */
+    IS_LATER = 1ull << 52, IS_LATER2 = 1ull << 53,      /* shops of Freedom after the mermaids */
+    IS_YUNKOU = 1ull << 54,                             /* that of Yunkou after the rescue */
+    IS_BIRD = 1ull << 55,                               /* the King of Birds is free */
+    NEED_MU = 1ull << 56, NEED_POLYNESIA = 1ull << 57,
 };
 /* Maps whose entrances stay shut until this is revived. */
-const std::map<int, unsigned> kGate = {
+const std::map<int, Need> kGate = {
     {350, NEED_PLANTS}, {418, NEED_PLANTS},     /* Zue, Norfest */
     {73, NEED_PLANTS | NEED_ANIMALS},           /* the maze */
     {149, NEED_BIRDS},                          /* Penginea */
@@ -163,7 +189,7 @@ const int kColumbus = 0xD7F136;     /* ours (terra_quest.c), the game goes on wi
 
 /* "shuffle_key_items": the COP 60 or 54 that gives it, 0 for a chest; door:
  * where the game has it, 0 is the Underworld; home: what it takes to get there. */
-const struct { int item; unsigned need; int site, door; const char *name; unsigned home; } kKeyItem[] = {
+const struct { int item; Need need; int site, door; const char *name; Need home; } kKeyItem[] = {
     {kLeaves, NEED_LEAVES, 0, kLumina, "", 0},
     {kDewdrop, NEED_DEWDROP, kSpring, kLumina, "Ra Tree - spring", 0},
     {kClaws, NEED_CLAWS, kNest, kGrecliff, "Grecliff - Periton's nest", NEED_ROCSPEAR},
@@ -187,7 +213,7 @@ const struct { int item; unsigned need; int site, door; const char *name; unsign
 
 /* "starstones": the COP 60 that gives one, and what it takes to get there. The
  * goblet's is one of ours (terra_star.c), the game has a vision there. */
-const struct { int site, door; const char *name; unsigned need; bool ours; } kStar[] = {
+const struct { int site, door; const char *name; Need need; bool ours; } kStar[] = {
     {0xC9EDFD, 149, "Penginea - penguin", 0, false},
     {0xD3AB78, kNeotokio, "Neotokio Sewers - girl with the lion", NEED_SEWERKEY, false},
     {0xD78045, 634, "Desert - skeleton", 0, false},
@@ -222,7 +248,7 @@ const struct { int x, y, length; } kRunway[] = {{69, 78, 5}, {206, 98, 5}, {124,
  * entrance of the overworld it belongs to, and what Ark must have besides
  * the way there. All are on open paths, without any story; terra_revive.c
  * sees to that in Louran and Loire Castle. */
-const struct { char kind; int key, door; unsigned need; } kKnown[] = {
+const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'c', 0x08A, kLumina, 0}, {'c', 0x08B, kLumina, 0},
     {'c', 0x08C, kLumina, 0}, {'c', 0x08D, kLumina, NEED_LEAVES},
     {'c', 0x09A, kLumina, 0}, {'c', 0x09B, kLumina, 0},
@@ -295,7 +321,7 @@ const struct { char kind; int key, door; unsigned need; } kKnown[] = {
     {'c', 0x0E4, 709, NEED_LEAVES}, {'c', 0x0E5, 709, NEED_LEAVES}, {'c', 0x0E7, 713, 0},
     {'c', 0x0E8, 716, 0}, {'c', 0x0E9, 716, 0}, {'c', 0x0EE, 719, 0},
     {'c', 0x0EF, 730, 0}, {'c', 0x0F0, 730, 0}, {'c', 0x0F1, 732, NEED_LEAVES},   /* South Pole, Australia */
-    {'c', 0x0EA, 730, NEED_CAPE}, {'c', 0x0EB, 730, NEED_CAPE},    /* Mu: rises in a room of the Underworld that opens after tower 5 */
+    {'c', 0x0EA, 730, NEED_MU}, {'c', 0x0EB, 730, NEED_MU},     /* where the ship gets to the South Pole, it gets to Mu */
     {'r', 0x02C, 723, 0}, {'r', 0x02D, 725, 0}, {'r', 0x02E, 726, 0}, {'r', 0x02F, 727, 0},
     {'r', 0x030, 736, 0},
     {'r', 0x00D, kLumina, NEED_LEAVES}, {'r', 0x00E, kLumina, NEED_LEAVES},
@@ -307,7 +333,12 @@ const struct { char kind; int key, door; unsigned need; } kKnown[] = {
     {'r', 0x017, kEklemata, 0}, {'r', 0x018, kEklemata, NEED_SNOWGRASS},
     {'r', 0x019, kEklemata, NEED_SNOWGRASS}, {'r', 0x01A, kEklemata, NEED_SNOWGRASS},
     {'r', 0x048, 149, 0},               /* an igloo in Penginea */
-    {'c', 0x011, 942, 0},               /* old Nirlake, see TownsWait in terra_revive.c */
+    {'c', 0x011, 942, 0},               /* old Nirlake, a crystal in the new one (terra_town.c) */
+    {'c', 0x00C, 942, 0},               /* Will's house, behind every Nirlake */
+    /* Grown towns; Bell's and Tom's crystals move with them (terra_town.c). */
+    {'r', 0x054, 843, IS_BELL}, {'r', 0x04E, 843, IS_FREEDOM},
+    {'r', 0x04F, 910, IS_LITZ}, {'r', 0x060, 910, IS_LITZ}, {'r', 0x04B, 942, IS_NIRLAKE},
+    {'r', 0x063, 76, NEED_BIRDS | IS_BIRD},
     {'c', 0x012, 937, 0},               /* the ship in Litz's harbour */
     {'r', 0x04A, 938, 0}, {'r', 0x057, 956, 0}, {'r', 0x058, 968, 0}, {'r', 0x056, 1004, 0},
     {'r', 0x062, 1036, 0},
@@ -315,38 +346,169 @@ const struct { char kind; int key, door; unsigned need; } kKnown[] = {
     {'g', kWindPin, 76, NEED_BIRDS | NEED_WIND},        /* King of Birds */
     {'g', kGrassPin, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_PLANTS},    /* the Ra Tree's spirit */
     {'g', kBonePin, 121, NEED_HUMANS},  /* Kumari in Lhasa */
+    {'g', kHornPin, kLakes, NEED_LAKES | NEED_ANCHOR},  /* on from the last chest, 583 to 588; Hitoderon */
 };
+
+/* ---- towns --------------------------------------------------------------- */
+
+/* "town_quest_items": who hands out something, 'e' for those who pay
+ * (terra_town.c). What they ask for is in need. */
+const struct { char kind; int key, item, door; Need need; const char *name; } kTownGift[] = {
+    {'g', 0xCBE27B, kSardines, 910, NEED_TIN, "Litz - sailor"},
+    {'g', 0xCADFE7, kWine, 190, IS_LOIRE, "Loire - winemaker"},
+    {'g', 0xCAE90B, kClothes, 190, IS_LOIRE, "Loire - Marily"},
+    {'g', 0xCAC9FB, kPainting, 190, IS_LOIRE, "Loire - Matis"},
+    {'g', 0xCAF3D4, kCamera, 190, IS_LOIRE, "Loire - Pierre"},
+    {'g', 0xCCCAFB, kPlans, 942, IS_PLANNED, "Nirlake - Will"},
+    {'g', 0xCCF8B0, kMeat, 1004, 0, "Suncoast - rancher"},
+    {'g', 0xCB8063, kRoyalLetter, 938, 0, "Freedom - harbour, sailor"},
+    {'g', 0xCCE030, kLetters, 942, IS_BURNT, "Nirlake - letters"},
+    {'e', 6, kGems | 0x1000, 1098, NEED_PAINTING, "Rich"},
+    {'e', 7, kGems | 0x100, 843, NEED_MEAT, "Freedom - Stoma, meat"},
+    {'e', 8, kGems | 0x100, 843, NEED_SARDINES, "Freedom - Stoma, sardines"},
+};
+const struct { int item; Need need; } kTownItem[] = {
+    {kPortrait, NEED_PORTRAIT}, {kTinSheet, NEED_TIN}, {kSardines, NEED_SARDINES}, {kWine, NEED_WINE},
+    {kClothes, NEED_CLOTHES}, {kPainting, NEED_PAINTING}, {kPlans, NEED_PLANS}, {kMeat, NEED_MEAT},
+    {kLetters, NEED_LETTERS}, {kCaravanCrystal, NEED_CRYSTAL},
+};
+
+/* How one thing leads to another. towns: in which ways for towns to grow (bits
+ * 1 << TERRA_RANDO_TOWNS_...); doors: where Ark has to get to; item: only while
+ * the seed has not shuffled this, so that it is where the game has it. */
+enum { kGrow = 1 << TERRA_RANDO_TOWNS_QUESTS | 1 << TERRA_RANDO_TOWNS_VOTE, kFull = 1 << TERRA_RANDO_TOWNS_FULL,
+       kAny = kGrow | kFull };
+const struct Fact { Need is; int towns; Need need; int doors[4]; int item; } kFact[] = {
+    {IS_BELL, kGrow, 0, {843, 942}, 0},
+    {IS_RESCUED, kAny, NEED_LAKES | NEED_ANCHOR, {kLakes}, 0},
+    {IS_FLYING, kAny, IS_RESCUED, {942}, 0},
+    {IS_PLANNED, kGrow, IS_FLYING, {1004}, 0}, {IS_PLANNED, kFull, IS_FLYING, {}, 0},
+    {IS_SERVED, kAny, NEED_WINE, {843}, 0},
+    {IS_SOLD, kAny, NEED_PAINTING, {1098, 190}, 0},
+    {IS_DRESSED, kAny, NEED_CLOTHES, {843}, 0},
+    {IS_FED, kAny, NEED_TIN | NEED_SARDINES, {910, 843}, 0},
+    /* The Princess sees the Portrait, the King dies, the feast, the vote. */
+    {IS_LOIRE, kGrow, NEED_PORTRAIT | NEED_BELL | NEED_WHISTLE, {kNorfest, kCastle, 113, 190}, 0},
+    {IS_LOIRE2, 1 << TERRA_RANDO_TOWNS_QUESTS, IS_LOIRE | IS_FREEDOM | IS_SERVED | IS_SOLD | IS_DRESSED, {}, 0},
+    {IS_LOIRE2, 1 << TERRA_RANDO_TOWNS_VOTE, IS_LOIRE, {}, 0},
+    {IS_FREEDOM, kGrow, IS_BELL, {843}, 0},
+    {IS_FREEDOM2, kGrow, IS_FREEDOM | IS_FLYING, {843}, 0},
+    {IS_LITZ, kGrow, IS_FED | NEED_CRYSTAL, {910, 938}, 0},
+    {IS_BURNT, kGrow, IS_BELL, {942}, 0},
+    /* Eddy and Bell read their letters only in the largest Freedom, Marily in her boutique. */
+    {IS_NIRLAKE, kGrow, IS_BURNT | IS_LOIRE2 | IS_FREEDOM2 | IS_SERVED | IS_FED | NEED_LETTERS, {190, 910, 942, 1098}, 0},
+    {IS_SUNCOAST, kGrow, IS_NIRLAKE | IS_PLANNED | NEED_PLANS | NEED_MEAT, {1004, 843}, 0},
+    {IS_BELL | IS_LOIRE | IS_LOIRE2 | IS_FREEDOM | IS_FREEDOM2 | IS_LITZ | IS_BURNT | IS_NIRLAKE | IS_SUNCOAST |
+     IS_LATER | IS_LATER2 | IS_YUNKOU, kFull, NEED_HUMANS, {}, 0},
+    {IS_LATER, kGrow, 0, {kMermaids}, 0}, {IS_LATER, kGrow, IS_FREEDOM, {}, 0},
+    {IS_LATER2, kGrow, IS_FREEDOM, {kMermaids}, 0}, {IS_LATER2, kGrow, IS_FREEDOM2, {}, 0},
+    {IS_YUNKOU, kGrow, IS_RESCUED, {}, 0},
+    {IS_BIRD, kAny, IS_FREEDOM, {843}, 0},
+    {NEED_PORTRAIT, kAny, NEED_BELL | NEED_WHISTLE, {kNorfest}, kPortrait},
+    {NEED_TIN, kAny, 0, {942}, kTinSheet},
+    {NEED_SARDINES, kAny, NEED_TIN, {910}, kSardines},
+    {NEED_WINE, kAny, IS_LOIRE, {190}, kWine},
+    {NEED_CLOTHES, kAny, IS_LOIRE, {190}, kClothes},
+    {NEED_PAINTING, kAny, IS_LOIRE, {190}, kPainting},
+    {NEED_PLANS, kAny, IS_PLANNED, {942}, kPlans},
+    {NEED_MEAT, kAny, 0, {1004}, kMeat},
+    {NEED_LETTERS, kAny, IS_BURNT, {942}, kLetters},
+    {NEED_CRYSTAL, kAny, 0, {144}, kCaravanCrystal},
+};
+
+/* What becomes true with this. at: can Ark get to a door (and do something
+ * there)? shuffled: is it an item of the seed? */
+template <class At, class Shuffled> Need Facts(Need have, int towns, At at, Shuffled shuffled)
+{
+    const Need before = have;
+    auto there = [&](int door) {
+        const auto gate = kGate.find(door);
+        return !door || ((gate == kGate.end() || !(gate->second & ~have)) && at(door));
+    };
+    for (bool more = true; more;) {
+        more = false;
+        for (const Fact &f : kFact) {
+            if (!(f.towns >> towns & 1) || !(f.is & ~have) || (f.need & ~have) || (f.item && shuffled(f.item)) ||
+                !std::all_of(std::begin(f.doors), std::end(f.doors), there))
+                continue;
+            have |= f.is;
+            more = true;
+        }
+    }
+    return have & ~before;
+}
+
+/* For the tracker: the flag of the game that says it is so, and what it is if a
+ * place waits for it. */
+const struct { Need is; int flag; const char *town; } kFactFlag[] = {
+    {IS_BELL, 0x207, "Bell's thanks"}, {IS_LOIRE, 0x078, "Loire after the election"},
+    {IS_LOIRE2, 0x079, "The largest Loire"}, {IS_FREEDOM, 0x404, "The grown Freedom"},
+    {IS_FREEDOM2, 0x405, "The largest Freedom"}, {IS_LITZ, 0x415, "The grown Litz"},
+    {IS_BURNT, 0x0EB, "Nirlake after the fire"}, {IS_NIRLAKE, 0x0EC, "The new Nirlake"},
+    {IS_SUNCOAST, 0x416, "The grown Suncoast"}, {IS_PLANNED, 0x0E4, "Will's plans"},
+    {IS_FLYING, 0x0B5, ""}, {IS_RESCUED, 0x12B, ""}, {IS_SERVED, 0x0D9, ""}, {IS_SOLD, 0x0DC, ""},
+    {IS_DRESSED, 0x2A5, ""}, {IS_FED, 0x20E, ""},
+    {IS_LATER, 0x25E, "Opens after a gift of the mermaids, or when Freedom grows"},
+    {IS_LATER2, 0x25E, "Opens in the grown Freedom, after a gift of the mermaids"},
+    {IS_YUNKOU, 0x12B, "Opens once Will is saved in the Great Lakes"},
+    {IS_BIRD, 0x258, "Buy the King of Birds at the black market of the grown Freedom, for 5000 gems"},
+};
+const struct { Need is; int flag; const char *what; } kStep[] = {
+    {IS_BELL, 0x202, "ask Bell in Freedom"}, {IS_BELL, 0x203, "tell Amanda in Nirlake"},
+    {IS_LOIRE, 0x3E1, "carry the Portrait into the upper house in Storkolm"},
+    {IS_LOIRE, 0x148, "take the chest and both crystals of Loire Castle"},
+    {IS_LOIRE, 0x06E, "the Princess in Loire Castle"}, {IS_LOIRE, 0x072, "the feast in Toll and the night after it"},
+    {IS_LOIRE, 0x081, "the vote in Loire"},
+    {IS_LOIRE2, 0x078, "the election in Loire"}, {IS_LOIRE2, 0x20F, "Eddy's light in the grown Freedom"},
+    {IS_LOIRE2, 0x0D9, "Wine for the woman in the pub of Freedom"},
+    {IS_LOIRE2, 0x0DB, "Matis's Painting for Rich"}, {IS_LOIRE2, 0x0DC, "tell Matis about Rich"},
+    {IS_LOIRE2, 0x0E3, "talk to Pierre"}, {IS_LOIRE2, 0x2A5, "Fancy Clothes for the ladies in Freedom"},
+    {IS_FREEDOM, 0x09B, "Eddy's experiment"}, {IS_FREEDOM, 0x209, "Bell's thanks"},
+    {IS_FREEDOM, 0x09C, "a look at the children's house"},
+    {IS_FREEDOM2, 0x404, "the grown Freedom"}, {IS_FREEDOM2, 0x20F, "Eddy's light"},
+    {IS_FREEDOM2, 0x22A, "Bell's telephone"}, {IS_FREEDOM2, 0x12B, "Will in the Great Lakes"},
+    {IS_FREEDOM2, 0x0B5, "Will's airplane"},
+    {IS_LITZ, 0x0DF, "the Tin Sheet for the sailor"}, {IS_LITZ, 0x20C, "Tinned Sardines for Stoma in Freedom"},
+    {IS_LITZ, 0x20E, "tell the sailor about Stoma"}, {IS_LITZ, 0x0B6, "the Crystal for the glassmaker"},
+    {IS_LITZ, 0x09D, "the sailor with the Royal Letter in Freedom's harbour"},
+    {IS_BURNT, 0x0EA, "Mick's burger"}, {IS_BURNT, 0x207, "Bell's message for Amanda"},
+    {IS_BURNT, 0x511, "the old chest in Nirlake"},
+    {IS_NIRLAKE, 0x0EB, "the fire in Nirlake"}, {IS_NIRLAKE, 0x20F, "Eddy's light in the grown Freedom"},
+    {IS_NIRLAKE, 0x210, "a letter for Rich"}, {IS_NIRLAKE, 0x211, "a letter for Matis"},
+    {IS_NIRLAKE, 0x212, "a letter for Marily"}, {IS_NIRLAKE, 0x213, "a letter for Eddy"},
+    {IS_NIRLAKE, 0x214, "a letter for Bell"}, {IS_NIRLAKE, 0x215, "a letter for Pierre"},
+    {IS_NIRLAKE, 0x216, "a letter for the winemaker"}, {IS_NIRLAKE, 0x217, "a letter for the sailor in Litz"},
+    {IS_NIRLAKE, 0x218, "a letter for Will"},
+    {IS_SUNCOAST, 0x20F, "Eddy's light in the grown Freedom"}, {IS_SUNCOAST, 0x20D, "Airfield Plans for the mayor"},
+    {IS_SUNCOAST, 0x20B, "Tasty Meat for Stoma in Freedom"}, {IS_SUNCOAST, 0x250, "the tourist office in Loire"},
+    {IS_SUNCOAST, 0x251, "the tourist office in Freedom"}, {IS_SUNCOAST, 0x252, "the tourist office in Nirlake"},
+    {IS_PLANNED, 0x12B, "Will in the Great Lakes"}, {IS_PLANNED, 0x0B5, "Will's airplane"},
+    {IS_PLANNED, 0x0E4, "the mayor of Suncoast, who wants an airfield"},
+};
+
+/* terra_checks.c says what NEED_MU is in a seed without that item. */
+const char kOnMu[] = "On Mu, the ship gets there. In seeds where Mu is no item it rises in a cave of the Underworld, once tower 5 is cleared";
 
 /* More places, for the tracker only: the generator puts nothing that counts
  * there. Either the story has a say (flag: what must have happened; hint: how
  * that comes about), or it is not proven that the way is free (sure: false). */
-const struct { char kind; int key, door; unsigned need; int flag; bool sure; const char *hint; } kQuest[] = {
+const struct { char kind; int key, door; Need need; int flag; bool sure; const char *hint; } kQuest[] = {
     {'r', 0x05F, 73, 0, 0x24A, true, "Prize of the maze"},
     {'r', 0x05D, 83, NEED_HUMANS, 0x248, true, "Prize of the game in the cave"},
     {'r', 0x05E, 189, NEED_HUMANS, 0x249, true,
      "Prize of the eating contest. It starts once Loire Castle is empty and Ark was in Toll"},
     {'r', 0x05C, 956, 0, 0x24B, true, "Prize of Cream-a-Cat"},
     {'r', 0x05B, kNeotokio, 0, 0x24C, true, "Prize of the noodle contest"},
-    {'r', 0x063, 76, NEED_BIRDS, 0x258, true,
-     "Behind the King of Birds. Buy him at the black market of the grown Freedom"},
     {'r', 0x055, 120, NEED_HUMANS, 0x2B1, true,
      "Talk to the men at Freedom Harbour. The bridge needs the logs from Gumin Forest"},
-    {'r', 0x054, 843, 0, 0x207, true, "Tell Amanda in Nirlake what Bell says"},
     {'r', 0x050, 968, 0, 0x201, true, "The family wants the Pretty Flower of the nomads"},
-    {'r', 0x04E, 843, 0, 0x404, true, "Comes when Freedom grows"},
-    {'r', 0x04F, 910, 0, 0x415, true, "Comes when Litz grows"},
-    {'r', 0x060, 910, 0, 0x415, true, "Comes when Litz grows"},
-    {'r', 0x04B, 942, 0, 0x0EC, true, "Comes when Nirlake grows"},
-    {'c', 0x0EA, 730, NEED_CAPE, 0x11F, true, "On Mu. It rises in a room of the Underworld that opens after tower 5"},
-    {'c', 0x0EB, 730, NEED_CAPE, 0x11F, true, "On Mu. It rises in a room of the Underworld that opens after tower 5"},
+    {'c', 0x0EA, 730, NEED_MU, 0x11F, true, kOnMu}, {'c', 0x0EB, 730, NEED_MU, 0x11F, true, kOnMu},
     {'c', 0x013, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_ANIMALS, 0x3D8, true,
      "Lumina grows once nothing is left in the Ra Tree"},
     {'c', 0x0C1, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C2, 1054, NEED_HUMANS, 0, true, ""},
     {'c', 0x0C3, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C4, 1054, NEED_HUMANS, 0, true, ""},
     {'r', 0x04D, 1054, NEED_HUMANS, 0, true, ""}, {'r', 0x052, 1054, NEED_HUMANS, 0, true, ""},
     {'r', 0x053, 1054, NEED_HUMANS, 0, true, ""},
-    {'g', kHornPin, kLakes, NEED_LAKES | NEED_ANCHOR, 0, false, "After the boss Hitoderon"},
-    {'c', 0x00C, 942, 0, 0, false, "Will's house, east of the town"},
     {'g', kAirshipSite, kLabtower, 0, kAboard, true, "In the airship, behind the last switch. Nothing leads back from there"},
 };
 
@@ -356,7 +518,7 @@ const struct { char kind; int key, door; unsigned need; int flag; bool sure; con
  * is the one the generator counts on (kAlso: the others). A town that grows sells
  * on what is left of its older lists (terra_shop.c). Louran stays by day until
  * its shop is empty (terra_revive.c). */
-const struct ListFact { int at, door; unsigned need; bool grown; } kList[] = {
+const struct ListFact { int at, door; Need need; bool grown; } kList[] = {
     {0xD04D, kCrysta, 0, false}, {0xD062, kCrysta, NEED_THREAD, false},   /* terra_quest.c */
     {0xD2BF, kCrysta, 0, false},
     {0xD077, kLumina, 0, false}, {0xD084, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_PLANTS, false},
@@ -367,21 +529,23 @@ const struct ListFact { int at, door; unsigned need; bool grown; } kList[] = {
     {0xD0F6, 144, 0, false}, {0xD103, 144, 0, false},       /* caravan */
     {0xD114, 121, NEED_HUMANS, false},                      /* Lhasa */
     {0xD125, 190, 0, false}, {0xD136, 190, 0, false}, {0xD304, 190, 0, false},          /* Loire */
-    {0xD147, 190, 0, true}, {0xD15C, 190, 0, true}, {0xD31D, 190, 0, true}, {0xD175, 190, 0, true},
-    {0xD182, 190, 0, true}, {0xD34A, 190, 0, true}, {0xD18F, 190, 0, true},
+    {0xD147, 190, IS_LOIRE, true}, {0xD15C, 190, IS_LOIRE, true}, {0xD31D, 190, IS_LOIRE, true},
+    {0xD175, 190, IS_LOIRE2, true}, {0xD182, 190, IS_LOIRE2, true}, {0xD34A, 190, IS_LOIRE2, true},
+    {0xD18F, 190, IS_LOIRE2, true},
     {0xD2C8, 727, 0, false},                                /* the mage south of Lumina */
     {0xD19C, 843, 0, false}, {0xD1B1, 843, 0, false}, {0xD377, 843, 0, false},          /* Freedom */
-    {0xD390, 843, 0, true}, {0xD1CA, 843, 0, true}, {0xD1D7, 843, 0, true}, {0xD3AD, 843, 0, true},
-    {0xD3D2, 843, 0, true}, {0xD1E4, 843, 0, true}, {0xD1F5, 843, 0, true}, {0xD434, 843, 0, true},
-    {0xD206, 910, 0, false}, {0xD217, 910, 0, true},        /* Litz */
-    {0xD262, 942, 0, true}, {0xD22C, 956, 0, false},        /* Nirlake, Liotto */
-    {0xD249, 968, 0, false}, {0xD471, 968, 0, false}, {0xD4AA, 968, 0, true},           /* Yunkou */
-    {0xD2A2, 1004, 0, false}, {0xD26F, 1004, 0, false}, {0xD278, 1004, 0, true}, {0xD3FB, 1004, 0, true},
+    {0xD390, 843, IS_LATER, true}, {0xD1CA, 843, IS_FREEDOM, true}, {0xD1D7, 843, IS_FREEDOM, true},
+    {0xD3AD, 843, IS_FREEDOM, true}, {0xD3D2, 843, IS_LATER2, true}, {0xD1E4, 843, IS_FREEDOM2, true},
+    {0xD1F5, 843, IS_FREEDOM2, true}, {0xD434, 843, IS_FREEDOM2, true},
+    {0xD206, 910, 0, false}, {0xD217, 910, IS_LITZ, true},        /* Litz */
+    {0xD262, 942, IS_NIRLAKE, true}, {0xD22C, 956, 0, false},        /* Nirlake, Liotto */
+    {0xD249, 968, 0, false}, {0xD471, 968, 0, false}, {0xD4AA, 968, IS_YUNKOU, true},           /* Yunkou */
+    {0xD2A2, 1004, 0, false}, {0xD26F, 1004, 0, false}, {0xD278, 1004, IS_SUNCOAST, true}, {0xD3FB, 1004, IS_SUNCOAST, true},
     {0xD28D, 1036, 0, false},                               /* Mosque */
 };
 const struct { int at, door; } kAlso[] = {{0xD19C, 910}, {0xD19C, 942}};
 
-/* "growth_checks" off: what comes with grown towns holds some money instead. */
+/* "growth_checks" off: what comes with grown towns is no place of the seed. */
 const std::set<int> kGrownRock = {0x4E, 0x4F, 0x60, 0x4B, 0x63};
 
 /* No start, after a new game at every one of them. */
@@ -534,7 +698,7 @@ std::string ItemName(int item)
         return "Progressive Weapon";
     if (item == kAnyArmor)
         return "Progressive Armor";
-    if (item > kOurs && item <= kOurs + 5)
+    if (item > kOurs && item <= kOurs + 7)
         return kContinentName[item - kOurs];
     if (item > kRevival && item <= kRevival + 5)
         return kRevived[item - kRevival];
@@ -1113,7 +1277,7 @@ void FindStarts()
 enum {
     SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD,
     SET_REVIVALS, SET_KEYS, SET_QUESTS, SET_WEAPONS, SET_ARMOR, SET_STRONG, SET_STARS, SET_DRYVALE, SET_BOMBS, SET_GIFTS,
-    SET_MAGIROCKS, SET_GROWTH, SET_SHOPS, SET_RINGS, SET_RING_COST, SET_PRICES, SET_TOWERS, SET_SCENES, SET_SCALE, SET_COUNT
+    SET_MAGIROCKS, SET_GROWTH, SET_TOWN_QUESTS, SET_TOWNS_FULL, SET_LOIRE, SET_SHOPS, SET_RINGS, SET_RING_COST, SET_PRICES, SET_TOWERS, SET_SCENES, SET_SCALE, SET_EXCLUDED, SET_COUNT
 };
 const char *const kSettingName[SET_COUNT] = {
     "random_start", "start_with_spear", "start_with_box", "start_with_portal", "portal_near_start",
@@ -1121,8 +1285,9 @@ const char *const kSettingName[SET_COUNT] = {
     "shuffle_quest_items",
     "progressive_weapons", "progressive_armor", "strong_weapons", "starstones",
     "skip_dryvale", "time_bombs", "shuffle_gifts",
-    "shuffle_magirocks", "growth_checks", "shopsanity", "shop_rings", "ring_magirocks", "shop_prices", "open_towers", "skip_scenes",
-    "scale_enemies",
+    "shuffle_magirocks", "growth_checks", "town_quest_items", "towns_fully_grown", "loire_needs_vote",
+    "shopsanity", "shop_rings", "ring_magirocks", "shop_prices", "open_towers", "skip_scenes",
+    "scale_enemies", "excluded_checks",
 };
 const char *const kPriceMode[] = {"random", "fair", "original"};
 const char *const kBombMode[] = {"off", "together", "single"};
@@ -1146,6 +1311,9 @@ bool *SettingSwitch(TerraRandoSettings *s, int i)
     case SET_GIFTS: return &s->shuffle_gifts;
     case SET_MAGIROCKS: return &s->shuffle_magirocks;
     case SET_GROWTH: return &s->growth_checks;
+    case SET_TOWN_QUESTS: return &s->town_quest_items;
+    case SET_TOWNS_FULL: return &s->towns_fully_grown;
+    case SET_LOIRE: return &s->loire_needs_vote;
     case SET_SHOPS: return &s->shopsanity;
     case SET_RINGS: return &s->shop_rings;
     case SET_RING_COST: return &s->ring_magirocks;
@@ -1167,9 +1335,11 @@ std::string SettingsText(const TerraRandoSettings &s)
 {
     std::string out;
     for (int i = 0; i < SET_COUNT; i++) {
-        char value[32];
+        char value[TERRA_RANDO_VALUE];
         TerraRandoSettingGet(&s, i, value, sizeof value);
-        out += Format("%s%s=%s", i ? ", " : "", kSettingName[i], value);
+        if (i == SET_EXCLUDED && !std::strcmp(value, "none"))
+            continue;           /* so these seeds are the same as before there was such a thing */
+        out += std::string(i ? ", " : "") + kSettingName[i] + "=" + value;
     }
     return out;
 }
@@ -1188,6 +1358,7 @@ struct Setup {
     std::vector<int> up;        /* continents that are there without being found */
     int portal;                 /* tile of the way out, -1: the cave */
     bool voyage;                /* starts on the overworld, the cave is far */
+    std::vector<int> dropped = {};      /* items that made room for the fillers of excluded places */
     bool Has(int item) const
     {
         return std::count(have.begin(), have.end(), item) || std::count(up.begin(), up.end(), item);
@@ -1267,14 +1438,13 @@ struct Place {
     int vanilla, item;      /* item -1: still empty */
     int shore;              /* kShoreChest, kShoreRock: the map there, or 0 */
     int door = 0;           /* kKnown: the map behind the entrance, or 0 */
-    unsigned need = 0;
+    Need need = 0;
     int map = 0;            /* chests and crystals */
     int price = 0;          /* shops: gems, BCD */
     int rocks = 0;          /* and Magirocks */
-    int late = 0;           /* door to the town that has this shop once it has grown */
     bool picky = false;     /* no fillers */
     bool calm = false;      /* Ark needs no weapon to get there */
-    bool fixed = false;     /* only money */
+    bool excluded = false;  /* by the player: just a filler */
 };
 
 const char kKindLetter[] = "tcrges";     /* of every Kind */
@@ -1298,7 +1468,7 @@ std::vector<Slot> Stock(const TerraRandoSettings &settings, const std::string &k
         if (s.list->grown && !settings.growth_checks)
             continue;
         const bool crystal = s.was.item == kCaravanCrystal;
-        s.check = s.magic ? settings.shop_rings : s.was.item >= 0x80 || (crystal && settings.shuffle_quest_items);
+        s.check = s.magic ? settings.shop_rings : s.was.item >= 0x80 || (crystal && settings.town_quest_items);
         if (s.magic || (crystal && !s.check))
             continue;
         slots.push_back(&s);
@@ -1362,6 +1532,8 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
     auto key = [&](int item) {
         if (settings.shuffle_quest_items && std::count(std::begin(kQuestItem), std::end(kQuestItem), item))
             return true;
+        if (settings.town_quest_items && item == kTinSheet)
+            return true;
         return settings.shuffle_key_items && (item == kSpeedShoes || item == kSleeplessSeal ||
             std::any_of(std::begin(kKeyItem), std::end(kKeyItem),
                         [&](const auto &k) { return k.item == item && !k.site; }));
@@ -1398,12 +1570,13 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
     }
     if (settings.shuffle_magirocks)
         for (const Rock &r : Rocks())
-            if (r.n != kGhostRock)
+            if (r.n != kGhostRock && (settings.growth_checks || !kGrownRock.count(r.n)))
                 out.push_back({kRock, r.n, r.map >= 257 && r.map < 292 ? kRegionUnder : kRegionSurface,
                                "Crystal: " + MapName(r.map) + Format(" (%d,%d)", r.x, r.y), kMagirock, -1,
                                kShoreRock.count(r.n) ? kShoreRock.at(r.n) : 0, 0, 0, r.map});
-    for (Place &p : out)
-        p.fixed = !settings.growth_checks && p.kind == kRock && kGrownRock.count(p.key);
+    if (settings.town_quest_items)
+        for (const auto &t : kTownGift)
+            out.push_back({t.kind == 'e' ? kEvent : kGift, t.key, kRegionSurface, t.name, t.item, -1, 0, t.door, t.need});
     std::set<int> gear;
     for (const Place &p : out)
         if (p.vanilla >= 0x80 && p.vanilla < 0xC0)
@@ -1416,7 +1589,7 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
             continue;
         /* no gems without the towers */
         Place p = {kShopWare, s.n, s.list->door == kCrysta ? kRegionUnder : kRegionSurface, "",
-                   s.now.item, -1, 0, 0, s.list->door == kCrysta ? s.list->need : 0u};
+                   s.now.item, -1, 0, 0, s.list->door == kCrysta ? s.list->need : 0};
         if (s.now.item >= 0x80 && !gear.insert(s.now.item).second)
             p.vanilla = Double(&doubles);
         p.price = settings.shop_prices == TERRA_PRICES_RANDOM ? Bcd(10 * (1 + prices.Below(500)))
@@ -1428,7 +1601,10 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
     if (settings.shuffle_world) {
         for (int n = 1; n <= 5; n++)
             out.push_back({kTower, n, kRegionUnder, Format("Tower %d - top", n), kOurs | n, -1, 0, 0,
-                           n == 5 && settings.shuffle_key_items ? (unsigned)NEED_CAPE : 0});
+                           n == 5 && settings.shuffle_key_items ? Need(NEED_CAPE) : 0});
+        for (int n = 6; n <= 7; n++)    /* Mu's and Polynesia's rooms open after tower 5 */
+            out.push_back({kTower, n, kRegionUnder, "", kOurs | n, -1, 0, 0,
+                           settings.shuffle_key_items ? Need(NEED_CAPE) : 0});
         for (const auto &c : kSealedChest)
             out.push_back({kChest, c.flag, kRegionStart,
                            MapName(kSealedRoom) + Format(" (%d,%d)", c.x, c.y), c.item, -1, 0});
@@ -1436,7 +1612,7 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
     if (settings.shuffle_revivals) {
         for (int n = 1; n <= 5; n++)
             out.push_back({kEvent, n, kRegionSurface, kDeed[n], kRevival | n, -1, 0});
-        auto know = [&](Place *p, int door, unsigned need) {
+        auto know = [&](Place *p, int door, Need need) {
             const auto gate = kGate.find(door);
             p->door = door;
             p->need = need | (gate == kGate.end() ? 0 : gate->second);
@@ -1454,19 +1630,25 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
             }
             if (p.kind == kShopWare) {
                 const ListFact *list = slots[p.key - 1].list;
-                if (list->grown)
-                    p.late = list->door;
-                else if (list->door != kCrysta)
+                if (list->door != kCrysta)
                     know(&p, list->door, list->need);
             }
+            if (settings.town_quest_items)
+                for (const auto &t : kTownGift)
+                    if (p.key == t.key && p.kind == (t.kind == 'e' ? kEvent : kGift))
+                        know(&p, t.door, t.need);
             p.calm = p.kind != kShopWare && (p.shore || kPeaceful.count(p.door));
             if (kGate.count(p.shore))
                 p.shore = 0;
         }
     }
     for (Place &p : out)
-        if (const TerraPlaceName *name = TerraPlaceNameOf(kKindLetter[p.kind], p.key))
+        if (const TerraPlaceName *name = TerraPlaceNameOf(kKindLetter[p.kind], p.key)) {
             p.name = std::string(name->area) + " - " + name->name;
+            p.excluded = settings.excluded[name - kPlaceName];
+            if (p.excluded)
+                p.rocks = 0;    /* nobody saves up for it */
+        }
     return out;
 }
 
@@ -1485,6 +1667,13 @@ bool Filler(int item)
     return (item & kGems) || item == kMagirock || (item >= 0x10 && item <= 0x13);
 }
 
+/* What an excluded place may hold. */
+const int kCure = 0x13, kSmallMoney = 0x500;
+bool Small(int item)
+{
+    return item == kFillers[0] || item == kCure || ((item & kGems) && (item & ~kGems) <= kSmallMoney);
+}
+
 /* What a weapon or an armor is in this seed. The first weapon and the cape are
  * things of their own. */
 int Gear(const TerraRandoSettings &s, int item)
@@ -1500,9 +1689,9 @@ int Gear(const TerraRandoSettings &s, int item)
  * weapon or armor is a real one by then. */
 bool Fits(const Place &p, int item)
 {
-    if (p.fixed)
-        return item & kGems;
-    if (p.picky && Filler(item))
+    if (p.excluded && !Small(item))
+        return false;
+    if (p.picky && !p.excluded && Filler(item))
         return false;
     if (p.kind == kShopWare && ((item & kGems) || (p.rocks && item == kMagirock)))
         return false;       /* nobody buys money */
@@ -1521,8 +1710,7 @@ bool Remove(std::vector<int> *pool, int item)
 }
 
 /* Of the places where open says so: are the Magirocks enough for all that cost
- * some? So it does not matter what Ark buys first. The shops of a grown town
- * count as soon as Ark gets to the town. */
+ * some? So it does not matter what Ark buys first. */
 template <class Open> bool RocksPay(const std::vector<Place> &places, Open open)
 {
     int have = 0, cost = 0;
@@ -1572,7 +1760,7 @@ void FillVoyage(std::vector<Place> *places, Setup *su, Rng *rng)
             return -1;
         int count = 0;
         for (Place &p : *places) {
-            if (p.item < 0 && p.shore && ReachDoor(in, p.shore)) {
+            if (p.item < 0 && !p.excluded && p.shore && ReachDoor(in, p.shore)) {
                 count++;
                 if (spots)
                     spots->push_back(&p);
@@ -1616,15 +1804,48 @@ void FillVoyage(std::vector<Place> *places, Setup *su, Rng *rng)
     }
 }
 
-/* Which of the NEED_ bits the items stand for. */
-unsigned NeedBit(int item)
+int Towns(const TerraRandoSettings &s)
 {
+    return s.towns_fully_grown ? TERRA_RANDO_TOWNS_FULL
+         : s.loire_needs_vote ? TERRA_RANDO_TOWNS_VOTE : TERRA_RANDO_TOWNS_QUESTS;
+}
+
+/* Is it an item of the seed, or where the game has it? */
+bool Shuffled(const TerraRandoSettings &s, int item)
+{
+    return item == kPortrait ? s.shuffle_quest_items
+         : item == kCaravanCrystal ? s.town_quest_items && s.shopsanity : s.town_quest_items;
+}
+
+/* The items for towns that something in the seed asks for. In towns that are
+ * there already these are only for who hands out something himself. */
+std::vector<int> TownItems(const TerraRandoSettings &s)
+{
+    std::vector<int> out;
+    for (const auto &t : kTownItem) {
+        const bool asked = s.towns_fully_grown ? std::any_of(std::begin(kTownGift), std::end(kTownGift),
+                                                             [&](const auto &g) { return g.need & t.need; })
+                                               : s.growth_checks;
+        if (s.shuffle_revivals && asked && Shuffled(s, t.item))
+            out.push_back(t.item);
+    }
+    return out;
+}
+
+/* Which of the NEED_ bits the items stand for. */
+Need NeedBit(int item)
+{
+    for (const auto &t : kTownItem)
+        if (item == t.item)
+            return t.need;
     for (const auto &k : kKeyItem)
         if (item == k.item)
             return k.need;
     if (item == kPlane)
         return NEED_PLANE;
-    return item > kRevival && item <= kRevival + 5 ? 1u << (item - kRevival) : 0u;
+    if (item == kMu || item == kPolynesia)
+        return item == kMu ? NEED_MU : NEED_POLYNESIA;
+    return item > kRevival && item <= kRevival + 5 ? Need(1) << (item - kRevival) : 0;
 }
 
 /* Where Ark gets with what he has; remembered, many tries ask the same. */
@@ -1652,7 +1873,8 @@ private:
 
 /* What Ark has: the NEED_ bits and how he gets around. */
 struct Bag {
-    unsigned have = 0, up = 0;
+    Need have = 0;
+    unsigned up = 0;
     bool ship = false, portal = false, box = false, spear = false;
     int weapons = 0;
     void Add(int item)
@@ -1671,7 +1893,7 @@ struct Bag {
     Way Moves() const { return {up, ship, portal, (have & NEED_HUMANS) != 0, (have & NEED_PLANE) != 0}; }
 };
 
-unsigned GateOf(int door)
+Need GateOf(int door)
 {
     const auto gate = kGate.find(door);
     return gate == kGate.end() ? 0 : gate->second;
@@ -1722,7 +1944,8 @@ int FreePlaces(const std::vector<Place> &places, const Setup &su)
  * still to place and whatever that opens. */
 bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &su, Map *map, Rng *rng)
 {
-    std::vector<int> left = {kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5, kPlane};
+    std::vector<int> left = {kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5, kPlane,
+                             kMu, kPolynesia};
     for (int item : {kPortal, kShip, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5})
         if (!su.Has(item))
             left.push_back(item);
@@ -1733,10 +1956,17 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
         left.insert(left.end(), std::size(kStar), kStarstone);
     const std::vector<int> bombs = Bombs(su.settings);
     left.insert(left.end(), bombs.begin(), bombs.end());
-    /* Else they are in their own places, with nothing but the gate before. */
+    const std::vector<int> town = TownItems(su.settings);
+    left.insert(left.end(), town.begin(), town.end());
+    /* Else they are in their own places, with nothing but the gate before. And
+     * what Ark can do for the towns. */
     auto own = [&](const Bag &bag, const Seen &seen) {
-        unsigned more = 0;
-        if (!su.settings.shuffle_key_items && (seen.below || (bag.box && bag.spear)))
+        Need more = 0;
+        if (!seen.below && !(bag.box && bag.spear))
+            return more;
+        more = Facts(bag.have, Towns(su.settings), [&](int door) { return seen.doors.count(door) != 0; },
+                     [&](int item) { return Shuffled(su.settings, item); });
+        if (!su.settings.shuffle_key_items)
             for (const auto &k : kKeyItem)
                 if ((k.door ? seen.doors.count(k.door) != 0 : seen.below) && !((k.home | GateOf(k.door)) & ~bag.have))
                     more |= k.need;
@@ -1755,7 +1985,7 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
         for (bool more = true; more;) {
             more = false;
             seen = &map->With(bag.Moves());
-            const unsigned mine = own(bag, *seen) & ~bag.have;
+            const Need mine = own(bag, *seen) & ~bag.have;
             bag.have |= mine;
             more = mine != 0;
             for (size_t i = 0; i < places->size(); i++) {
@@ -1769,7 +1999,7 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
         }
         std::vector<Place *> spots;
         const bool pay = RocksPay(*places, [&](const Place &p) {
-            return p.late ? seen->doors.count(p.late) && (bag.have & NEED_HUMANS) : Open(p, bag, *seen);
+            return Open(p, bag, *seen);
         });
         for (Place &p : *places)
             if (p.item < 0 && Fits(p, item) && (pay || !p.rocks) && Open(p, bag, *seen))
@@ -1777,6 +2007,70 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
         if (spots.empty() || !Remove(pool, item))
             return false;
         spots[rng->Below(spots.size())]->item = item;
+    }
+    return true;
+}
+
+/* The item of the pool that the seed misses least, so that a filler gets its
+ * place; -1: all are needed. */
+int Spare(const std::vector<int> &pool, Rng *rng)
+{
+    const bool weapons = std::count(pool.begin(), pool.end(), kAnyWeapon) > kToRocSpear;
+    auto rank = [&](int item) {
+        if (item & kGems)
+            return item & ~kGems;           /* small money first */
+        const int most = 0x10000;
+        if (Filler(item))
+            return item == kMagirock ? most + 1 : most;
+        if (item > 0 && item < 0x10)        /* rings and pins */
+            return most + 2;
+        if (item >= 0x14 && item <= 0x1A)   /* potions */
+            return most + 3;
+        if (item == kAnyArmor || (item == kAnyWeapon && weapons) ||
+            (item >= 0x80 && item < 0xC0 && item != kCrySpear && item != kRocSpear && item != kCape))
+            return most + 4;
+        return INT_MAX;
+    };
+    std::vector<int> least;
+    for (int item : pool) {
+        if (!least.empty() && rank(item) < rank(least[0]))
+            least.clear();
+        if (least.empty() || rank(item) == rank(least[0]))
+            least.push_back(item);
+    }
+    return least.empty() || rank(least[0]) == INT_MAX ? -1 : least[rng->Below(least.size())];
+}
+
+/* The excluded places get the small fillers of the pool. If there are too few
+ * of them, more are made, and other items leave the seed. */
+bool FillExcluded(std::vector<Place> *places, std::vector<int> *pool, Setup *su, const std::string &key)
+{
+    Rng rng("excluded|" + key);
+    su->dropped.clear();
+    std::vector<Place *> spots;
+    for (Place &p : *places)
+        if (p.excluded)
+            spots.push_back(&p);
+    rng.Shuffle(spots);         /* gifts and shops first, they take no money */
+    std::stable_partition(spots.begin(), spots.end(),
+                          [](const Place *p) { return !Fits(*p, kGems | 0x100); });
+    for (Place *p : spots) {
+        std::vector<int> fit;
+        for (int item : *pool)
+            if (Fits(*p, item))
+                fit.push_back(item);
+        if (!fit.empty()) {
+            p->item = fit[rng.Below(fit.size())];
+            Remove(pool, p->item);
+            continue;
+        }
+        const int spare = Spare(*pool, &rng);
+        if (spare < 0)
+            return false;
+        Remove(pool, spare);
+        su->dropped.push_back(spare);
+        const int n = rng.Below(10);
+        p->item = n < 4 && Fits(*p, kGems | 0x100) ? kGems | (1 + n % 3) << 8 : n < 8 ? kFillers[0] : kCure;
     }
     return true;
 }
@@ -1817,8 +2111,10 @@ bool Fill(std::vector<Place> *places, Setup *setup, Map *map, const std::string 
             if (!Remove(&pool, least))
                 return false;
         }
+        if (!FillExcluded(places, &pool, setup, key))
+            return false;
         for (const Place &p : *places)
-            if (p.item >= 0 && !Remove(&pool, p.item))
+            if (p.item >= 0 && !p.excluded && !Remove(&pool, p.item))
                 return false;
         auto placed = [&](int item) {
             return std::any_of(places->begin(), places->end(), [&](const Place &p) { return p.item == item; });
@@ -1841,7 +2137,7 @@ bool Fill(std::vector<Place> *places, Setup *setup, Map *map, const std::string 
             if (!FillWorld(places, &pool, su, map, &rng))
                 return false;
         } else {
-            std::vector<int> rest = {kPortal, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5};
+            std::vector<int> rest = {kPortal, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5, kMu, kPolynesia};
             if (su.voyage)
                 rest.push_back(kShip);
             rng.Shuffle(rest);
@@ -1849,18 +2145,8 @@ bool Fill(std::vector<Place> *places, Setup *setup, Map *map, const std::string 
                 if (!su.Has(item) && !placed(item) && (!Put(places, item, kRegionUnder, &rng) || !Remove(&pool, item)))
                     return false;
         }
-    }
-    for (Place &p : *places) {
-        if (!p.fixed)
-            continue;
-        std::vector<int> money;
-        for (int item : pool)
-            if ((item & kGems) && item <= (kGems | 0x500))
-                money.push_back(item);
-        if (money.empty())
-            return false;
-        p.item = money[rng.Below(money.size())];
-        Remove(&pool, p.item);
+    } else if (!FillExcluded(places, &pool, setup, key)) {
+        return false;
     }
     /* Gifts first, they take the fewest items; then the shops. What one turn
      * could not take must not be the first choice of the next. */
@@ -1905,6 +2191,8 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
             for (int n = 1; n <= 5; n++)
                 if (g.second >> n & 1)
                     out += Format("gate %X %d   # %s: %s\n", g.first, n, MapName(g.first).c_str(), kRevived[n]);
+    if (su.settings.towns_fully_grown || su.settings.loire_needs_vote)
+        out += su.settings.towns_fully_grown ? "town full\n" : "town vote\n";
     if (su.settings.starstones)
         out += Format("stars %d\n", su.settings.starstones);
     if (su.settings.strong_weapons)
@@ -1932,6 +2220,12 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
                           ItemName(p->vanilla).c_str(), ItemName(p->item).c_str());
     }
     out += "\n";
+    for (int i = 0; i < kPlaceNames; i++)
+        if (su.settings.excluded[i] && TerraPlaceHead(i) == i) {
+            char title[128];
+            TerraPlaceTitle(i, false, title, sizeof title);
+            out += Format("exclude %c %X   # %s - %s\n", kPlaceName[i].kind, kPlaceName[i].key, kPlaceName[i].area, title);
+        }
     for (const Slot &s : slots)     /* healing items that lie somewhere else now */
         if (!s.check && s.now.addr != s.was.addr)
             out += Format("ware %06X %02X %X %X   # %s\n", s.was.addr, s.now.item, s.now.price, s.now.limit,
@@ -1942,10 +2236,27 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
 std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const std::string &seed)
 {
     std::string out = "Terraformer - spoiler log, seed " + seed + "\n\nSettings\n";
-    for (int i = 0; i < SET_COUNT; i++) {
+    for (int i = 0; i < SET_EXCLUDED; i++) {
         char value[32];
         TerraRandoSettingGet(&su.settings, i, value, sizeof value);
         out += Format("  %-18s %s\n", kSettingName[i], value);
+    }
+    std::string excluded;
+    for (int i = 0; i < kPlaceNames; i++)
+        if (su.settings.excluded[i] && TerraPlaceHead(i) == i) {
+            char title[128];
+            TerraPlaceTitle(i, false, title, sizeof title);
+            excluded += std::string("  ") + kPlaceName[i].area + " - " + title + "\n";
+        }
+    if (!excluded.empty())
+        out += "\nExcluded checks (only fillers)\n" + excluded;
+    if (!su.dropped.empty()) {
+        std::map<int, int> count;
+        for (int item : su.dropped)
+            count[item]++;
+        out += "\nNot in this seed, to make room for these fillers\n";
+        for (const auto &c : count)
+            out += Format("  %d x ", c.second) + ItemName(c.first) + "\n";
     }
     if (su.settings.shuffle_world) {
         out += "\nStart: " + (su.start ? su.start->label : std::string("Crysta, Ark's bed")) + "\n";
@@ -1963,12 +2274,14 @@ std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const
             out += "Portal cave: where it always was, in the north of South America\n";
         out += "\nImportant items\n";
         std::vector<int> important = {kBox, kCrySpear, kPortal, kShip, kPlane, kOurs | 1, kOurs | 2, kOurs | 3,
-                                      kOurs | 4, kOurs | 5, kRevival | 1, kRevival | 2, kRevival | 3,
+                                      kOurs | 4, kOurs | 5, kMu, kPolynesia, kRevival | 1, kRevival | 2, kRevival | 3,
                                       kRevival | 4, kRevival | 5};
         if (su.settings.shuffle_key_items)
             for (const auto &k : kKeyItem)
                 if (Gear(su.settings, k.item) == k.item)
                     important.push_back(k.item);
+        for (int item : TownItems(su.settings))
+            important.push_back(item);
         for (int item : important) {
             if ((item == kShip && !su.voyage && !su.settings.shuffle_revivals) ||
                 (item == kPlane && !su.settings.shuffle_revivals) ||
@@ -2019,7 +2332,9 @@ bool SaveText(const char *path, const std::string &text)
 std::set<int> s_found;
 
 /* Plays the seed by what the tracker says. A ware that costs Magirocks counts
- * as bought once there are enough for all of them that Ark could buy instead. */
+ * as bought once nothing else is open and there are enough for all of them that
+ * Ark could buy instead. Before that, more of them could still open up. A
+ * Magirock where the generator does not know the way (Place.door) is a spare. */
 bool Winnable(const std::vector<Place> &places, const Setup &su)
 {
     static std::vector<TerraRandoCheck> checks(800);
@@ -2028,8 +2343,12 @@ bool Winnable(const std::vector<Place> &places, const Setup &su)
         left[{kKindLetter[p.kind], p.key}] = &p;
     auto has = [](int item) { return s_found.count(item) != 0; };
     static bool tower5;
-    auto flag = [](int f) { return f == 0x3D8 || f == 0x3D9 || (f == 0x11F && tower5); };
-    TerraRandoNow now = {has, flag, su.Above() ? Outside(*su.start) : -1, su.portal, true, su.settings.starstones > 0};
+    auto flag = [](int f) { return f == 0x3D8 || f == 0x3D9 || (f == 0x109 && tower5) || (f == 0x11F && s_found.count(kMu)); };
+    static const TerraRandoSettings *settings;
+    settings = &su.settings;
+    auto shuffled = [](int item) { return Shuffled(*settings, item); };
+    TerraRandoNow now = {has, flag, su.Above() ? Outside(*su.start) : -1, su.portal, true, su.settings.starstones > 0,
+                         Towns(su.settings), shuffled, true};
     s_found = std::set<int>(su.have.begin(), su.have.end());
     s_found.insert(su.up.begin(), su.up.end());
     if (!su.settings.shuffle_key_items)
@@ -2050,19 +2369,17 @@ bool Winnable(const std::vector<Place> &places, const Setup &su)
             const auto at = left.find({checks[i].kind, checks[i].key});
             if (at == left.end())
                 continue;
-            if (at->second->late && checks[i].state == TERRA_CHECK_QUEST)
-                cost += at->second->rocks;
             if (checks[i].state != TERRA_CHECK_OPEN)
                 continue;
             (at->second->rocks ? wares : found).push_back(at->second);
             cost += at->second->rocks;
         }
         for (const Place *p : found)
-            rocks += p->item == kMagirock;
-        if (rocks >= cost) {
+            rocks += p->item == kMagirock && (p->region != kRegionSurface || p->door);
+        if (found.empty() && rocks >= cost) {
             for (const Place *p : wares)
                 rocks -= p->rocks;
-            found.insert(found.end(), wares.begin(), wares.end());
+            found = wares;
         }
         for (const Place *p : found) {
             left.erase({kKindLetter[p->kind], p->key});
@@ -2074,9 +2391,12 @@ bool Winnable(const std::vector<Place> &places, const Setup &su)
         if (weapons >= kToRocSpear)
             s_found.insert(kRocSpear);
     }
+    const std::vector<int> town = TownItems(su.settings);
     for (const auto &l : left) {
         const int item = l.second->item;
-        if (NeedBit(item) || item == kStarstone || item == kTimeBomb || item == kTimeBombs ||
+        const bool quest = std::any_of(std::begin(kTownItem), std::end(kTownItem),
+                                       [&](const auto &t) { return t.item == item; });
+        if ((quest ? std::count(town.begin(), town.end(), item) != 0 : NeedBit(item) != 0) || item == kStarstone || item == kTimeBomb || item == kTimeBombs ||
             ((item & kOurs) && item < kMagirock))
             return false;
     }
@@ -2106,6 +2426,12 @@ extern "C" bool TerraRandoInit(const uint8_t *rom, size_t size, const char *(*ma
             return false;
         }
     }
+    for (const auto &t : kTownGift) {
+        if (t.kind == 'g' && (B(t.key) != 0x02 || (B(t.key + 1) != 0x60 && B(t.key + 1) != 0x54) || B(t.key + 2) != t.item)) {
+            s_rom.clear();
+            return false;
+        }
+    }
     for (const auto &s : kStar) {
         if (!s.ours && (B(s.site) != 0x02 || B(s.site + 1) != 0x60 || B(s.site + 2) != kStarstone)) {
             s_rom.clear();
@@ -2125,12 +2451,20 @@ extern "C" void TerraRandoDefaults(TerraRandoSettings *s)
     s->shuffle_world = s->shuffle_gifts = s->shuffle_magirocks = true;
     s->shuffle_revivals = s->shuffle_key_items = s->shuffle_quest_items = true;
     s->starstones = 5;
-    s->growth_checks = true;
+    s->growth_checks = s->town_quest_items = true;
     s->shopsanity = true;
     s->shop_rings = s->ring_magirocks = false;
     s->shop_prices = TERRA_PRICES_FAIR;
     s->open_towers = s->skip_scenes = true;
     s->scale_enemies = TERRA_SCALE_DOWN;
+}
+
+/* The wares of a shop go together. */
+static void Exclude(TerraRandoSettings *s, int place)
+{
+    const int head = TerraPlaceHead(place);
+    for (int i = head; i < kPlaceNames && TerraPlaceHead(i) == head; i++)
+        s->excluded[i] = true;
 }
 
 extern "C" int TerraRandoSettingCount(void) { return SET_COUNT; }
@@ -2160,6 +2494,14 @@ extern "C" void TerraRandoSettingGet(const TerraRandoSettings *s, int i, char *o
     case SET_SCALE:
         std::snprintf(out, size, "%s", kScaleMode[s->scale_enemies]);
         break;
+    case SET_EXCLUDED: {
+        std::string list;
+        for (int k = 0; k < kPlaceNames; k++)
+            if (s->excluded[k] && TerraPlaceHead(k) == k)
+                list += Format("%s%c%X", list.empty() ? "" : ",", kPlaceName[k].kind, kPlaceName[k].key);
+        std::snprintf(out, size, "%s", list.empty() ? "none" : list.c_str());
+        break;
+    }
     default:
         std::snprintf(out, size, "%s",
                       *SettingSwitch(const_cast<TerraRandoSettings *>(s), i) ? "yes" : "no");
@@ -2195,6 +2537,20 @@ extern "C" bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, co
         }
         return false;
     }
+    if (i == SET_EXCLUDED) {        /* what it knows of the list counts */
+        bool all = true;
+        std::fill(std::begin(s->excluded), std::end(s->excluded), false);
+        for (size_t at = 0; v != "none" && at < v.size();) {
+            const size_t comma = std::min(v.find(',', at), v.size());
+            const TerraPlaceName *p =
+                TerraPlaceNameOf(v[at], (int)std::strtol(v.substr(at + 1, comma - at - 1).c_str(), nullptr, 16));
+            if (p)
+                Exclude(s, (int)(p - kPlaceName));
+            all &= p != nullptr;
+            at = comma + 1;
+        }
+        return all;
+    }
     char *end;
     const long n = std::strtol(value, &end, 10);
     if (end == value || *end || n < 0 || n > (i == SET_GEMS ? 7999 : 5))
@@ -2211,6 +2567,10 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
     }
     if (!s->shop_rings)
         s->ring_magirocks = false;
+    if (!s->growth_checks || !s->shuffle_world || !s->shuffle_revivals)
+        s->town_quest_items = s->towns_fully_grown = s->loire_needs_vote = false;
+    if (s->towns_fully_grown)
+        s->loire_needs_vote = false;
     if (s->progressive_weapons)         /* it may skip the RocSpear */
         s->strong_weapons = true;
     if (s->shuffle_world) {
@@ -2234,6 +2594,22 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
     s->start_continents = s->starstones = s->time_bombs = 0;
 }
 
+extern "C" void TerraRandoInGame(const TerraRandoSettings *settings, bool in[TERRA_PLACES_MAX])
+{
+    std::fill(in, in + TERRA_PLACES_MAX, false);
+    if (s_rom.empty())
+        return;
+    TerraRandoSettings s = *settings;
+    TerraRandoNormalize(&s);
+    std::vector<Slot> slots = Slots();
+    for (Slot &slot : slots)            /* as in Stock: gear can be in any of them */
+        slot.check = s.shopsanity && (s.growth_checks || !slot.list->grown) &&
+                     (slot.magic ? s.shop_rings : slot.was.item != kCaravanCrystal || s.town_quest_items);
+    for (const Place &p : Places(s, slots, ""))
+        if (const TerraPlaceName *name = TerraPlaceNameOf(kKindLetter[p.kind], p.key))
+            in[name - kPlaceName] = true;
+}
+
 extern "C" int TerraRandoStartCount(void) { return (int)s_starts.size(); }
 extern "C" const char *TerraRandoStartId(int i) { return s_starts[i].id.c_str(); }
 extern "C" const char *TerraRandoStartLabel(int i) { return s_starts[i].label.c_str(); }
@@ -2254,13 +2630,17 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         return Places(s, slots, "");
     }();
 
-    unsigned have = 0, up = 0;
+    Need have = 0;
+    unsigned up = 0;
     for (const auto &k : kKeyItem)
         if (now->has(k.item))
             have |= k.need;
-    for (int item : {kPlane, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
+    for (int item : {kPlane, kMu, kPolynesia, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
         if (now->has(item))
             have |= NeedBit(item);
+    for (const auto &t : kTownItem)
+        if (now->has(t.item))
+            have |= t.need;
     for (int n = 1; n <= 5; n++)
         if (now->has(kOurs | n))
             up |= 1u << n;
@@ -2278,13 +2658,45 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         below = Travel(now->start, now->portal, way, &in);
     }
 
-    auto opened = [&](int door, unsigned need) {
+    auto opened = [&](int door, Need need) {
         const auto gate = kGate.find(door);
         if (gate != kGate.end())
             need |= gate->second;
         if (door == kCrysta)
             return below;
         return !(need & ~have) && ReachDoor(in, door);
+    };
+    /* What has happened in the towns, and what would once Ark has seen to it. */
+    Need done = 0;
+    for (const auto &f : kFactFlag)
+        if (now->flag(f.flag) || (f.is == IS_BURNT && now->flag(0x0EC)))
+            done |= f.is;
+    if (!(done & IS_FREEDOM))           /* its flag is the mermaids' alone, the shop is in the new town */
+        done &= ~IS_LATER2;
+    /* A grown shop sells on what is left of the older ones (kOlder in terra_shop.c). */
+    if (done & IS_FREEDOM)
+        done |= IS_LATER;
+    if (done & IS_FREEDOM2)
+        done |= IS_LATER2;
+    for (const Fact &f : kFact)         /* towns that are there at once, with no flag for each thing */
+        if (now->towns == TERRA_RANDO_TOWNS_FULL && f.towns == kFull && f.need == NEED_HUMANS && (have & NEED_HUMANS))
+            done |= f.is;
+    have |= done;
+    have |= Facts(have, now->towns, [&](int door) { return ReachDoor(in, door); }, now->shuffled);
+    if (now->diligent)
+        done = have;
+    static std::map<Need, std::string> hints;
+    hints.clear();
+    auto hint = [&](Need fact, const char *town) {
+        std::string &text = hints[fact];
+        if (text.empty()) {
+            text = town;
+            int n = 0;
+            for (const auto &step : kStep)
+                if (step.is == fact && !now->flag(step.flag))
+                    text += (n++ ? ",\n  " : ". Still to do:\n  ") + std::string(step.what);
+        }
+        return text.c_str();
     };
     auto tower = [&](int n) {
         return below && now->has(kBox) && now->has(kCrySpear) &&
@@ -2299,7 +2711,7 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         if (p.region == kRegionStart)
             open = below;
         else if (p.kind == kTower)
-            open = tower(p.key);
+            open = tower(std::min(p.key, 5));
         else if (p.kind == kShopWare && p.region == kRegionUnder)
             open = tower(1);
         else if (p.region == kRegionUnder)
@@ -2312,12 +2724,20 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
             const ListFact *list = slots[p.key - 1].list;
             for (const auto &a : kAlso)
                 open |= a.at == list->at && opened(a.door, 0);
-            if (list->grown && opened(list->door, list->need)) {
-                c.state = TERRA_CHECK_QUEST;
-                c.hint = "Comes when the town grows or the story goes on";
-            }
         }
-        if (open)       /* Astarica without the goal is as the story has it */
+        bool later = false;
+        for (const auto &f : kFactFlag)
+            if ((p.need & f.is & ~done) && f.town[0]) {
+                later = true;
+                c.hint = hint(f.is, f.town);
+            }
+        if (p.kind == kTower && p.key > 5 && !now->flag(0x109)) {
+            later = true;
+            c.hint = "Opens once tower 5 is cleared";
+        }
+        if (open && later)
+            c.state = TERRA_CHECK_QUEST;
+        else if (open)       /* Astarica without the goal is as the story has it */
             c.state = p.door == kAstarica && !now->stars ? TERRA_CHECK_UNSURE : TERRA_CHECK_OPEN;
         if (open && p.kind == kShopWare && slots[p.key - 1].list->at == 0xD084 && !now->flag(0x3D9)) {
             c.state = TERRA_CHECK_QUEST;
@@ -2419,7 +2839,9 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
     if (!filled) {
         std::snprintf(error, error_size, su.Above() && s.shuffle_revivals && !HasCoast(*su.start, true)
                                              ? "this start is cut off from the sea, choose another or turn Revivals off"
-                                             : "these settings leave no room for an item");
+                      : std::any_of(places.begin(), places.end(), [](const Place &p) { return p.excluded; })
+                          ? "too many checks are excluded for these settings"
+                          : "these settings leave no room for an item");
         return false;
     }
     if (!SaveText(seed_path, SeedText(places, slots, su, seed)) ||

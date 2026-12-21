@@ -50,6 +50,8 @@ static void PutWord(uint32 addr, int v)
 #define NAMES       0xD281A4u   /* words: where the name is, in bank $D2 */
 #define NAMES_TEXT  0xD283A4u   /* the same behind their first two bytes, for texts */
 #define NAMES_ROOM  (0x8799 - 0x86C7)   /* the names "Item 27" to "Item 47" */
+#define MORE_FIRST  0x60                /* and "96" to "121", which get the name "95" */
+#define MORE_LAST   0x79
 #define ICONS       0xAA8000u   /* words: + $8000 a record, its 2nd word the picture */
 #define PALETTES    0xF3DFB2u
 #define FIRST_ID    0x1B
@@ -59,8 +61,8 @@ static const struct { uint16 item; uint8 like; const char *name; } kOurs[] = {
     {TERRA_ITEM_CONTINENT | 1, 0x37}, {TERRA_ITEM_CONTINENT | 2, 0x37, "S. America"},
     {TERRA_ITEM_CONTINENT | 3, 0x37},
     {TERRA_ITEM_CONTINENT | 4, 0x37, "N. America"},
-    {TERRA_ITEM_CONTINENT | 5, 0x37},                                                       /* Sapphire */
-    {TERRA_ITEM_PORTAL, 0x38}, {TERRA_ITEM_BOX, 0x7A}, {TERRA_ITEM_SHIP, 0x38},             /* Black Opal */
+    {TERRA_ITEM_CONTINENT | 5, 0x37}, {TERRA_ITEM_CONTINENT | 6, 0x37}, {TERRA_ITEM_CONTINENT | 7, 0x37},   /* Sapphire */
+    {TERRA_ITEM_PORTAL, 0x38}, {TERRA_ITEM_SHIP, 0x38},                                     /* Black Opal */
     {TERRA_ITEM_PLANE, 0x38}, {TERRA_ITEM_BOMBS, 0x48},
     {TERRA_ITEM_REVIVAL | 1, 0x3A}, {TERRA_ITEM_REVIVAL | 2, 0x3A}, {TERRA_ITEM_REVIVAL | 3, 0x3A},
     {TERRA_ITEM_REVIVAL | 4, 0x3A}, {TERRA_ITEM_REVIVAL | 5, 0x3A},                         /* Topaz */
@@ -74,6 +76,7 @@ static const struct { uint8 item; const char *name; } kShort[] = {
     {0x32, "Cr. Thread"}, {0x33, "Snow Leaf"}, {0x4A, "Eng. Ring"}, {0x59, "Sleep. Seal"},
 };
 #define SHORT (int)(sizeof kShort / sizeof kShort[0])
+_Static_assert(FIRST_ID + OURS + SHORT <= 0x30, "item $30 exists");
 
 /* The game has room for eight: 16 tiles each from tile $C0 on. Behind that
  * come pictures that some maps need, but the last three places are free in
@@ -94,6 +97,7 @@ uint32 TerraShopLetter(CpuState *cpu, uint32 pc24)
 
 #define LONGEST     12
 #define MONEY_LIKE  0x39        /* Ruby */
+#define JEWEL_BOX   0x7A        /* the box is an item of the game */
 
 /* Item id looks like the item `like`, or has the picture of our own item. */
 static void Look(int id, int like, int item)
@@ -123,6 +127,8 @@ static void Name(int id, const char *name, int at)
 static int ShownAs(uint16 item)
 {
     item = TerraGearNext(item);
+    if (item == TERRA_ITEM_BOX)
+        return JEWEL_BOX;
     for (int i = 0; i < OURS; i++)
         if (kOurs[i].item == item)
             return FIRST_ID + i;
@@ -168,6 +174,8 @@ uint32 TerraShopNameAt(CpuState *cpu, uint32 pc24)
 
 int TerraShopPicture(int item)
 {
+    if (item == TERRA_ITEM_BOX)
+        return JEWEL_BOX;
     for (int i = 0; i < OURS; i++)
         if (kOurs[i].item == item) {
             Look(FIRST_ID + i, kOurs[i].like, item);
@@ -182,11 +190,21 @@ static void NameOurs(void)
     if (done)
         return;     /* nothing else looks at these ids */
     done = true;
-    int at = Word(NAMES + 2 * FIRST_ID);
-    const int end = at + NAMES_ROOM;
+    int at = Word(NAMES + 2 * FIRST_ID), end = at + NAMES_ROOM;
+    int more = Word(NAMES + 2 * MORE_FIRST);
+    const int more_end = Word(NAMES + 2 * (MORE_LAST + 1));
+    for (int id = MORE_FIRST; id <= MORE_LAST; id++) {
+        PutWord(NAMES + 2u * (unsigned)id, Word(NAMES + 2 * (MORE_FIRST - 1)));
+        PutWord(NAMES_TEXT + 2u * (unsigned)id, Word(NAMES_TEXT + 2 * (MORE_FIRST - 1)));
+    }
     for (int i = 0; i < OURS + SHORT; i++) {
         const char *name = i >= OURS ? kShort[i - OURS].name :
                            kOurs[i].name ? kOurs[i].name : TerraOurItemName(kOurs[i].item);
+        if (more && at + (int)strlen(name) + 3 > end) {
+            at = more;
+            end = more_end;
+            more = 0;
+        }
         if (at + (int)strlen(name) + 3 > end) {
             fprintf(stderr, "[terra] no room for the name of \"%s\"\n", name);
             break;              /* never: they are all above */
@@ -407,7 +425,7 @@ bool TerraShopEmpty(int list)
 {
     Goods g[MAX_GOODS];
     for (int i = AddList(list, true, g, 0) - 1; i >= 0; i--)
-        if (!TerraShopSold(g[i].place))
+        if (!TerraShopSold(g[i].place) && !TerraSeedExcluded('s', g[i].place))
             return false;
     return true;
 }

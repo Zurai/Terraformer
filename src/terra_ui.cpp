@@ -96,8 +96,10 @@ extern "C" {
 #include "terra_quest.h"
 #include "terra_star.h"
 #include "terra_tower.h"
+#include "terra_town.h"
 #include "terra_world.h"
 }
+#include "terra_checklist.h"
 #include "terra_tracker.h"
 
 namespace {
@@ -168,7 +170,7 @@ void SaveSettings()
                     "# Settings of new randomizer games\n"
                     "[Randomizer]\n");
     for (int i = 0; i < TerraRandoSettingCount(); i++) {
-        char value[32];
+        static char value[TERRA_RANDO_VALUE];
         TerraRandoSettingGet(&s_settings.rando, i, value, sizeof value);
         std::fprintf(f, "%s = %s\n", TerraRandoSettingName(i), value);
     }
@@ -217,12 +219,13 @@ void LoadSettings()
     FILE *f = std::fopen(kIniPath, "r");
     if (!f)
         return;
-    char line[256];
+    static char line[TERRA_RANDO_VALUE + 64], text[TERRA_RANDO_VALUE];
+    static_assert(TERRA_RANDO_VALUE == 2560);       /* the width below */
     while (std::fgets(line, sizeof line, f)) {
-        char key[64], text[64];
+        char key[64];
         if (TerraKeySettingSet(line))
             continue;
-        if (std::sscanf(line, " %63[A-Za-z_] = %63s", key, text) != 2)
+        if (std::sscanf(line, " %63[A-Za-z_] = %2559s", key, text) != 2)
             continue;
         const int value = std::atoi(text);
         if (!std::strcmp(key, "PauseWhileOpen"))      s_settings.pause = value != 0;
@@ -588,14 +591,19 @@ void NewGamePage()
         ImGui::InputTextWithHint("##seed", "random", s_seed_name, sizeof s_seed_name);
         Tip(kSeedTip);
     }
-    if (Action("Set all to the defaults", nullptr)) {
+    if (Action("Set all to the defaults", "The excluded checks stay as they are.")) {
+        const TerraRandoSettings old = *r;
         TerraRandoDefaults(r);
+        std::copy(std::begin(old.excluded), std::end(old.excluded), r->excluded);
         changed = true;
     }
+    if (const int excluded = ChecklistExcluded(r))
+        Note("%d %s excluded, see the page Exclude checks.", excluded, excluded == 1 ? "check is" : "checks are");
     Group("Shuffle");
     changed |= Check("Towers, continents, portal and box", &r->shuffle_world,
-                     "The ends of the towers give anything; the continents, the portal and\n"
-                     "the box are items to be found. Off: the story stays as it is and the\n"
+                     "The ends of the towers and the caves of Mu and Polynesia give anything;\n"
+                     "the continents, both islands, the portal and the box are items to be\n"
+                     "found. Off: the story stays as it is and the\n"
                      "game begins in Ark's bed.");
     ImGui::BeginDisabled(!r->shuffle_world);
     changed |= Check("Plants, birds, wind, animals and humans", &r->shuffle_revivals,
@@ -615,9 +623,9 @@ void NewGamePage()
                      "The others stay where they are.");
     ImGui::BeginDisabled(!r->shuffle_key_items);
     changed |= Check("Quest items", &r->shuffle_quest_items,
-                     "Mushroom, Red Scarf, Portrait, Tin Sheet and the Crystal that the caravan\n"
-                     "sells (with Shopsanity) can be anywhere, and where they were is a place of\n"
-                     "the seed. The seed never needs them, only the people who ask for them do.");
+                     "Mushroom, Red Scarf and Portrait can be anywhere, and where they were is a\n"
+                     "place of the seed. The seed may need the Portrait for the election in Loire,\n"
+                     "never the others.");
     ImGui::EndDisabled();
     changed |= Slide("Starstones", &r->starstones, 0, 5, r->starstones ? "%d of 5" : "Off",
         "The goal. The five Starstones can be anywhere, and whoever had one gives\n"
@@ -675,10 +683,33 @@ void NewGamePage()
     changed |= Pick("Prices", &r->shop_prices, kPrices, 3, "What the items of the seed cost in the shops.");
     ImGui::EndDisabled();
     Group("Towns");
-    changed |= Check("Items in grown towns", &r->growth_checks,
-                     "Off: what can only be had once a town has grown is no place of the seed.\n"
-                     "Its crystals hold some money instead, its shops keep their wares, and the\n"
-                     "Magirocks are somewhere else.");
+    changed |= Check("Town growth relevant", &r->growth_checks,
+                     "What can only be had once a town has grown is a place of the seed and may\n"
+                     "hold something important: the crystals and shops of the grown towns. The\n"
+                     "location tracker tells what a town still needs to grow.\n"
+                     "Off: towns grow all the same, but what they have then is neither in the\n"
+                     "seed nor in the tracker.");
+    ImGui::BeginDisabled(!r->growth_checks || !r->shuffle_world || !r->shuffle_revivals);
+    ImGui::Indent();
+    changed |= Check("Shuffle town quest items", &r->town_quest_items,
+                     "Tin Sheet, Tinned Sardines, Wine, Fancy Clothes, Matis's Painting, Camera,\n"
+                     "Airfield Plans, Tasty Meat, Royal Letter, the Nirlake Letters (all nine at\n"
+                     "once) and the Crystal that the caravan sells (with Shopsanity) can be\n"
+                     "anywhere. Who has them in the vanilla game gives something of the seed\n"
+                     "instead, and so do Rich and Stoma, who pay for what they get. All of this\n"
+                     "works in any order, also when the town has grown already.");
+    changed |= Check("Towns are fully grown", &r->towns_fully_grown,
+                     "Loire, Freedom, Litz, Nirlake and Suncoast are at their largest, with all\n"
+                     "their shops, as soon as the humans are back.");
+    ImGui::BeginDisabled(r->towns_fully_grown);
+    changed |= Check("Loire only needs a vote", &r->loire_needs_vote,
+                     "Loire is at its largest right after the election.\n"
+                     "Off: it also takes Eddy's light in Freedom, Pierre's Camera, the Wine, the\n"
+                     "Fancy Clothes and Matis's Painting.\n"
+                     "The election comes after the story around the Portrait.");
+    ImGui::EndDisabled();
+    ImGui::Unindent();
+    ImGui::EndDisabled();
 
     NextColumn(columns);
     Group("Start");
@@ -730,6 +761,19 @@ void NewGamePage()
     ImGui::EndDisabled();
     EndColumns(columns);
     if (changed)
+        SaveSettings();
+}
+
+void OpenPage(const char *path);
+
+void ExcludePage()
+{
+    if (!s_query.empty()) {     /* the lists have a filter of their own */
+        if (Action("Exclude checks", "Which checks of new games only hold a filler, and are not in the tracker."))
+            OpenPage("Randomizer > Exclude checks");
+        return;
+    }
+    if (ChecklistPage(&s_settings.rando))
         SaveSettings();
 }
 
@@ -1090,7 +1134,7 @@ void LocationTrackerPage()
 {
     bool changed = Check("Show the location tracker", &g_tracker.checks,
                          "Beside the picture: every place of the seed that Ark can get to now. "
-                         "A click on a place skips it, on an area folds it.");
+                         "A click on a place skips it, a right click renames it, a click on an area folds it.");
     const bool columns = BeginColumns(2);
     changed |= Slide("Width of the list", &g_tracker.checks_width, 70, 200, "%d", nullptr);
     changed |= Check("Places with something to do first", &g_tracker.checks_quest,
@@ -1476,8 +1520,9 @@ void SavePage()
         TerraStarInit();
         TerraShopInit();
         TerraGearInit();
-    TerraSkipInit();
+        TerraSkipInit();
         TerraQuestInit();
+        TerraTownInit();
         snes_osd_push("Seed file read again", 2500);
     }
 }
@@ -1494,6 +1539,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
     {"Enhancements", "Performance", "Enhancements > Performance", PerformancePage},
     {"Randomizer", "This game", "Randomizer > This game", ThisGamePage},
     {"Randomizer", "New games", "Randomizer > New games", NewGamePage},
+    {"Randomizer", "Exclude checks", "Randomizer > Exclude checks", ExcludePage},
     {"Randomizer", "Location tracker", "Randomizer > Location tracker", LocationTrackerPage},
     {"Randomizer", "Item tracker", "Randomizer > Item tracker", ItemTrackerPage},
     {"Dev Tools", "Map and warp", "Dev Tools > Map and warp", MapPage},
@@ -1502,8 +1548,19 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
-int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 11};     /* the one last seen of each */
+int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 12};     /* the one last seen of each */
 char s_search[48];
+
+void OpenPage(const char *path)
+{
+    for (int i = 0; i < IM_ARRAYSIZE(kPages); i++)
+        for (int t = 0; t < IM_ARRAYSIZE(kTabs); t++)
+            if (!std::strcmp(kPages[i].path, path) && !std::strcmp(kPages[i].tab, kTabs[t])) {
+                s_tab = t;
+                s_page[t] = i;
+            }
+    s_search[0] = 0;
+}
 
 void Draw(const Page &page)
 {
@@ -1645,28 +1702,47 @@ void DrawMenu()
 
 /* Developer switch TERRA_UI_TOUR=<folder>: opens the menu in the first randomizer game
  * (or on map TERRA_UI_TOUR_MAP in any game, 1 is the title), takes a picture of every page, of a
- * search and of the game without it, then goes on. */
+ * search (TERRA_UI_TOUR_SEARCH) and of the game without it, then goes on. TERRA_UI_TOUR_CLICK=x,y
+ * clicks there before the last one, x,y,r with the right button; TERRA_UI_TOUR_TYPE then types a
+ * text and Enter and takes one more. With TERRA_UI_TOUR_PAGE=n all that happens in the menu, on
+ * that page. */
 void Tour(int w, int h)
 {
     static const char *const folder = std::getenv("TERRA_UI_TOUR");
     static int step = -1, frames;
     static const char *const map = std::getenv("TERRA_UI_TOUR_MAP");
     static const char *const click = std::getenv("TERRA_UI_TOUR_CLICK");
-    if (!folder || step > IM_ARRAYSIZE(kPages) + 2)
+    static const char *const type = std::getenv("TERRA_UI_TOUR_TYPE");
+    if (!folder || step > IM_ARRAYSIZE(kPages) + (type ? 3 : 2))
         return;
+    if (step == IM_ARRAYSIZE(kPages) + 3 && (frames == 0 || frames == 5 || frames == 8)) {
+        SDL_Event e = {};
+        e.type = frames == 0 ? SDL_EVENT_TEXT_INPUT : frames == 5 ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        if (frames == 0) {
+            e.text.windowID = SDL_GetWindowID(s_window);
+            e.text.text = type;
+        } else {
+            e.key.windowID = SDL_GetWindowID(s_window);
+            e.key.scancode = SDL_SCANCODE_RETURN;
+            e.key.key = SDLK_RETURN;
+            e.key.down = frames == 5;
+        }
+        SDL_PushEvent(&e);
+    }
     /* The last picture: the menu is closed and the mouse clicks there. */
     if (step == IM_ARRAYSIZE(kPages) + 2 && click && frames < 3) {
         SDL_Event e = {};
         e.type = frames == 0 ? SDL_EVENT_MOUSE_MOTION : frames == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
         float x = 0.0f, y = 0.0f;
-        std::sscanf(click, "%f,%f", &x, &y);
+        char button = 'l';
+        std::sscanf(click, "%f,%f,%c", &x, &y, &button);
         if (frames == 0) {
             e.motion.windowID = SDL_GetWindowID(s_window);
             e.motion.x = x;
             e.motion.y = y;
         } else {
             e.button.windowID = SDL_GetWindowID(s_window);
-            e.button.button = SDL_BUTTON_LEFT;
+            e.button.button = button == 'r' ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
             e.button.down = frames == 1;
             e.button.x = x;
             e.button.y = y;
@@ -1690,15 +1766,20 @@ void Tour(int w, int h)
         return;
     frames = 0;
     step++;
-    SetOpen(step <= IM_ARRAYSIZE(kPages));
+    static const char *const page = std::getenv("TERRA_UI_TOUR_PAGE");
+    const bool again = page && step > IM_ARRAYSIZE(kPages);
+    SetOpen(again || step <= IM_ARRAYSIZE(kPages));
     s_search[0] = 0;
-    if (step < IM_ARRAYSIZE(kPages)) {
+    if (again || step < IM_ARRAYSIZE(kPages)) {
+        const int at = again ? std::clamp(std::atoi(page), 0, IM_ARRAYSIZE(kPages) - 1) : step;
         for (int t = 0; t < IM_ARRAYSIZE(kTabs); t++)
-            if (std::strcmp(kTabs[t], kPages[step].tab) == 0)
+            if (std::strcmp(kTabs[t], kPages[at].tab) == 0)
                 s_tab = t;
-        s_page[s_tab] = step;
-    } else
-        std::snprintf(s_search, sizeof s_search, "star");
+        s_page[s_tab] = at;
+    } else {
+        const char *const search = std::getenv("TERRA_UI_TOUR_SEARCH");
+        std::snprintf(s_search, sizeof s_search, "%s", search ? search : "star");
+    }
 }
 
 /* ── Window hit test ───────────────────────────────────────────────────── */
@@ -1975,6 +2056,16 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
     if (TerraKeyIsInjected(&e))
         return 0; /* the save state button of the controller, for the host */
 
+    /* A check gets another name: everything goes there, the menu may be closed. */
+    if (ChecklistRenaming()) {
+        const bool ours = IsMouse(e) || IsKey(e) || e.type == SDL_EVENT_TEXT_INPUT;
+        if (ours && s_ctx && s_platform_ready && !(e.type == SDL_EVENT_KEY_DOWN && e.key.repeat)) {
+            ContextScope scope;
+            ImGui_ImplSDL3_ProcessEvent(&e);
+        }
+        return ours;
+    }
+
     /* The next key is the new hotkey. */
     if (s_open && s_wait == WAIT_HOTKEY && e.type == SDL_EVENT_KEY_DOWN) {
         if (e.key.repeat || e.key.scancode == SDL_SCANCODE_GRAVE)
@@ -2052,13 +2143,14 @@ extern "C" int TerraUiPollPause(int paused)
     BugPoll();
     const bool menu = TerraPadKeyPressed(TERRA_PADKEY_MENU), states = TerraPadKeyPressed(TERRA_PADKEY_STATES),
                bug = TerraPadKeyPressed(TERRA_PADKEY_BUG);
-    if (menu && !s_bug)
+    const bool renaming = ChecklistRenaming();
+    if (menu && !s_bug && !renaming)
         SetOpen(!s_open);
-    if (bug && !s_bug)
+    if (bug && !s_bug && !renaming)
         StartBugReport();
-    if (states && !s_open && s_window)
+    if (states && !s_open && !renaming && s_window)
         TerraKeyOpenStates(SDL_GetWindowID(s_window));
-    const bool want = s_open && (s_settings.pause || s_bug);
+    const bool want = (s_open && (s_settings.pause || s_bug)) || renaming;
     if (want && !paused) {
         s_we_paused = true;
         return 1;
@@ -2083,6 +2175,7 @@ extern "C" void TerraUiLoadSettings(void)
 extern "C" void TerraUiMachineReady(void)
 {
     TerraMapsLoad();
+    TerraPlaceNamesLoad("check_names.txt");
     static bool rando_ready;
     if (!rando_ready) { /* before anything below patches the ROM */
         std::vector<uint8_t> rom(0x400000);
@@ -2101,6 +2194,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraGearInit();
     TerraSkipInit();
     TerraQuestInit();
+    TerraTownInit();
     TerraRunInit();
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
      * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */
@@ -2171,7 +2265,7 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         s_pad_ready = false;
     static const bool tour = std::getenv("TERRA_UI_TOUR") != nullptr;
     TrackerFitWindow(window);
-    if (!s_open && !s_settings.show_map && !tour && !TrackerShown())
+    if (!s_open && !s_settings.show_map && !tour && !TrackerShown() && !ChecklistRenaming())
         return;
     EnsureContext();
     ContextScope scope;
@@ -2229,6 +2323,10 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     }
     if (TrackerDraw(Playing()))
         SaveSettings();
+    if (ChecklistRenaming()) {
+        const ImVec4 place = TrackerPicture();
+        ChecklistRenameDraw(place.x + place.z * 0.5f, place.y + place.w * 0.5f, place.z);
+    }
     if (s_settings.show_map)
         DrawMapBadge();
     static const bool metrics = std::getenv("TERRA_UI_METRICS") != nullptr;
