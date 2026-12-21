@@ -122,6 +122,12 @@ static bool Has(int item)
     return item == TERRA_ITEM_BOX || item == TERRA_ITEM_SHIP || (item == TERRA_ITEM_PORTAL && TerraFlag(0x074));
 }
 
+/* A seed names its gates; one from before a gate was added keeps its open door. */
+static unsigned Gate(int map)
+{
+    return TerraSeedGateCount() ? TerraSeedGate(map) : ~0u;
+}
+
 static bool Shuffled(int item)
 {
     return TerraItemCollected((uint16)item) >= 0;
@@ -205,7 +211,7 @@ void TerraChecksUpdate(void)
     int x, y;
     bool labtower;
     TerraRandoNow now = {Has, Flag, -1, -1, TerraSeedSkipTowers(), TerraSeedStars() > 0,
-                         TerraSeedTowns(), Shuffled, false};
+                         TerraSeedTowns(), Shuffled, false, Gate};
     if (start && start->out_map == 2)
         now.start = (start->out_y / 16) << 8 | (start->out_x / 16);
     if (TerraSeedPortal(&x, &y))

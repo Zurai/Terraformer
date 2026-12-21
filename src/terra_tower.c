@@ -649,6 +649,7 @@ void TerraTowerPoll(void)
         for (int n = 1; n <= 5; n++)
             if (!TerraContinentPresent(n))
                 mask |= 1u << n;
+        TerraWorldUseSeed();
         TerraWorldSetSunk(mask);
     }
 }

@@ -73,8 +73,9 @@ void TerraRockReturn(int n)
 #define LIST_SIZE   32
 
 /* The first is the game's own place for the picture of an item that Ark holds
- * up. The second is for a room with two crystals; there it still has what the
- * game loads first for every map, and what a room needs lies on top of that. */
+ * up, and of a rock he lifts (GreCliff style). The second is for a room with
+ * two crystals; there it still has what the game loads first for every map,
+ * and what a room needs lies on top of that. */
 static const uint8 kTile[2] = {0x6A, 0xE0};
 #define VRAM_AT(slot)  (0x4000u + kTile[slot] * 16u)
 #define NOTHING     0x50u       /* a tile that is empty in every map */
@@ -269,7 +270,9 @@ static void PollSlot(int slot, int map, bool entered)
     const bool busy = (g_ram[CONTROL + 1] & 0x80) || (g_ram[WAITS + 1] & 1);
     s[slot].free_for = busy ? 0 : s[slot].free_for + (s[slot].free_for < 1000);
     bool shown = Same(slot, ours);
-    if (!shown && (untouched || (s[slot].free_for > 20 && (!slot || Unused(slot))))) {
+    /* Not while a sprite of the game has the tiles: a lifted rock would carry
+     * the picture. The crystal is gone until he has thrown it. */
+    if (!shown && (untouched || (s[slot].free_for > 20 && Unused(slot)))) {
         for (int i = 0; i < 4; i++)
             memcpy(&g_ppu->vram[VRAM_AT(slot) + kAt[i]], ours[i], sizeof ours[i]);
         shown = true;

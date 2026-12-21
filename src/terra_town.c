@@ -86,11 +86,12 @@ static const Patch kPatch[] = {
     {0x8CD77A, 6, {0x02, 0x08, 0x1E, 0x82, 0xBF, 0xD8}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 0), 0xBF, 0xD8}},
 };
 
-/* COP 5C, gems; paid by TerraTownPoll. */
-static const struct { uint32 addr; uint8 vanilla[5]; int event, flag; const char *from; } kPay[] = {
-    {0x89E3B7, {0x02, 0x5C, 0x00, 0x10, 0x00}, 6, 0x0DB, "Rich"},
-    {0x8B8242, {0x02, 0x5C, 0x00, 0x01, 0x00}, 7, 0x20B, "Stoma"},
-    {0x8B8242, {0x02, 0x5C, 0x00, 0x01, 0x00}, 8, 0x20C, "Stoma"},
+/* COP 5C, gems; paid by TerraTownPoll. text: where the words before "{ark}
+ * obtained ... Gems." end, and so does the text box once the item is another. */
+static const struct { uint32 addr; uint8 vanilla[5]; int event, flag; const char *from; uint32 text; } kPay[] = {
+    {0x89E3B7, {0x02, 0x5C, 0x00, 0x10, 0x00}, 6, 0x0DB, "Rich", 0x89E724},
+    {0x8B8242, {0x02, 0x5C, 0x00, 0x01, 0x00}, 7, 0x20B, "Stoma", 0x8B871B},
+    {0x8B8242, {0x02, 0x5C, 0x00, 0x01, 0x00}, 8, 0x20C, "Stoma", 0x8B871B},
 };
 #define PAYS (int)(sizeof kPay / sizeof kPay[0])
 
@@ -478,8 +479,11 @@ static bool PatchIn(void)
     if (TerraSeedGift(LETTERS_SITE, &item))
         Put(LOOP, kNops, sizeof kNops);
     for (int i = 0; i < 2; i++)     /* Stoma's two are one place in the code */
-        if (TerraSeedEvent(kPay[i].event, &item))
+        if (TerraSeedEvent(kPay[i].event, &item)) {
+            static const uint8 kEnd = 0xD3;
             Put(kPay[i].addr, kNops, 5);
+            Put(kPay[i].text, &kEnd, 1);
+        }
     if (TerraSeedTowns()) {
         static const uint8 kOpen[2] = {FLAG_WORD(FLAG_ALWAYS, 0)};
         for (int i = 0; i < 2; i++)

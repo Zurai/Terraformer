@@ -71,12 +71,15 @@ static const struct { uint16 item; uint8 like; const char *name; } kOurs[] = {
 #define OURS (int)(sizeof kOurs / sizeof kOurs[0])
 
 /* A shop has room for eleven letters, spaces not counted; more of them
- * overwrite the first. */
+ * overwrite the first. These are shown as the unused items from MORE_FIRST on. */
 static const struct { uint8 item; const char *name; } kShort[] = {
     {0x32, "Cr. Thread"}, {0x33, "Snow Leaf"}, {0x4A, "Eng. Ring"}, {0x59, "Sleep. Seal"},
+    {0x4E, "F. Clothes"}, {0x4F, "Painting"}, {0x56, "Sardines"}, {0x57, "Airf. Plans"},
+    {0x5D, "Nirl. Letter"},
 };
 #define SHORT (int)(sizeof kShort / sizeof kShort[0])
-_Static_assert(FIRST_ID + OURS + SHORT <= 0x30, "item $30 exists");
+_Static_assert(FIRST_ID + OURS <= 0x30, "item $30 exists");
+_Static_assert(MORE_FIRST + SHORT <= MORE_LAST + 1, "unused items for the short names");
 
 /* The game has room for eight: 16 tiles each from tile $C0 on. Behind that
  * come pictures that some maps need, but the last three places are free in
@@ -133,7 +136,7 @@ static int ShownAs(uint16 item)
             return FIRST_ID + i;
     for (int i = 0; i < SHORT; i++)
         if (kShort[i].item == item)
-            return FIRST_ID + OURS + i;
+            return MORE_FIRST + i;
     return item < TERRA_ITEM_COUNT ? item : 0;
 }
 
@@ -158,7 +161,7 @@ uint32 TerraShopNameAt(CpuState *cpu, uint32 pc24)
         return 0;
     const int id = g_ram[0x0DD0];
     int length = 0;
-    if (id >= FIRST_ID && id < FIRST_ID + OURS + SHORT) {
+    if ((id >= FIRST_ID && id < FIRST_ID + OURS) || (id >= MORE_FIRST && id < MORE_FIRST + SHORT)) {
         const uint8 *p = RomPtr(0xD20000u | (unsigned)Word(NAMES_TEXT + 2u * (unsigned)id));
         while (length < LONGEST && p[length] != 0xD4)
             length++;
@@ -208,10 +211,11 @@ static void NameOurs(void)
             fprintf(stderr, "[terra] no room for the name of \"%s\"\n", name);
             break;              /* never: they are all above */
         }
-        Name(FIRST_ID + i, name, at);
+        const int id = i < OURS ? FIRST_ID + i : MORE_FIRST + i - OURS;
+        Name(id, name, at);
         at += (int)strlen(name) + 3;
         if (i >= OURS)
-            Look(FIRST_ID + i, kShort[i - OURS].item, 0);
+            Look(id, kShort[i - OURS].item, 0);
     }
 }
 

@@ -138,7 +138,7 @@ SAFE_GIFTS = {
 # Entrances of the overworld that stay shut until this is revived: map behind.
 GATES = {PLANTS: {350, 418, 73}, BIRDS: {149, *range(1045, 1050)}, ANIMALS: {83, 370, 530, 73},
          HUMANS: {113, 115, 136, 140, 144, 156, 190, 843, 910, 937, 938, 939, 942, 956, 968, 1004,
-                  1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293}}
+                  1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293, 470}}
 # Areas without story on the way: maps -> entrance, what Ark needs inside.
 AREAS = [
     ([318, 319], 70, {LEAVES}), (range(300, 321), 70, set()),
@@ -537,6 +537,8 @@ def read(text, all_starts):
             rocks_strong = v == ["strong"]
         elif word == "town":
             towns = v[0]
+        elif word == "world":
+            assert v == ["2"], "world: this check knows the continents of world 2"
         elif word == "stars":
             stars = int(v[0])
         elif word == "bombs":

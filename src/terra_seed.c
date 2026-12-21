@@ -26,6 +26,7 @@ static uint8 s_tower_has[TERRA_TOWERS + 1];
 static uint16 s_event_item[TERRA_EVENTS + 1];
 static uint8 s_event_has[TERRA_EVENTS + 1];
 static int s_towns;
+static int s_world;      /* "world" line, 0: none */
 #define TERRA_MAX_GATES 64
 static int s_gate_map[TERRA_MAX_GATES], s_gate_event[TERRA_MAX_GATES];
 static int s_gate_count;
@@ -81,6 +82,7 @@ static void ReadSeedFile(void)
     memset(s_tower_has, 0, sizeof s_tower_has);
     memset(s_event_has, 0, sizeof s_event_has);
     s_towns = 0;
+    s_world = 0;
     s_gate_count = 0;
     s_stars = s_bombs = 0;
     s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_strong_rocks = false;
@@ -191,6 +193,8 @@ static void ReadSeedFile(void)
                 s_towns = TERRA_TOWNS_FULL;
             else
                 fprintf(stderr, "terra: %s:%d: unknown town line\n", path, lineno);
+        } else if (Keyword(&p, "world")) {
+            s_world = atoi(p);
         } else if (Keyword(&p, "stars")) {
             if (sscanf(p, "%x", &a) != 1 || a < 1 || a > 5) {
                 fprintf(stderr, "terra: %s:%d: bad stars line\n", path, lineno);
@@ -404,6 +408,11 @@ int TerraSeedStars(void)
     return s_stars;
 }
 
+int TerraSeedGateCount(void)
+{
+    return s_gate_count;
+}
+
 unsigned TerraSeedGate(int map)
 {
     unsigned deeds = 0;
@@ -519,6 +528,11 @@ bool TerraSeedSkipIntro(void)
 int TerraSeedTowns(void)
 {
     return s_towns;
+}
+
+int TerraSeedWorld(void)
+{
+    return s_world;
 }
 
 bool TerraSeedSkipTowers(void)

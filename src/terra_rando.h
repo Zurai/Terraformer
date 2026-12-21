@@ -108,6 +108,7 @@ typedef struct TerraRandoNow {
     int towns;              /* TERRA_RANDO_TOWNS_... */
     bool (*shuffled)(int item);     /* quest items: one of the seed, not where the game has it */
     bool diligent;          /* for tests: what Ark can do for the towns he has done */
+    unsigned (*gate)(int map);      /* the seed's gates, bit n for revival n; ~0u or NULL: the generator's */
 } TerraRandoNow;
 
 typedef struct TerraRandoCheck {
@@ -133,6 +134,8 @@ int TerraRandoRockIn(int map);
 
 /* Continent 0-5 of every overworld tile, 256 x 256 (src/terra_world.c). */
 void TerraRandoContinents(uint8_t *mask);
+/* Which split of the land into continents: a seed file's "world" line, 0 if it has none. */
+void TerraRandoWorld(int version);
 
 /* The number a seed is known by: seeds/<id>.txt, and in the save. Never 0. */
 uint32_t TerraRandoSeedId(const TerraRandoSettings *s, const char *seed);
