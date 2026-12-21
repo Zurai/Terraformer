@@ -51,6 +51,7 @@ add_executable(Terraformer
     src/terra_world.c
     src/terra_look.c
     src/terra_speed.c
+    src/terra_music.c
     src/terra_tower.c
     src/terra_story.c
     src/terra_gear.c

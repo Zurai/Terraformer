@@ -31,6 +31,7 @@
 #include "terra_bug.h"
 #include "terra_cliff.h"
 #include "terra_look.h"
+#include "terra_music.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
 #include "terra_revive.h"
@@ -82,6 +83,7 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraRunPoll();
     TerraScalePoll();
     TerraLookPoll();
+    TerraMusicPoll();
     TerraCliffPoll();
     TerraBoxPoll();
     TerraBugPoll();

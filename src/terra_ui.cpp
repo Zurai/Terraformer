@@ -79,6 +79,7 @@ extern "C" {
 #include "snes_osd.h"
 #include "terra_cop_trace.h"
 #include "terra_look.h"
+#include "terra_music.h"
 #include "terra_skip.h"
 #include "terra_speed.h"
 #include "terra_maps.h"
@@ -113,6 +114,8 @@ struct Settings {
     bool pause = true;
     int ark_look = TERRA_LOOK_ARMOR; /* the colors of his clothes */
     uint32_t ark_colors[TERRA_PARTS] = {kTerraArkColors[0], kTerraArkColors[1], kTerraArkColors[2]};
+    int music = TERRA_MUSIC_ORIGINAL; /* terra_music.h */
+    uint32_t music_number = 0; /* another one, another shuffle */
     bool auto_equip = true; /* terra_gear.h */
     bool skip_level_text = true; /* terra_skip.h */
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
@@ -153,6 +156,7 @@ struct ContextScope {
 
 const char *const kMessageKeys[TERRA_MSG_MODES] = {"none", "items", "all"};
 const char *const kLookKeys[TERRA_LOOKS] = {"original", "armor", "custom"};
+const char *const kMusicKeys[TERRA_MUSIC_MODES] = {"original", "shuffled", "random"};
 
 /* ── Settings file ─────────────────────────────────────────────────────── */
 
@@ -182,6 +186,9 @@ void SaveSettings()
         "ArkTrousers = %06X\n"
         "ArkShoulders = %06X\n"
         "ArkHair = %06X\n"
+        "# original, shuffled (by the seed and the number) or random\n"
+        "Music = %s\n"
+        "MusicNumber = %u\n"
         "AutoEquip = %d\n"
         "SkipLevelText = %d\n"
         "LessSlowdown = %d\n"
@@ -199,6 +206,7 @@ void SaveSettings()
         "PadBug = %s\n",
         kLookKeys[s_settings.ark_look], (unsigned)s_settings.ark_colors[TERRA_PART_TROUSERS],
         (unsigned)s_settings.ark_colors[TERRA_PART_SHOULDERS], (unsigned)s_settings.ark_colors[TERRA_PART_HAIR],
+        kMusicKeys[s_settings.music], (unsigned)s_settings.music_number,
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
         s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
@@ -239,6 +247,12 @@ void LoadSettings()
         else if (!std::strcmp(key, "ArkTrousers"))    s_settings.ark_colors[TERRA_PART_TROUSERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkShoulders"))   s_settings.ark_colors[TERRA_PART_SHOULDERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkHair"))        s_settings.ark_colors[TERRA_PART_HAIR] = ColorOf(text);
+        else if (!std::strcmp(key, "Music")) {
+            for (int i = 0; i < TERRA_MUSIC_MODES; i++)
+                if (!std::strcmp(text, kMusicKeys[i]))
+                    s_settings.music = i;
+        }
+        else if (!std::strcmp(key, "MusicNumber"))    s_settings.music_number = (uint32_t)std::strtoul(text, nullptr, 10);
         else if (!std::strcmp(key, "AutoEquip"))      s_settings.auto_equip = value != 0;
         else if (!std::strcmp(key, "SkipLevelText"))  s_settings.skip_level_text = value != 0;
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
@@ -1061,6 +1075,23 @@ void CosmeticsPage()
     if (unsaved && !ImGui::IsAnyItemActive()) { /* not for every step of a drag */
         SaveSettings();
         unsaved = false;
+    }
+
+    static const char *const kMusic[TERRA_MUSIC_MODES] = {"As in the game", "Shuffled", "Random"};
+    Group("Music");
+    bool other = Pick("Music", &s_settings.music, kMusic, TERRA_MUSIC_MODES,
+                      "Other tracks of the game instead of the right ones, for bosses and scenes, too.\n"
+                      "Shuffled: each track has one that always stands for it in this game.\n"
+                      "Random: a new one whenever the music changes.\n"
+                      "Short tunes and silence stay. The track that plays goes on until the next door.");
+    if (Action("Shuffle the music again", "Other tracks than now. Players with the same seed no longer hear the same.",
+               s_settings.music == TERRA_MUSIC_SHUFFLED)) {
+        s_settings.music_number = (uint32_t)SDL_GetPerformanceCounter() % 1000000u;
+        other = true;
+    }
+    if (other) {
+        TerraMusicSet(s_settings.music, s_settings.music_number);
+        SaveSettings();
     }
 }
 
@@ -2206,6 +2237,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraUiLoadSettings();
     TerraPadStart();
     TerraLookSet(s_settings.ark_look, s_settings.ark_colors);
+    TerraMusicSet(s_settings.music, s_settings.music_number);
     TerraGearSetAutoEquip(s_settings.auto_equip);
     TerraSkipSetLevelText(s_settings.skip_level_text);
     TerraSpeedSetEnabled(s_settings.less_slowdown);

@@ -38,6 +38,7 @@
 #include "terra_chest.h"
 #include "terra_cop_trace.h"
 #include "terra_gift.h"
+#include "terra_music.h"
 #include "terra_newgame.h"
 #include "terra_region.h"
 #include "terra_rock.h"
@@ -57,6 +58,7 @@ static void GameInitialize(void)
     TerraStoryInstall();
     TerraRockInstall();
     TerraShopInstall();
+    TerraMusicInstall();
     TerraNewGameInstall();
 }
 
