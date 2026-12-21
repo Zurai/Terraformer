@@ -146,7 +146,7 @@ static void PutFrame(int at)
 #define BOX_COLORS      (0xF2FF15u + 32 * (CRYSTAL_PALETTE - 1))
 #define SHOP_COLORS     (0xF1E991u + 32 * (CRYSTAL_PALETTE - 1))
 
-const unsigned char *TerraIconSprites(void)
+static const unsigned char *CommonSprites(void)
 {
     static uint8 tiles[256 * 32];
     if (!tiles[CRYSTAL_TILE * 32 + 14])
@@ -158,7 +158,7 @@ const unsigned char *TerraIconSprites(void)
 static void Mirrored(int tile, uint8 out[256])
 {
     for (int y = 0; y < 16; y++) {
-        const uint8 *t = TerraIconSprites() + (tile + (y >> 3) * 16) * 32 + 2 * (y & 7);
+        const uint8 *t = CommonSprites() + (tile + (y >> 3) * 16) * 32 + 2 * (y & 7);
         for (int x = 0; x < 16; x++) {
             const int bit = x < 8 ? 7 - x : x - 7;      /* both share the column in the middle */
             out[y * 16 + x] = (uint8)(bit > 7 ? 0 : (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1 |

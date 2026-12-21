@@ -224,16 +224,19 @@ static bool Same(int slot, uint16 tiles[4][16])
     return true;
 }
 
-/* The second place has what was there before the room came. */
+/* No sprite on the screen has these tiles. What they look like tells nothing:
+ * the screen for Ark's name and the rooms before leave their pictures there. */
 static bool Unused(int slot)
 {
-    uint16 tiles[4][16];
-    for (int i = 0; i < 4; i++) {
-        const uint8 *t = TerraIconSprites() + (kTile[slot] + (kAt[i] >> 4)) * 32;
-        for (int k = 0; k < 16; k++)
-            tiles[i][k] = (uint16)(t[2 * k] | t[2 * k + 1] << 8);
+    for (int i = 0; i < 128; i++) {
+        const uint16 at = g_ppu->oam[2 * i], what = g_ppu->oam[2 * i + 1];
+        const int y = at >> 8, right = (kTile[slot] - what) & 15, down = (kTile[slot] >> 4) - (what >> 4 & 15);
+        if (y >= 224 && y < 240)
+            continue;                           /* put away */
+        if (!(what & 0x100) && (right <= 1 || right == 15) && down >= -1 && down <= 1)
+            return false;
     }
-    return Same(slot, tiles);
+    return true;
 }
 
 static void PollSlot(int slot, int map, bool entered)
@@ -266,7 +269,7 @@ static void PollSlot(int slot, int map, bool entered)
     const bool busy = (g_ram[CONTROL + 1] & 0x80) || (g_ram[WAITS + 1] & 1);
     s[slot].free_for = busy ? 0 : s[slot].free_for + (s[slot].free_for < 1000);
     bool shown = Same(slot, ours);
-    if (!shown && (untouched || (slot ? Unused(slot) : s[slot].free_for > 20))) {
+    if (!shown && (untouched || (s[slot].free_for > 20 && (!slot || Unused(slot))))) {
         for (int i = 0; i < 4; i++)
             memcpy(&g_ppu->vram[VRAM_AT(slot) + kAt[i]], ours[i], sizeof ours[i]);
         shown = true;

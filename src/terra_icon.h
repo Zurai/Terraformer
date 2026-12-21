@@ -20,8 +20,6 @@ bool TerraIconPixels(int item, unsigned char out[256], int *palette);
 /* The three bars of gold that enemies drop, 16 x 16 colors of the sprites'
  * palette 2. */
 void TerraIconGold(unsigned char out[256]);
-/* The tiles that the game loads for every map (numbers $00-$FF), as in the ROM. */
-const unsigned char *TerraIconSprites(void);
 
 #ifdef __cplusplus
 }
