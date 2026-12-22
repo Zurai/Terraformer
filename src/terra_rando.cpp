@@ -563,6 +563,12 @@ const std::set<int> kSkipInside = {
     156,        /* Loire Castle: Ark stands on the guard, who blocks the way out */
 };
 const std::set<int> kSkipOutside = {938, 939};   /* Ark walks straight into the town */
+/* Mu, which only the story raises: a start by chance may be there, never one
+ * that is chosen. Such a seed has Mu from the beginning, and the ship lies in
+ * one of its two chests, else Ark could not leave the island. */
+const int kMuMap = 717;
+const int kMuChest[] = {0x0EA, 0x0EB};
+int s_mu_sea = -1;      /* the tile outside it, where the ship waits (FindStarts) */
 
 const std::set<int> kAustralianIslands = {708, 709};
 
@@ -1064,6 +1070,8 @@ std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, b
                 runway[At(r.x, r.y + i)] = 1;
     for (const Dock &d : s_world.docks)
         dock[At(d.x, d.y)] = 1;
+    if (from == s_mu_sea)
+        dock[from] = 1;     /* Mu's own jetty: the ship waits there once he has it */
     if (humans)
         for (const auto &p : kPass)
             pass[At(p.x, p.y)] = 1;
@@ -1202,6 +1210,7 @@ struct Start {
     int region;     /* continent; 0: the Underworld or Antarctica */
 };
 std::vector<Start> s_starts;
+Start s_mu;             /* map 0: none */
 
 /* One exit per tile: of conditional ones the one that a new game takes. The
  * overworld has 23 more (hidden areas, Dryvale, Airsrock ...), where no game
@@ -1278,6 +1287,16 @@ void FindStarts()
         if (e.dest == kRaTree) {
             add(e, way_out[kLumina].dest, way_out[kLumina]);
             break;
+        }
+    }
+    s_mu = {};
+    s_mu_sea = -1;
+    for (const Exit &e : Exits(kOverworld)) {
+        if (e.dest == kMuMap && way_out.count(kMuMap)) {
+            const Exit &leave = way_out[kMuMap];
+            s_mu = {Format("%d", kMuMap), MapName(kMuMap), true, kMuMap, kMuMap, e.ax, e.ay, e.dir, e.b490,
+                    kOverworld, leave.ax, leave.ay, 0};
+            s_mu_sea = At(leave.ax / 16, leave.ay / 16);
         }
     }
     for (Start &s : s_starts) {
@@ -1376,6 +1395,7 @@ struct Setup {
     int portal;                 /* tile of the way out, -1: the cave */
     bool voyage;                /* starts on the overworld, the cave is far */
     std::vector<int> dropped = {};      /* items that made room for the fillers of excluded places */
+    bool mu = false;            /* starts on Mu: the ship goes into one of its chests */
     bool Has(int item) const
     {
         return std::count(have.begin(), have.end(), item) || std::count(up.begin(), up.end(), item);
@@ -1384,6 +1404,15 @@ struct Setup {
 };
 
 int Outside(const Start &s) { return At(s.out_x / 16, s.out_y / 16); }
+
+/* On Mu Ark has the island and, as far as the logic goes, the ship: it lies
+ * right there (Fill). */
+void ToMu(Setup *su)
+{
+    su->mu = true;
+    su->have.push_back(kMu);
+    su->have.push_back(kShip);
+}
 
 /* Ark can get from there to the portal cave: with the revivals by any means, else
  * on foot or by sea. */
@@ -1406,12 +1435,20 @@ Setup MakeSetup(const TerraRandoSettings &settings, const std::string &key,
             if (s.out_map == kUnderworld || (where == "all" && good(s)))
                 list.push_back(&s);
         }
+        const bool mu_chest = std::any_of(std::begin(kMuChest), std::end(kMuChest), [&](int key) {
+            const TerraPlaceName *name = TerraPlaceNameOf('c', key);
+            return name && !settings.excluded[name - kPlaceName];
+        });
+        if (where == "all" && s_mu.map && mu_chest && !settings.portal_near_start && good(s_mu))
+            list.push_back(&s_mu);
         su.start = list[Rng("start|" + key).Below(list.size())];
     } else if (where != "off") {
         su.start = StartById(where);
     }
     if (su.start && su.start->inside && su.start->map == kCrysta)
         su.start = nullptr;
+    if (su.start == &s_mu)
+        ToMu(&su);
 
     /* A chosen start deep inland, with nothing to find there, gets the portal. */
     su.voyage = su.Above() && !settings.portal_near_start &&
@@ -1465,6 +1502,12 @@ struct Place {
     Need inside = 0;        /* need without the entrance's kGate: the tracker takes the seed's.
                                Last: places are made with their fields in order */
 };
+
+/* One of the two chests on Mu (kMuChest). */
+bool MuChest(const Place &p)
+{
+    return p.kind == kChest && std::count(std::begin(kMuChest), std::end(kMuChest), p.key);
+}
 
 const char kKindLetter[] = "tcrges";     /* of every Kind */
 
@@ -1956,7 +1999,8 @@ int FreePlaces(const std::vector<Place> &places, const Setup &su)
     const Bag bag = Beginning(su);
     const Seen seen = Map(su).With(bag.Moves());
     return (int)std::count_if(places.begin(), places.end(), [&](const Place &p) {
-        return !p.rocks && Fits(p, kShip) && Open(p, bag, seen);
+        /* On Mu Ark stands at its chests, and nobody is there to fight. */
+        return !p.rocks && Fits(p, kShip) && (Open(p, bag, seen) || (su.mu && MuChest(p)));
     });
 }
 
@@ -1966,8 +2010,10 @@ int FreePlaces(const std::vector<Place> &places, const Setup &su)
  * still to place and whatever that opens. */
 bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &su, Map *map, Rng *rng)
 {
-    std::vector<int> left = {kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5, kPlane,
-                             kMu, kPolynesia};
+    std::vector<int> left = {kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5, kPlane};
+    for (int item : {kMu, kPolynesia})
+        if (!su.Has(item))      /* a start on Mu has it */
+            left.push_back(item);
     for (int item : {kPortal, kShip, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5})
         if (!su.Has(item))
             left.push_back(item);
@@ -2101,6 +2147,14 @@ bool FillExcluded(std::vector<Place> *places, std::vector<int> *pool, Setup *su,
 bool Fill(std::vector<Place> *places, Setup *setup, Map *map, const std::string &key)
 {
     Rng rng("fill|" + key);
+    if (setup->mu) {
+        std::vector<Place *> spots;
+        for (Place &p : *places)
+            if (MuChest(p) && !p.excluded)
+                spots.push_back(&p);
+        if (!spots.empty())     /* else he has it, as the logic says */
+            spots[rng.Below(spots.size())]->item = kShip;
+    }
     if (setup->voyage && !setup->settings.shuffle_revivals)
         FillVoyage(places, setup, &rng);
     const Setup &su = *setup;
@@ -2120,8 +2174,9 @@ bool Fill(std::vector<Place> *places, Setup *setup, Map *map, const std::string 
         pool.insert(pool.end(), bombs.begin(), bombs.end());
         std::vector<int> there = su.have;
         there.insert(there.end(), su.up.begin(), su.up.end());
+        const bool ship_put = std::any_of(places->begin(), places->end(), [](const Place &p) { return p.item == kShip; });
         for (int item : there)
-            if (!(item & kGems) && !Remove(&pool, item))
+            if (!(item & kGems) && !(item == kShip && ship_put) && !Remove(&pool, item))
                 return false;
         for (int i = 0; pool.size() < places->size(); i++)
             pool.push_back(kFillers[i % 2]);
@@ -2225,7 +2280,8 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
     if (su.settings.time_bombs)
         out += Format("bombs %d   # %s\n", su.settings.time_bombs, kBombMode[su.settings.time_bombs]);
     for (int item : su.have)
-        out += Format("have %04X   # %s\n", item, ItemName(item).c_str());
+        if (item != kShip || std::none_of(places.begin(), places.end(), [](const Place &p) { return p.item == kShip; }))
+            out += Format("have %04X   # %s\n", item, ItemName(item).c_str());
     static const char *const kLine[] = {"tower %d", "chest %03X", "rock %02X", "gift %06X", "event %d",
                                         "shop %03X"};
     for (int kind = kTower; kind <= kShopWare; kind++) {
@@ -2794,6 +2850,8 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
             open = tower(p.map < 263 ? 1 : p.map < 270 ? 2 : p.map < 277 ? 3 : p.map < 284 ? 4 : 5);
         else if (p.door)
             open = opened(p.door, p.inside);
+        if (now->start >= 0 && now->start == s_mu_sea && MuChest(p))
+            open = true;        /* a game that began on Mu: Ark stands at them */
         if (p.region == kRegionUnder && (p.need & ~have))
             open = false;
         if (p.region == kRegionSurface && !now->has(kCrySpear) && kFight.count({kKindLetter[p.kind], p.key}))
@@ -3027,6 +3085,8 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
         Setup su = {s, &start, {}, {}, -1, false};
         if (start.region)
             su.up.push_back(kOurs | start.region);
+        if (&start == &s_mu)
+            ToMu(&su);
         if (s.start_with_spear)
             su.have.push_back(kCrySpear);
         if (s.start_with_box)

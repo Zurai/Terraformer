@@ -118,6 +118,20 @@ def starts(rom_path):
     return [s._replace(name=f"{s.name} ({s.owner})") if count[s.name] > 1 else s for s in out]
 
 
+MU = 717
+
+
+def mu(rom_path):
+    """Mu, which only the story raises: a start by chance may be there, but it
+    is no start to choose. Such a seed has Mu, and the ship in one of its two
+    chests."""
+    rom = X.Rom(rom_path)
+    enter = next(e for e in X.exits(rom, OVERWORLD) if e["dest"] == MU)
+    leave = next(e for e in X.exits(rom, MU) if e["dest"] == OVERWORLD)
+    return Start("Mu", True, MU, MU, enter["ax"], enter["ay"], enter["dir"], enter["b490"],
+                 OVERWORLD, leave["ax"], leave["ay"], 0)
+
+
 def label(s):
     if s.inside:
         return s.name
