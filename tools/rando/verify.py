@@ -219,7 +219,7 @@ TOWNS = {
     "sailor": [({SHEET, SARDINES}, {910, 843})],                    # $0DF, $20C, $20E
     "big Loire": [({"Loire", "Freedom", "wine", "clothes", "painting"}, set())],    # and $20F, $0E3
     "airplane": [(WILL, {539, 942})],                               # $12B, $0B5
-    "airfield": [({"airplane"}, {1004})],                           # $0E4
+    "airfield": [({"airplane"}, set())],                            # $0E4, by Terraformer once $0B5 is set
     "big Freedom": [({"Freedom", "airplane"}, {843})],              # $20F, $22A, $0B5
     "Litz": [({"sailor", CRYSTAL}, {910, 938})],                    # $20E, $0B6, $09D
     "fire": [({"Bell"}, {942})],                                    # $0EA, $207
