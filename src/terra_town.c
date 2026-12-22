@@ -84,6 +84,10 @@ static const Patch kPatch[] = {
     /* The vote itself: both answers are Jean, "Vote for Jean!!" in place of Louis. */
     {0x8AB609, 6, {0x35, 0xB6, 0x0F, 0xB6, 0x22, 0xB6}, {0x35, 0xB6, 0x0F, 0xB6, 0x0F, 0xB6}},
     {0x8AB672, 6, {0x2C, 0x4F, 0x55, 0x49, 0x53, 0x6D}, {0x2A, 0x45, 0x41, 0x4E, 0x6D, 0x6D}},
+    /* The King in Loire, once Ark has the cure: he has him thrown out and that
+     * is the Princess's scene (TerraTownPoll does the rest, up to the vote). */
+    {0x94A557, 11, {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x21, 0x00, 0x00, 0x02},
+     {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x07, 0x6E, 0x80, 0x6B}},
     /* Will's airplane: the Dragoon Castle. */
     {0x8CCB40, 4, {0x02, 0x08, 0xB4, 0x80}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 1)}},
     /* The cook in Nirlake, once told to give up, would never make his burger,
@@ -509,6 +513,7 @@ static bool PatchIn(void)
         }
     if (TerraSeedEvent(7, &item) || TerraSeedEvent(8, &item))
         StomaShort();
+    PutText(0x94A5D8, "{C4 01 DA}You? Cure her?/Nonsense!|Guards! Throw/this clown out!", NULL);
     if (TerraSeedTowns()) {
         static const uint8 kOpen[2] = {FLAG_WORD(FLAG_ALWAYS, 0)};
         for (int i = 0; i < 2; i++)
@@ -559,6 +564,39 @@ static const struct { const char *town; int need[10], sets[3]; } kStage[] = {
 };
 #define STAGES (int)(sizeof kStage / sizeof kStage[0])
 #define FREE_FRAMES 30
+
+/* From the King to the vote in Loire, which takes a good while in the game:
+ * the Princess's scene (the King throws Ark out, $06E), the room next to the
+ * throne ($071), the voice through the portal ($25B), waking up in the inn
+ * ($072), the innkeeper ($073), Jean's speech ($07B) and the ballot box set up
+ * ($07C). Ark wakes up in the inn with all that done. A vote then is counted at
+ * once ($07D, $07A, $081 and the town's 20 points that Jean's count gives). */
+static void LoireShort(void)
+{
+    if (!TerraSeedActive())
+        return;
+    if (TerraFlag(0x06E) && !TerraFlag(0x071) && TerraBoxFreeFrames() >= 30) {
+        static const uint16 kSeen[] = {0x06D, 0x071, 0x25B, 0x072, 0x073, 0x07B, 0x07C};
+        for (unsigned i = 0; i < sizeof kSeen / sizeof kSeen[0]; i++)
+            TerraSetFlag(kSeen[i], true);
+        g_ram[0x65D] = g_ram[0x657];        /* a night in the inn */
+        g_ram[0x65E] = g_ram[0x658];
+        TerraMapsWarpToAt(198, 0x1D8, 0x360, 1, 0);
+        fprintf(stderr, "[terra] Loire: from the King to the inn\n");
+    }
+    if (TerraFlag(0x07E) && !TerraFlag(0x07A)) {
+        TerraSetFlag(0x07D, true);
+        TerraSetFlag(0x07A, true);
+        TerraSetFlag(0x081, true);          /* Jean, whoever got the vote (see kPatch) */
+        uint8 *points = g_ram + 0x18160;    /* COP 4D 80 20 00: BCD, at most 9999 */
+        int v = (points[0] & 15) + (points[0] >> 4) * 10 + (points[1] & 15) * 100 + (points[1] >> 4) * 1000 + 20;
+        if (v > 9999)
+            v = 9999;
+        points[0] = (uint8)(v % 10 | (v / 10 % 10) << 4);
+        points[1] = (uint8)(v / 100 % 10 | (v / 1000) << 4);
+        fprintf(stderr, "[terra] Loire: the vote is counted\n");
+    }
+}
 
 static const char *s_growing;
 static bool InGrowing(int map)
@@ -618,6 +656,7 @@ void TerraTownPoll(void)
      * Else a woman next to it speaks of him. */
     if (TerraSeedActive() && !TerraFlag(0x09A))
         TerraSetFlag(0x09A, true);
+    LoireShort();
     GrowNow();
     if (!s_on)
         return;
