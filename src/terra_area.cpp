@@ -41,7 +41,7 @@ void Cut(TerraRoom *room, const Marks &marks)
         for (int x = 0; x < w; x++) {
             uint64_t sum = 14695981039346656037ull;
             for (int row = 0; row < TILE; row++) {
-                const uint32_t *p = &room->px[(size_t)(y * TILE + row) * w * TILE + x * TILE];
+                const uint32_t *p = &room->bare[(size_t)(y * TILE + row) * w * TILE + x * TILE];
                 for (int i = 0; i < TILE; i++)
                     sum = (sum ^ p[i]) * 1099511628211ull;
             }
@@ -258,6 +258,7 @@ TerraAreaPicture TerraAreaDraw(int first, bool alone)
         }
         if (!alone)
             Cut(&room, marks[map]);
+        std::vector<uint32_t>().swap(room.bare);
         out.rooms.push_back(std::move(room));
     }
     links.erase(std::remove_if(links.begin(), links.end(), [&](const Link &l) { return bad.count(l.from) || bad.count(l.to); }),

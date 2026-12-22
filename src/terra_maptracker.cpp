@@ -47,14 +47,7 @@ const struct World {
 } kWorld[WORLDS] = {
     {"Overworld", 12, 24, 244, 224, 256, 0xF2CFE0, 0xE88000, 0xF3EBA6, 0xAB},
     {"Underworld", 0, 0, 64, 64, 64, 0xF2E4F4, 0xE6E278, 0xF3ED26, 0xA7},
-},
-    /* The Underworld in the middle of as much as the overworld shows, the rest lava. */
-    kWideBelow = {"Underworld", -90, -80, 244, 224, 64, 0xF2E4F4, 0xE6E278, 0xF3ED26, 0xA7};
-
-const World &WorldOf(int which)
-{
-    return which == BELOW && g_tracker.map_wide ? kWideBelow : kWorld[which];
-}
+};
 const uint32_t kBelowTiles = 0xD80000;
 enum { TILE = 16, META = 0x400, CHARS = 0x4000, AROUND = 16 };
 
@@ -184,7 +177,7 @@ void Upload(GLuint *id, int w, int h, const uint32_t *px, GLint format = GL_RGBA
 
 void MakeTexture(int which)
 {
-    const World &world = WorldOf(which);
+    const World &world = kWorld[which];
     Texture &texture = s_texture[which];
     const uint8_t *tiles = which == BELOW ? RomPtr(kBelowTiles) : TerraWorldTiles();
     const size_t count = (size_t)world.across * world.across;
@@ -786,13 +779,13 @@ int AreaOf(const char *name, int world, float x, float y)
 /* How far to zoom in until areas open. */
 float Close(int world)
 {
-    return (float)WorldOf(world).w / kClose[world];
+    return (float)kWorld[world].w / kClose[world];
 }
 
 /* Back to the world, a little further away than where areas open. */
 void Leave()
 {
-    const World &world = WorldOf(s_shown);
+    const World &world = kWorld[s_shown];
     View &view = s_view[s_shown];
     view.zoom = Close(s_shown) / 1.3f;
     view.x = (s_areas[s_area].x - (float)world.x) / (float)world.w;
@@ -932,7 +925,7 @@ void Canvas()
                               s_room.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
         DropRoom();
     }
-    const World &shown = WorldOf(s_shown);
+    const World &shown = kWorld[s_shown];
     struct { int x, y, w, h; } world = {shown.x, shown.y, shown.w, shown.h};
     if (inside)
         world = {0, 0, std::max(s_room.picture.w, 16), std::max(s_room.picture.h, 16)};
@@ -1009,7 +1002,7 @@ void Canvas()
     if (inside && !s_room.ready)
         Outlined(draw, fs, ImVec2(mid.x - fs * 2.0f, mid.y), IM_COL32(200, 200, 200, 255), "One moment");
 
-    const float size = std::floor(fs * (inside || (s_shown == BELOW && !g_tracker.map_wide) ? 1.5f : 1.0f + 0.25f * std::min(view.zoom - 1.0f, 2.0f)));
+    const float size = std::floor(fs * (inside || s_shown == BELOW ? 1.5f : 1.0f + 0.25f * std::min(view.zoom - 1.0f, 2.0f)));
     for (Box &box : boxes)
         box.at = box.true_at = place(box.x, box.y);
     Spread(boxes, size);

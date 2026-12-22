@@ -63,7 +63,6 @@ struct TrackerSettings {
     bool map_names = true;
     bool map_red = true;            /* boxes with nothing in reach are shown */
     bool map_done = true;           /* boxes with nothing left stay, in gray */
-    bool map_wide = false;          /* the Underworld as large as the overworld, lava around it */
     int map_window[4] = {};         /* x, y, width, height; no width: it never was open */
     int game_window[4] = {};        /* the same for the game's window; no width: where the game puts it */
 };
