@@ -40,6 +40,7 @@
 #include "terra_gift.h"
 #include "terra_music.h"
 #include "terra_newgame.h"
+#include "terra_pause.h"
 #include "terra_region.h"
 #include "terra_rock.h"
 #include "terra_run.h"
@@ -60,12 +61,14 @@ static void GameInitialize(void)
     TerraShopInstall();
     TerraMusicInstall();
     TerraNewGameInstall();
+    TerraPauseInstall();
 }
 
 static void GameStateLoaded(uint32_t version)
 {
     snes_beam_frame_driver_state_loaded(version);
     TerraNewGameStateLoaded();  /* it may be of a game with another seed */
+    TerraPauseStateLoaded();
 }
 
 void GameRunOneFrame(void)
@@ -78,6 +81,7 @@ void GameDrawPpuFrame(void)
     if (!TerraNewGameDraw())
         snes_beam_frame_driver_draw_ppu_frame();
     TerraRunDraw();
+    TerraPauseDraw();
 }
 
 void GameSessionReset(void)

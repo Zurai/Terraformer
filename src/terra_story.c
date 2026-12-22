@@ -609,6 +609,7 @@ static void CrystaSkip(void)
 #define SAVED_PLACE      0x0600u   /* where a save continues: map, b490 - 1, x, y */
 #define OUTSIDE_PLACE    0x0608u   /* the same for the place on the world map */
 #define MAP_CRYSTA       10
+#define MAP_ARKS_ROOM    15
 #define MAP_OVERWORLD    2
 #define MAP_UNDERWORLD   3
 
@@ -669,8 +670,23 @@ static void StartArrive(const TerraStart *s)
         TerraSetFlag(0x06F, true);   /* chapter text after the portal shown */
         TerraSetFlag(0x15D, true);   /* wake-up scene on the surface seen */
     }
+    TerraStoryPlaceStart(s);
+}
+
+void TerraStoryPlaceStart(const TerraStart *s)
+{
     PutPlace(SAVED_PLACE, s->map, s->b490, s->x, s->y);
     PutPlace(OUTSIDE_PLACE, s->out_map, 1, s->out_x, s->out_y);
+}
+
+bool TerraStoryStart(TerraStart *out)
+{
+    const TerraStart *s = TerraSeedStart();
+    const TerraMapSpawn *door = s ? NULL : TerraMapsSpawn(MAP_ARKS_ROOM);
+    if (!s && !door)
+        return false;
+    *out = s ? *s : (TerraStart){MAP_ARKS_ROOM, door->x, door->y, door->dir, door->b490, MAP_UNDERWORLD, 528, 528};
+    return true;
 }
 
 bool TerraStoryCanWarp(void)

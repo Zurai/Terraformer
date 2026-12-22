@@ -34,6 +34,7 @@
 #include "terra_music.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
+#include "terra_pause.h"
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_rock.h"
@@ -88,6 +89,7 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraMusicPoll();
     TerraCliffPoll();
     TerraBoxPoll();
+    TerraPausePoll();
     TerraBugPoll();
 }
 

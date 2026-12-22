@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "cpu_state.h"
+#include "terra_seed.h"
 #include "types.h"
 
 #ifdef __cplusplus
@@ -84,6 +85,10 @@ void TerraStoryPlaceCrysta(void);
 /* A save continues there; b490 as a script's COP 14 has it. */
 void TerraStoryPlaceAt(int map, int b490, int x, int y);
 void TerraStoryWarpToStart(void);
+/* Where this game began: the start of the seed, else the door of Ark's room. */
+bool TerraStoryStart(TerraStart *out);
+/* A save continues there. */
+void TerraStoryPlaceStart(const TerraStart *s);
 /* mod_hook at $8D:912E, map load, right before the chest tiles are set. */
 uint32 TerraStoryMapChests(CpuState *cpu, uint32 pc24);
 

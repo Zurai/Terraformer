@@ -58,6 +58,7 @@ add_executable(Terraformer
     src/terra_msg.c
     src/terra_box.c
     src/terra_cliff.c
+    src/terra_pause.c
     src/terra_skip.c
     src/terra_quest.c
     src/terra_town.c
