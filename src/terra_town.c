@@ -1,5 +1,6 @@
 /* Towns that grow, see terra_town.h. */
 
+#include "terra_enemy.h"
 #include "terra_town.h"
 
 #include <stdio.h>
@@ -535,6 +536,7 @@ static bool PatchIn(void)
 void TerraTownInit(void)
 {
     const bool was = s_on;
+    TerraEnemyReset();          /* PutRocks moves lists of objects */
     PutBack();
     s_on = TerraSeedEventCount() > 0 && PatchIn();
     PutRocks();
@@ -557,14 +559,16 @@ uint32_t TerraTownGiftSite(uint32_t site)
 /* The script at $D4:FC86 lets a town grow only as Ark leaves one of its maps
  * for the world map, a good way off. Ours lets it grow at once: away from the
  * town right away, in it once Ark may walk again, and then he comes into the
- * grown town again from the world map. The fire of Nirlake keeps its own way. */
-static const struct { const char *town; int need[10], sets[3]; } kStage[] = {
+ * grown town again from the world map. Nirlake waits until Ark is outside, as in
+ * the game: he has just handed over a letter and stands among the people. The
+ * fire of Nirlake keeps its own way. */
+static const struct { const char *town; int need[10], sets[3]; bool outside; } kStage[] = {
     {"Loire", {0x081}, {0x406, 0x078}},
     {"Loire", {0x20F, 0x0D9, 0x0DC, 0x0E3, 0x2A5}, {0x407, 0x2BD, 0x079}},
     {"Litz", {0x20E, 0x0B6, 0x09D}, {0x415}},
     {"Freedom", {0x09B, 0x209, 0x09C}, {0x404}},
     {"Freedom", {0x20F, 0x22A, 0x0B5}, {0x405}},
-    {"Nirlake", {0x20F, 0x210, 0x211, 0x212, 0x213, 0x214, 0x215, 0x216, 0x217, 0x218}, {0x0EC, 0x414}},
+    {"Nirlake", {0x20F, 0x210, 0x211, 0x212, 0x213, 0x214, 0x215, 0x216, 0x217, 0x218}, {0x0EC, 0x414}, true},
     {"Suncoast", {0x20F, 0x20D, 0x20B, 0x250, 0x251, 0x252}, {0x416}},
 };
 #define STAGES (int)(sizeof kStage / sizeof kStage[0])
@@ -624,18 +628,19 @@ static bool InGrowing(int map)
 static void GrowNow(void)
 {
     const int map = TerraMapsCurrent();
-    if (!TerraSeedActive() || map <= 5)
+    const bool outside = map == 2;
+    if (!TerraSeedActive() || (map <= 5 && !outside))
         return;
     const char *again = NULL;
     for (int i = 0; i < STAGES; i++) {
         const int *sets = kStage[i].sets;
-        bool due = !TerraFlag(sets[0]);
+        bool due = !TerraFlag(sets[0]) && (!outside || kStage[i].outside);
         for (int k = 0; k < 10 && kStage[i].need[k] && due; k++)
             due = TerraFlag(kStage[i].need[k]);
         if (!due)
             continue;
         const bool here = !strcmp(TerraPlaceAreaOf(map), kStage[i].town);
-        if (here && TerraBoxFreeFrames() < FREE_FRAMES)
+        if (here && (kStage[i].outside || TerraBoxFreeFrames() < FREE_FRAMES))
             continue;
         for (int k = 0; k < 3 && sets[k]; k++)
             TerraSetFlag(sets[k], true);

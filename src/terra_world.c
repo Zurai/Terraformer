@@ -42,7 +42,7 @@ static unsigned s_hidden;
 #define CHANGE_MAX    256
 #define CHANGE_NO_MAP 0x7FFE
 
-static struct { uint8 *entry; uint8 map, continent; } s_change[CHANGE_MAX];
+static struct { uint8 *entry; uint8 map, continent, y; } s_change[CHANGE_MAX];
 static int s_changes;
 
 /* Some lie on tiles that are sea until then: up to two off the coast. */
@@ -71,6 +71,7 @@ static void ChangesFind(void)
                 continue;
             s_change[s_changes].entry = e;
             s_change[s_changes].map = e[0];
+            s_change[s_changes].y = (uint8)y;
             s_change[s_changes++].continent = (uint8)ContinentNear(e[8], y, e[6] + 1);
         }
     }
@@ -657,5 +658,15 @@ unsigned TerraWorldSunk(void)
 
 const unsigned char *TerraWorldTiles(void)
 {
-    return s_original;
+    static uint8 now[WORLD_TILES];
+    memcpy(now, s_original, sizeof now);
+    for (int i = 0; i < s_changes; i++) {
+        const uint8 *e = s_change[i].entry;
+        if (s_change[i].map != 2 || !TerraFlag(0x400 + ((e[2] | e[3] << 8) & 0xFFF)))
+            continue;
+        const uint8 *tiles = RomPtr(CHANGE_BANK + (unsigned)(e[4] | e[5] << 8));
+        for (int k = 0; k <= e[6]; k++)
+            now[Tile(e[8] + k, s_change[i].y)] = tiles[k];
+    }
+    return now;
 }

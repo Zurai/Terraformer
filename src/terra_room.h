@@ -18,7 +18,10 @@
  *   $08 control       go to, call, return, skip ... on a flag
  *   $04 $02 $01       nothing that is seen; $00 the end
  * flags: 1 = BG1, 2 = BG2. ptr counts from the bank of the script. $99:C57A has the
- * part of the map that the camera shows.
+ * part of the map that the camera shows. Which layer is see-through is in the
+ * second byte of the map's head (pointers at $82:8000, else $83:8000), a number of
+ * the list at $99:C2AE: main screen, sub screen, $2130, $2131, ..., bit 7: BG1 and
+ * BG2 change places.
  *
  * What the game adds later is missing: animated tiles, open doors, objects.
  */
@@ -27,6 +30,7 @@ struct TerraRoom {
     int w = 0, h = 0;               /* in tiles of 16 pixels */
     int left = 0, top = 0;          /* the tile of the map in the corner */
     std::vector<uint32_t> px;       /* R G B A, 16 w x 16 h */
+    std::vector<uint32_t> bare;     /* the same without light, to compare tiles */
 };
 
 /* all: also what the camera does not show. False: this map cannot be drawn. */

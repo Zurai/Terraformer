@@ -12,9 +12,11 @@
  *               or size and a ptr3; or $FFFF: they are there already
  *
  * The parts name their tiles by number, so an enemy works only where its
- * tiles go where they always go. The packed frames go one after the other to
- * $7E:7000, the room's map lies behind them: a room must load each record only
- * once (PutRecords), or its map breaks.
+ * tiles go where they always go: a room can have up to four kinds whose tiles
+ * and palettes are apart. Each enemy draws one of these by itself. The packed
+ * frames go one after the other to $7E:7000, the room's map lies behind them,
+ * so a room must load each record only once. The game shares one only with the
+ * enemy right before; TerraEnemyLoad below lets any later one have it.
  */
 
 #include "terra_enemy.h"
@@ -24,6 +26,8 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "mod_hook.h"
+#include "terra_seed.h"
 #include "types.h"
 
 #define TABLE_A     0x828000u   /* lists of objects, by map */
@@ -41,7 +45,6 @@ typedef struct Enemy {
     uint32 at;          /* the entry */
     uint32 record;      /* its sprite record, its own or of one before */
     uint32 shows;       /* the record it shows now */
-    int before;         /* the enemy before it whose record it could share, or -1 */
     int map, type;
     uint8 vanilla[7];   /* argument, script, sprite record as the entry has them */
 } Enemy;
@@ -88,6 +91,10 @@ static bool Fights(int type)
     return type != 0x05 && type != 0x12 && type != 0x30 && !IsBoss(type);
 }
 
+/* Those that never show up away from home: $15 (Zue) and $29 (Norfest) stay
+ * hidden in any other room, but it counts them, and its door would never open. */
+static bool Travels(int type) { return type != 0x15 && type != 0x29; }
+
 /* Entries with six bytes more: $FF has a script and a number there (what the
  * enemy leaves, once?), that stays with the new one. $C0 is something else. */
 static bool Movable(const Enemy *e)
@@ -106,7 +113,6 @@ static void ReadList(int map, uint32 table, uint32 first)
     while (done < works) {
         uint32 a = work[done++];
         uint32 record = 0;
-        int before = -1;
         for (int guard = 0; guard < 128; guard++) {
             const int t = *RomPtr(a);
             if (t == 0xFF)
@@ -141,7 +147,6 @@ static void ReadList(int map, uint32 table, uint32 first)
                         Enemy *e = &s_enemy[s_count++];
                         e->at = a;
                         e->record = e->shows = record;
-                        e->before = before;
                         e->map = map;
                         e->type = type;
                         memcpy(e->vanilla, RomPtr(a + 3), 7);
@@ -156,8 +161,6 @@ static void ReadList(int map, uint32 table, uint32 first)
                         s_others[map] += FrameBytes(own);
                     }
                 }
-                if (own || me >= 0)     /* others leave what is loaded alone */
-                    before = me;
             }
             a += (uint32)n;
         }
@@ -211,20 +214,18 @@ static void Become(int i, int type)
     s_enemy[i].shows = like->record;
 }
 
-/* The records into the entries. A room loads a record for each entry that
- * names one, and has little room for that, so an enemy that shows the same as
- * the one before names none (0), as in the original. */
-static void PutRecords(void)
+/* The records into the entries of a map. The original names none (0) for what
+ * the enemy before has; with others in between that would be a wrong one. */
+static void PutRecords(int map)
 {
     for (int i = 0; i < s_count; i++) {
-        const Enemy *e = &s_enemy[i], *b = e->before >= 0 ? &s_enemy[e->before] : NULL;
-        if (e->shows == e->record && (!b || b->shows == b->record))
+        const Enemy *e = &s_enemy[i];
+        if (e->map != map)
             continue;
-        const uint32 v = b && b->shows == e->shows ? 0 : e->shows;
         uint8 *p = RomPtr(e->at) + 7;
-        p[0] = (uint8)v;
-        p[1] = (uint8)(v >> 8);
-        p[2] = (uint8)(v >> 16);
+        p[0] = (uint8)e->shows;
+        p[1] = (uint8)(e->shows >> 8);
+        p[2] = (uint8)(e->shows >> 16);
     }
 }
 
@@ -283,85 +284,46 @@ static bool FitsStaying(int map, int type)
     return true;
 }
 
-/* The record an enemy shows with this plan. */
-static uint32 Shown(const Enemy *e, const int *from, const int *to, int n)
+/* What a map has to unpack in any case: other objects and enemies that stay. */
+static int FramesStaying(int map)
 {
-    if (Movable(e))
-        for (int j = 0; j < n; j++)
-            if (from[j] == e->type)
-                return ModelOf(to[j]);
-    return e->record;
-}
-
-/* Whether the frames of all the map loads fit before the room's map; one byte
- * more and the map breaks. Loads as PutRecords writes them. */
-static bool FramesFit(int map, const int *from, const int *to, int n)
-{
-    int sum = s_others[map];
-    for (int i = 0; i < s_count; i++) {
-        const Enemy *e = &s_enemy[i], *b = e->before >= 0 ? &s_enemy[e->before] : NULL;
-        if (e->map != map)
-            continue;
-        const uint32 now = Shown(e, from, to, n), last = b ? Shown(b, from, to, n) : 0;
-        const bool same = now == e->record && (!b || last == b->record);
-        const uint32 own = e->vanilla[4] | e->vanilla[5] << 8 | (uint32)e->vanilla[6] << 16;
-        if (same ? own != 0 : last != now)
-            sum += FrameBytes(now);
-    }
-    return sum <= FRAMES_ROOM;
-}
-
-/* One draw for a map: each type becomes one that fits beside the others; when
- * none does, the first again. */
-static void Draw(unsigned *rng, int map, const int *pool, int k, int *from, int *to, int *n)
-{
-    unsigned x = *rng;
-    *n = 0;
+    uint32 seen[16];
+    int n = 0, sum = s_others[map];
     for (int i = 0; i < s_count; i++) {
         const Enemy *e = &s_enemy[i];
-        if (e->map != map || !Movable(e))
+        bool known = e->map != map || Movable(e);
+        for (int k = 0; k < n && !known; k++)
+            known = seen[k] == e->record;
+        if (known || n == 16)
             continue;
-        bool known = false;
-        for (int j = 0; j < *n && !known; j++)
-            known = from[j] == e->type;
-        if (known || *n == 8)
-            continue;
-        int pick = 0;
-        for (int tries = 0; tries < 24 && !pick; tries++) {
-            const int t = pool[Next(&x) % (unsigned)k];
-            bool fits = true;
-            for (int j = 0; j < *n && fits; j++)
-                fits = t == to[j] || Apart(ModelOf(t), ModelOf(to[j]));
-            if (fits)
-                pick = t;
-        }
-        from[*n] = e->type;
-        to[*n] = pick ? pick : *n ? to[0] : pool[Next(&x) % (unsigned)k];
-        (*n)++;
+        seen[n++] = e->record;
+        sum += FrameBytes(e->record);
     }
-    *rng = x;
+    return sum;
 }
 
-/* What the types of one map become, for "all:<seed>": the first draw whose
- * frames fit. None (n = 0): the map stays as it is. */
-static void Plan(unsigned seed, int map, int *from, int *to, int *n)
+/* The kinds of a map, for "all:<seed>": as many as go together, up to KINDS.
+ * None: the map stays as it is. */
+#define KINDS 4
+static int Plan(unsigned *rng, int map, int *kind)
 {
-    int pool[TYPES], k = 0;
-    *n = 0;
+    int pool[TYPES], k = 0, n = 0;
     for (int t = 1; t < TYPES; t++)
-        if (s_like[t] && Fights(t) && FitsStaying(map, t))
+        if (s_like[t] && Fights(t) && Travels(t) && FitsStaying(map, t))
             pool[k++] = t;
-    if (!k)
-        return;
-    unsigned x = seed * 2654435761u ^ (unsigned)map * 40503u | 1u;
-    for (int i = 0; i < 4; i++)
-        Next(&x);
-    for (int tries = 0; tries < 100; tries++) {
-        Draw(&x, map, pool, k, from, to, n);
-        if (FramesFit(map, from, to, *n))
-            return;
+    int room = FRAMES_ROOM - FramesStaying(map);
+    while (k && n < KINDS) {
+        const int at = (int)(Next(rng) % (unsigned)k), t = pool[at];
+        pool[at] = pool[--k];
+        bool fits = FrameBytes(ModelOf(t)) <= room;
+        for (int j = 0; j < n && fits; j++)
+            fits = Apart(ModelOf(t), ModelOf(kind[j]));
+        if (!fits)
+            continue;
+        room -= FrameBytes(ModelOf(t));
+        kind[n++] = t;
     }
-    *n = 0;
+    return n;
 }
 
 /* "<map>:<type>,...": every enemy of the map becomes that type (for tests). */
@@ -382,75 +344,171 @@ static int ByMap(const char *spec, int map)
 
 static void Apply(const char *spec)
 {
-    const bool all = !strncmp(spec, "all:", 4);
+    const bool all = !strncmp(spec, "all:", 4), list = getenv("TERRA_ENEMY_LIST") != NULL;
     const unsigned seed = all ? (unsigned)strtoul(spec + 4, NULL, 10) : 0;
-    int from[8], to[8], n = 0, map = -1, swapped = 0;
-    for (int i = 0; i < s_count; i++) {
-        const Enemy *e = &s_enemy[i];
-        if (!Movable(e))
+    int swapped = 0;
+    static bool done[MAPS];
+    memset(done, 0, sizeof done);
+    for (int first = 0; first < s_count; first++) {
+        const int map = s_enemy[first].map;
+        if (done[map])
             continue;
-        if (all && e->map != map) {
-            map = e->map;
-            Plan(seed, map, from, to, &n);
-            if (getenv("TERRA_ENEMY_LIST")) {
-                fprintf(stderr, "[terra] enemizer map %d:", map);
-                for (int j = 0; j < n; j++)
-                    fprintf(stderr, " %02X>%02X", from[j], to[j]);
-                fputc('\n', stderr);
+        done[map] = true;
+        int kind[KINDS], n, here = 0;
+        unsigned x = (seed * 2654435761u ^ (unsigned)map * 40503u) | 1u;
+        for (int i = 0; i < 4; i++)
+            Next(&x);
+        if (all)
+            n = Plan(&x, map, kind);
+        else
+            n = (kind[0] = ByMap(spec, map)) != 0;
+        if (!n)
+            continue;
+        /* Everyone for themselves, but none of the kinds comes again before the
+         * others have been there: two enemies are never the same if they need not be. */
+        int deck[KINDS], left = 0;
+        for (int i = first; i < s_count; i++) {
+            if (s_enemy[i].map != map || !Movable(&s_enemy[i]))
+                continue;
+            if (!left)
+                for (; left < n; left++)
+                    deck[left] = kind[left];
+            const int at = (int)(Next(&x) % (unsigned)left), t = deck[at];
+            deck[at] = deck[--left];
+            if (list)
+                {
+                if (!here)
+                    fprintf(stderr, "[terra] enemizer map %d:", map);
+                fprintf(stderr, " %02X>%02X", s_enemy[i].type, t);
             }
+            Become(i, t);
+            here++;
         }
-        int type = 0;
-        if (all) {
-            for (int j = 0; j < n; j++)
-                if (from[j] == e->type)
-                    type = to[j];
-        } else {
-            type = ByMap(spec, e->map);
-        }
-        if (type) {
-            Become(i, type);
-            swapped++;
-        }
+        if (list && here)
+            fputc('\n', stderr);
+        if (here)
+            PutRecords(map);
+        swapped += here;
     }
-    PutRecords();
     fprintf(stderr, "[terra] enemizer: %d enemies in the lists, %d swapped (%s)\n", s_count, swapped, spec);
     fflush(stderr);
 }
 
-void TerraEnemySet(const char *spec)
+/* ---- a record that is loaded already -------------------------------------
+ *
+ *   $80:FA65  the pointer to a record is in $66/$68, 0: as the one before
+ *   $80:FA63  it is loaded
+ *
+ * What the next enemy without a record of its own takes over: where the frames
+ * and the parts are ($BF, $48), the palette or the like ($46) and the type ($4A).
+ * $BD counts the frames, it is 0 as a room begins to load. Used only while that
+ * goes on, a few frames: enemies that come later load theirs as ever. */
+static struct { uint32 record; uint16 has[4]; } s_loaded[32];
+static int s_loads;
+static uint32 s_loading;
+static bool s_swapped;
+static const uint8 kHas[4] = {0xBF, 0x48, 0x46, 0x4A};
+
+static uint8 *Direct(CpuState *cpu, int at) { return cpu->ram + (uint16)(cpu->D + at); }
+static uint16 Get(CpuState *cpu, int at) { return (uint16)(Direct(cpu, at)[0] | Direct(cpu, at)[1] << 8); }
+static void Set(CpuState *cpu, int at, uint16 v)
 {
-    static bool read;
-    const bool any = spec && *spec;
-    if (!read && !any)
-        return;
-    if (!read) {
-        ReadAll();
-        ChooseModels();
-        read = true;
+    Direct(cpu, at)[0] = (uint8)v;
+    Direct(cpu, at)[1] = (uint8)(v >> 8);
+}
+
+uint32 TerraEnemyLoad(CpuState *cpu, uint32 pc24)
+{
+    static int last;
+    (void)pc24;
+    if (!Get(cpu, 0xBD) || snes_frame_counter - last > 60 || snes_frame_counter < last)
+        s_loads = 0;
+    last = snes_frame_counter;
+    const uint32 record = Get(cpu, 0x66) | (uint32)(Get(cpu, 0x68) & 0xFF) << 16;
+    s_loading = Get(cpu, 0x66) ? record : 0;
+    for (int i = 0; s_loading && i < s_loads; i++)
+        if (s_loaded[i].record == record) {
+            for (int k = 0; k < 4; k++)
+                Set(cpu, kHas[k], s_loaded[i].has[k]);
+            Set(cpu, 0x66, 0);
+            s_loading = 0;
+        }
+    return 0;
+}
+
+uint32 TerraEnemyLoaded(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    if (s_loading && s_loads < (int)(sizeof s_loaded / sizeof s_loaded[0])) {
+        s_loaded[s_loads].record = s_loading;
+        for (int k = 0; k < 4; k++)
+            s_loaded[s_loads].has[k] = Get(cpu, kHas[k]);
+        s_loads++;
     }
-    for (int i = 0; i < s_count; i++) {     /* all that Become and PutRecords change */
+    s_loading = 0;
+    return 0;
+}
+
+/* ---- which ones ------------------------------------------------------------ */
+
+bool g_terra_enemies;
+static bool s_testing, s_stale = true;
+static char s_test[64], s_now[64];
+
+static void Restore(void)
+{
+    for (int i = 0; i < s_count; i++)       /* all that Become and PutRecords change */
         memcpy(RomPtr(s_enemy[i].at) + 3, s_enemy[i].vanilla, 7);
-        s_enemy[i].shows = s_enemy[i].record;
-    }
-    if (any)
-        Apply(spec);
+    s_count = 0;
+}
+
+void TerraEnemyReset(void)
+{
+    Restore();
+    s_stale = true;
+}
+
+void TerraEnemyTest(const char *spec)
+{
+    s_testing = spec && strcmp(spec, "menu");
+    snprintf(s_test, sizeof s_test, "%s", spec && strcmp(spec, "-") ? spec : "");
 }
 
 void TerraEnemyPoll(void)
 {
-    static bool done;
-    if (done)
+    char want[sizeof s_now] = "";
+    const char *dev = getenv("TERRA_ENEMY_SWAP");
+    if (s_testing)
+        snprintf(want, sizeof want, "%s", s_test);
+    else if (dev && *dev)
+        snprintf(want, sizeof want, "%s", dev);
+    else if (g_terra_enemies)
+        snprintf(want, sizeof want, "all:%u", (unsigned)TerraSeedId());
+    if (!s_stale && !strcmp(want, s_now))
         return;
-    done = true;
-    const char *spec = getenv("TERRA_ENEMY_SWAP");
-    if (!spec || !*spec)
+    s_stale = false;
+    snprintf(s_now, sizeof s_now, "%s", want);
+    Restore();
+    if ((want[0] != 0) != s_swapped) {
+        s_swapped = want[0] != 0;
+        s_loads = 0;
+        snes_mod_hook_arm(0x80FA65u, s_swapped);
+        snes_mod_hook_arm(0x80FA63u, s_swapped);
+    }
+    if (!s_swapped)
         return;
-    TerraEnemySet(spec);
-    if (getenv("TERRA_ENEMY_LIST")) {
+    memset(s_others, 0, sizeof s_others);
+    memset(s_like, 0, sizeof s_like);
+    ReadAll();
+    ChooseModels();
+    static bool listed;
+    if (getenv("TERRA_ENEMY_LIST") && !listed) {
         FILE *f = fopen("enemies.txt", "w");
         for (int i = 0; f && i < s_count; i++)
             fprintf(f, "%d %06X %02X %06X\n", s_enemy[i].map, s_enemy[i].at, s_enemy[i].type, s_enemy[i].record);
         if (f)
             fclose(f);
+        listed = true;
     }
+    Apply(want);
 }

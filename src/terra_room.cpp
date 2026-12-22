@@ -13,6 +13,7 @@ extern "C" {
 namespace {
 
 const uint32_t kScripts = 0x86959C, kParts = 0x86A28C, kShown = 0x99C57A;
+const uint32_t kHeads[2] = {0x828000, 0x838000}, kScreens = 0x99C2AE;
 enum { TILE = 16, PAGE = 16, TILES = 0x1000, VRAM = 0x10000 };
 
 /* The ROM in one piece, whatever bank the address is in. */
@@ -155,15 +156,46 @@ bool Load(int map, Loaded *out)
     return false;
 }
 
-/* The half of a layer that is behind (0) or in front (1). */
-void Draw(const Loaded &from, const Layer &layer, int front, TerraRoom *out)
+/* How the game puts the two layers together, by the byte in the head of the map. */
+struct Screen {
+    int main = 3, sub = 0;          /* BG1 and BG2 of the console: bits 0 and 1 */
+    int math = 0;                   /* bit 7: subtract, bit 6: half; 0-5: what takes part */
+    bool swap = false;              /* its BG1 is the script's BG2 */
+};
+
+Screen ScreenOf(int map)
+{
+    Screen out;
+    for (uint32_t heads : kHeads) {
+        const int at = W(heads + 2 * (uint32_t)map);
+        if (!at)
+            continue;
+        const uint32_t head = (heads & 0xFF0000u) | (uint32_t)at;
+        if (B(head) == 0xFF)
+            break;
+        const int entry = W(kScreens + 2 * (uint32_t)(B(head + 1) & 0x3F));
+        const uint32_t from = (kScreens & 0xFF0000u) | (uint32_t)entry;
+        if (!entry || !(B(from) & 3))   /* both off until a scene wants them */
+            break;
+        out.main = B(from) & 3;
+        out.sub = B(from + 2) & 2 ? B(from + 1) & 3 : 0;
+        out.math = B(from + 3);
+        out.swap = B(from + 5) & 0x80;
+        break;
+    }
+    return out;
+}
+
+/* The half of a layer that is behind (0) or in front (1), in colors with mark. */
+void Draw(const Loaded &from, const Layer &layer, int front, uint32_t mark, const TerraRoom &room,
+          std::vector<uint32_t> *out)
 {
     if (!layer.w)
         return;
     const int across = layer.w * PAGE, down = layer.h * PAGE;
-    for (int ty = 0; ty < out->h; ty++)
-        for (int tx = 0; tx < out->w; tx++) {
-            const size_t at = (size_t)((ty + out->top) % down * across + (tx + out->left) % across) * 2;
+    for (int ty = 0; ty < room.h; ty++)
+        for (int tx = 0; tx < room.w; tx++) {
+            const size_t at = (size_t)((ty + room.top) % down * across + (tx + room.left) % across) * 2;
             const size_t tile = (size_t)((layer.map[at] | layer.map[at + 1] << 8) & 0x1FF) * 8;
             for (int part = 0; part < 4; part++) {
                 const int word = layer.tiles[tile + part * 2] | layer.tiles[tile + part * 2 + 1] << 8;
@@ -171,15 +203,15 @@ void Draw(const Loaded &from, const Layer &layer, int front, TerraRoom *out)
                     continue;
                 const uint8_t *chars = &from.vram[(size_t)(word & 0x3FF) * 32];
                 const uint32_t *color = &from.color[(word >> 10 & 7) * 16];
-                uint32_t *to = &out->px[(size_t)(ty * TILE + (part >> 1) * 8) * out->w * TILE + tx * TILE + (part & 1) * 8];
-                for (int y = 0; y < 8; y++, to += out->w * TILE) {
+                uint32_t *to = &(*out)[(size_t)(ty * TILE + (part >> 1) * 8) * room.w * TILE + tx * TILE + (part & 1) * 8];
+                for (int y = 0; y < 8; y++, to += room.w * TILE) {
                     const uint8_t *row = chars + 2 * (word & 0x8000 ? 7 - y : y);
                     for (int x = 0; x < 8; x++) {
                         const int bit = word & 0x4000 ? x : 7 - x;
                         const int c = (row[0] >> bit & 1) | (row[1] >> bit & 1) << 1 | (row[16] >> bit & 1) << 2 |
                                       (row[17] >> bit & 1) << 3;
                         if (c)
-                            to[x] = color[c];
+                            to[x] = (color[c] & 0xFFFFFFu) | mark << 24;
                     }
                 }
             }
@@ -204,9 +236,32 @@ bool TerraRoomDraw(int map, bool all, TerraRoom *out)
         out->w = std::min(std::max(x >> 4, 1) * PAGE, out->w - out->left);
         out->h = std::min(std::max(y >> 4, 1) * PAGE, out->h - out->top);
     }
-    out->px.assign((size_t)out->w * out->h * TILE * TILE, 0xFF000000u);
+    const Screen screen = ScreenOf(map);
+    const size_t size = (size_t)out->w * out->h * TILE * TILE;
+    enum { BACKDROP = 5 };
+    std::vector<uint32_t> below(size, 0);
+    out->px.assign(size, (uint32_t)BACKDROP << 24);
     for (int front = 0; front < 2; front++)
-        for (int k = 1; k >= 0; k--)
-            Draw(from, from.layer[k], front, out);
+        for (int k = 1; k >= 0; k--) {
+            const Layer &layer = from.layer[screen.swap ? 1 - k : k];
+            if (screen.main >> k & 1)
+                Draw(from, layer, front, (uint32_t)k, *out, &out->px);
+            if (screen.sub >> k & 1)
+                Draw(from, layer, front, 0xFF, *out, &below);
+        }
+    out->bare = out->px;
+    /* Light is added as in the game. Shadow is left out: this is a map. */
+    for (size_t i = 0; i < size; i++) {
+        uint32_t &c = out->px[i];
+        if (below[i] && !(screen.math & 0x80) && screen.math >> (c >> 24) & 1) {
+            uint32_t sum = 0;
+            for (int shift = 0; shift < 24; shift += 8) {
+                const uint32_t v = (c >> shift & 255) + (below[i] >> shift & 255);
+                sum |= std::min(screen.math & 0x40 ? v / 2 : v, 255u) << shift;
+            }
+            c = sum;
+        }
+        c |= 0xFF000000u;
+    }
     return true;
 }

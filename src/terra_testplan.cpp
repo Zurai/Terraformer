@@ -290,7 +290,7 @@ bool TestPlanPoll(void)
             snes_osd_push("Your own game does not load. It is still in testplan/play/own.sav", 8000);
             return false;
         }
-        TerraEnemySet(std::getenv("TERRA_ENEMY_SWAP"));
+        TerraEnemyTest(nullptr);
         s_current.clear();
         snes_osd_push("Back in your own game", 3000);
         return true;
@@ -310,7 +310,7 @@ bool TestPlanPoll(void)
         snes_osd_push(("Test " + id + ": the save state does not load").c_str(), 5000);
         return false;
     }
-    TerraEnemySet(t->enemies.c_str());
+    TerraEnemyTest(t->enemies.c_str());
     s_current = id;
     RtlWriteSram();             /* the tests' battery save is this one's */
     snes_osd_push(("Test " + id + " loaded").c_str(), 3000);
