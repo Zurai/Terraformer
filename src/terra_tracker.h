@@ -59,6 +59,7 @@ struct TrackerSettings {
     bool best_gear = false;         /* of weapons and armor just the best in the pack */
     bool map = false;               /* the map tracker's window is open (terra_maptracker.h) */
     bool map_follow = true;         /* it shows the world Ark gets to */
+    bool map_inside = true;         /* ... and the area he goes into */
     bool map_names = true;
     bool map_red = true;            /* boxes with nothing in reach are shown */
     bool map_done = true;           /* boxes with nothing left stay, in gray */
