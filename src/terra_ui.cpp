@@ -1211,6 +1211,8 @@ void MapTrackerPage()
     const bool columns = BeginColumns(2);
     changed |= Check("Follow Ark", &g_tracker.map_follow, "Changes to the Underworld or the overworld when he gets there.");
     changed |= Check("Names on the map", &g_tracker.map_names, "Where there is room; closer up there are more.");
+    changed |= Check("Underworld as large as the overworld", &g_tracker.map_wide,
+                     "Both on the same scale, with lava around the Underworld: the window can stay the same for a stream overlay.");
     NextColumn(columns);
     changed |= Check("Boxes with nothing in reach", &g_tracker.map_red, "In red. Off: they appear as soon as something there is in reach.");
     changed |= Check("Boxes with nothing left", &g_tracker.map_done, "In gray.");
