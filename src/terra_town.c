@@ -6,9 +6,11 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_box.h"
 #include "terra_gear.h"
 #include "terra_maps.h"
 #include "terra_msg.h"
+#include "terra_places.h"
 #include "terra_rock.h"
 #include "terra_seed.h"
 #include "terra_state.h"
@@ -539,6 +541,60 @@ uint32_t TerraTownGiftSite(uint32_t site)
     return s_on && site == s_clothes_site ? CLOTHES_SITE : site;
 }
 
+/* The script at $D4:FC86 lets a town grow only as Ark leaves one of its maps
+ * for the world map, a good way off. Ours lets it grow at once: away from the
+ * town right away, in it once Ark may walk again, and then he comes into the
+ * grown town again from the world map. The fire of Nirlake keeps its own way. */
+static const struct { const char *town; int need[10], sets[3]; } kStage[] = {
+    {"Loire", {0x081}, {0x406, 0x078}},
+    {"Loire", {0x20F, 0x0D9, 0x0DC, 0x0E3, 0x2A5}, {0x407, 0x2BD, 0x079}},
+    {"Litz", {0x20E, 0x0B6, 0x09D}, {0x415}},
+    {"Freedom", {0x09B, 0x209, 0x09C}, {0x404}},
+    {"Freedom", {0x20F, 0x22A, 0x0B5}, {0x405}},
+    {"Nirlake", {0x20F, 0x210, 0x211, 0x212, 0x213, 0x214, 0x215, 0x216, 0x217, 0x218}, {0x0EC, 0x414}},
+    {"Suncoast", {0x20F, 0x20D, 0x20B, 0x250, 0x251, 0x252}, {0x416}},
+};
+#define STAGES (int)(sizeof kStage / sizeof kStage[0])
+#define FREE_FRAMES 30
+
+static const char *s_growing;
+static bool InGrowing(int map)
+{
+    return !strcmp(TerraPlaceAreaOf(map), s_growing);
+}
+
+static void GrowNow(void)
+{
+    const int map = TerraMapsCurrent();
+    if (!TerraSeedActive() || map <= 5)
+        return;
+    const char *again = NULL;
+    for (int i = 0; i < STAGES; i++) {
+        const int *sets = kStage[i].sets;
+        bool due = !TerraFlag(sets[0]);
+        for (int k = 0; k < 10 && kStage[i].need[k] && due; k++)
+            due = TerraFlag(kStage[i].need[k]);
+        if (!due)
+            continue;
+        const bool here = !strcmp(TerraPlaceAreaOf(map), kStage[i].town);
+        if (here && TerraBoxFreeFrames() < FREE_FRAMES)
+            continue;
+        for (int k = 0; k < 3 && sets[k]; k++)
+            TerraSetFlag(sets[k], true);
+        fprintf(stderr, "[terra] %s grows%s\n", kStage[i].town, here ? ", Ark is there" : "");
+        fflush(stderr);
+        if (here)
+            again = kStage[i].town;
+    }
+    if (!again)
+        return;
+    /* The grown town is a map of its own: in again from the world map. */
+    s_growing = again;
+    if (!TerraMapsEnterAgain(InGrowing))
+        TerraMapsWarpToAt(map, g_ram[0x966] | g_ram[0x967] << 8, g_ram[0x968] | g_ram[0x969] << 8,
+                          g_ram[0x0484], g_ram[0x0490]);
+}
+
 void TerraTownPoll(void)
 {
     uint16 item;
@@ -559,6 +615,7 @@ void TerraTownPoll(void)
      * Else a woman next to it speaks of him. */
     if (TerraSeedActive() && !TerraFlag(0x09A))
         TerraSetFlag(0x09A, true);
+    GrowNow();
     if (!s_on)
         return;
     for (int i = 0; i < PAYS; i++)

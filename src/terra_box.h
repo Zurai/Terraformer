@@ -26,6 +26,8 @@ void TerraBoxTowerCode(int tower, const unsigned char *jump, unsigned char *out_
 void TerraBoxTowerText(const char *text);
 
 void TerraBoxPoll(void);
+/* How many frames Ark has been free to walk: no text, no scene, no map change. */
+int TerraBoxFreeFrames(void);
 
 #ifdef __cplusplus
 }
