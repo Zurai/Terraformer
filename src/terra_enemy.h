@@ -18,6 +18,9 @@ extern "C" {
 
 /* Once per frame. */
 void TerraEnemyPoll(void);
+/* The enemies as this spec says instead, "" = the original ones. Counts from the
+ * next room on (the tests of terra_testplan.h). */
+void TerraEnemySet(const char *spec);
 
 #ifdef __cplusplus
 }
