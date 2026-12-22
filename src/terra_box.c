@@ -122,6 +122,11 @@ static void Pop(void)
     s_wait = 0;
 }
 
+int TerraBoxFreeFrames(void)
+{
+    return s_free;
+}
+
 void TerraBoxPoll(void)
 {
     const int map = TerraMapsCurrent();

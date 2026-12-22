@@ -205,6 +205,31 @@ void TerraMapsWarpToAt(int map, int x, int y, int dir, int b490)
     s_warp.pending = 1;
 }
 
+bool TerraMapsEnterAgain(bool (*mine)(int map))
+{
+    const int list = RomW(EXIT_TABLE + 2u * 2u);    /* the world map's exits */
+    if (list < 0x8000)
+        return false;
+    uint32 a = 0x810000u | (uint32)list;
+    for (int i = 0; i < 64 && *RomPtr(a) != 0xFF; i++, a += 12) {
+        const int dest = RomW(a + 4);
+        if (dest < 0x8000)
+            continue;
+        const bool inverse = (*RomPtr(a + 6) & 0x80) != 0;
+        uint32 pick = 0;
+        for (uint32 c = 0x810000u | (uint32)dest, k = 0; k < 32 && RomW(c) != 0xFFFF && !pick; k++, c += 10) {
+            const int flag = RomW(c);
+            if (flag == 0 || TerraFlag(flag) != inverse)
+                pick = c;
+        }
+        if (!pick || !mine(RomW(pick + 2)))
+            continue;
+        TerraMapsWarpToAt(RomW(pick + 2), RomW(pick + 6), RomW(pick + 8), *RomPtr(pick + 4), *RomPtr(pick + 5));
+        return true;
+    }
+    return false;
+}
+
 static void ApplyWarp(void)
 {
     s_warp.pending = 0;
