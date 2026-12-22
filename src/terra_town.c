@@ -1,5 +1,6 @@
 /* Towns that grow, see terra_town.h. */
 
+#include "terra_enemy.h"
 #include "terra_town.h"
 
 #include <stdio.h>
@@ -535,6 +536,7 @@ static bool PatchIn(void)
 void TerraTownInit(void)
 {
     const bool was = s_on;
+    TerraEnemyReset();          /* PutRocks moves lists of objects */
     PutBack();
     s_on = TerraSeedEventCount() > 0 && PatchIn();
     PutRocks();

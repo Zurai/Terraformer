@@ -93,6 +93,7 @@ extern "C" {
 #include "terra_shop.h"
 #include "terra_story.h"
 #include "terra_revive.h"
+#include "terra_enemy.h"
 #include "terra_gear.h"
 #include "terra_msg.h"
 #include "terra_quest.h"
@@ -199,6 +200,8 @@ void SaveSettings()
         "SaveAndQuit = %d\n"
         "QuitToStart = %d\n"
         "LessSlowdown = %d\n"
+        "# Experimental: other enemies, drawn from the number of the seed\n"
+        "RandomEnemies = %d\n"
         "\n"
         "[Menu]\n"
         "PauseWhileOpen = %d\n"
@@ -216,7 +219,7 @@ void SaveSettings()
         kMusicKeys[s_settings.music], (unsigned)s_settings.music_number,
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
         s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0,
-        s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
+        s_settings.less_slowdown ? 1 : 0, g_terra_enemies ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
         PadKeyOrDash(TERRA_PADKEY_MENU), PadKeyOrDash(TERRA_PADKEY_STATES), PadKeyOrDash(TERRA_PADKEY_BUG));
     TerraKeySettingsWrite(f);
@@ -266,6 +269,7 @@ void LoadSettings()
         else if (!std::strcmp(key, "SaveAndQuit"))    s_settings.save_and_quit = value != 0;
         else if (!std::strcmp(key, "QuitToStart"))    s_settings.quit_to_start = value != 0;
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
+        else if (!std::strcmp(key, "RandomEnemies"))  g_terra_enemies = value != 0;
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
         else if (!std::strcmp(key, "Messages")) {
             for (int i = 0; i < TERRA_MSG_MODES; i++)
@@ -1258,6 +1262,15 @@ void ItemTrackerPage()
         SaveSettings();
 }
 
+void EnemizerPage()
+{
+    if (Check("Random enemies", &g_terra_enemies,
+              "The enemizer: every enemy becomes another one, each by itself. The same seed always has the same enemies."))
+        SaveSettings();
+    Note("Experimental. Counts from the next room on, also in a game that has begun, and can be switched off at any time.\n"
+         "Bosses stay as they are. A room can have up to four kinds of enemies.");
+}
+
 /* ── Controls ──────────────────────────────────────────────────────────── */
 
 enum { WAIT_NONE, WAIT_KEY, WAIT_PAD, WAIT_PADKEY, WAIT_HOTKEY };
@@ -1629,6 +1642,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
     {"Randomizer", "Location tracker", "Randomizer > Location tracker", LocationTrackerPage},
     {"Randomizer", "Map tracker", "Randomizer > Map tracker", MapTrackerPage},
     {"Randomizer", "Item tracker", "Randomizer > Item tracker", ItemTrackerPage},
+    {"Randomizer", "Enemizer", "Randomizer > Enemizer", EnemizerPage},
     {"Dev Tools", "Map and warp", "Dev Tools > Map and warp", MapPage},
     {"Dev Tools", "Save and seed", "Dev Tools > Save and seed", SavePage},
     {"Dev Tools", "Logs", "Dev Tools > Logs", LogsPage},
@@ -1636,7 +1650,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
-int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 13};     /* the one last seen of each */
+int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 14};     /* the one last seen of each */
 char s_search[48];
 
 void OpenPage(const char *path)
