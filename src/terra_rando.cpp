@@ -2840,6 +2840,128 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     return count;
 }
 
+/* Everything the maps have standing around: script, map and tile. Some have no tile:
+ * -1, or where their script waits for Ark (COP 0C 7F and a box of tiles). */
+struct Actor { int script, map, x, y; };
+
+static std::vector<Actor> Actors()
+{
+    std::vector<Actor> out;
+    for (int m = 0; m < kExitMaps; m++)
+        for (int table : {0x828000, 0x838000}) {
+            const int ptr = W(table + 2 * m);
+            if (!ptr)
+                continue;
+            std::set<int> seen;
+            std::vector<int> work = {(table & 0xFF0000) | (ptr + 2)};
+            for (size_t i = 0; i < work.size(); i++) {
+                int a = work[i];
+                if (!seen.insert(a).second)
+                    continue;
+                for (int step = 0; step < 400; step++) {    /* as in Rocks() */
+                    const int t = B(a);
+                    if (t == 0xFA) {
+                        int n = 2;
+                        while (n < 32 && (W(a - 1 + n) & 0x7000))
+                            n += 2;
+                        work.push_back((a & 0xFF0000) | W(a + 1 + n));
+                        a += 3 + n;
+                    } else if (t == 0xFE || t == 0xFB) {
+                        if (t == 0xFE && B(a + 4) >= 0x80) {
+                            const int script = (W(a + 2) | B(a + 4) << 16) | 0xC00000;
+                            Actor actor = {script, m, -1, -1};
+                            for (int i = script; i < script + 0x18; i++)
+                                if (B(i) == 0x02 && B(i + 1) == 0x0C && B(i + 2) == 0x7F) {
+                                    actor.x = B(i + 3);
+                                    actor.y = B(i + 4);
+                                    break;
+                                }
+                            out.push_back(actor);
+                        }
+                        a += 5;
+                    } else if (t == 0xFD || t < 0x80) {
+                        out.push_back({(W(a + 4) | B(a + 6) << 16) | 0xC00000, m, B(a + 1), B(a + 2)});
+                        a += t == 0xFD ? 7 : (B(a + 3) & 0xC0) == 0xC0 ? 16 : 10;
+                    } else if (t == 0xFC) {
+                        a++;
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+    return out;
+}
+
+extern "C" bool TerraRandoRoomOf(char kind, int key, int n, int *map, int *x, int *y)
+{
+    struct Room { int map, x, y; };
+    static std::map<std::pair<char, int>, std::vector<Room>> rooms;
+    if (rooms.empty() && !s_rom.empty()) {
+        for (const Chest &c : Chests())
+            if (c.flag)
+                rooms[{'c', c.flag}].push_back({c.map, c.x, c.y});
+        for (const Rock &r : Rocks(true))
+            rooms[{'r', r.n}].push_back({r.map, r.x, r.y});
+        for (const auto &c : kSealedChest)
+            rooms[{'c', c.flag}].push_back({kSealedRoom, c.x, c.y});
+        /* where the scenes at the top begin */
+        const Room top[] = {{261, 31, 20}, {268, 24, 15}, {275, 23, 9}, {282, 23, 33}, {291, 8, 12}};
+        for (int t = 1; t <= 5; t++)
+            rooms[{'t', t}].push_back(top[t - 1]);
+        /* the bosses, see terra_revive.h, and the wind */
+        const Room deed[] = {{320, 8, 4}, {333, 15, 24}, {81, 8, 6}, {368, 7, 8}, {395, 8, 4}};
+        for (int e = 1; e <= 5; e++)
+            rooms[{'e', e}].push_back(deed[e - 1]);
+        rooms[{'r', 0x5E}].push_back({189, -1, -1});     /* the castle as the eating contest */
+        for (const Slot &s : Slots())
+            for (int a = 0x99CE26; W(a) < 0x8000; a += 9)
+                if (W(a + 4) == s.list->at)
+                    rooms[{'s', s.n}].push_back({W(a), -1, -1});
+        /* A gift is in the script of the one who gives it: the last that begins before it. */
+        std::vector<Actor> actors = Actors();
+        std::stable_sort(actors.begin(), actors.end(), [](const Actor &a, const Actor &b) { return a.script < b.script; });
+        for (int i = 0; i < kPlaceNames; i++) {
+            const TerraPlaceName &p = kPlaceName[i];
+            if (p.kind != 'g')
+                continue;
+            auto last = std::upper_bound(actors.begin(), actors.end(), p.key,
+                                         [](int site, const Actor &a) { return site < a.script; });
+            if (last == actors.begin() || p.key - (last - 1)->script > 0x200)
+                continue;
+            for (const int script = (last - 1)->script; last != actors.begin() && (last - 1)->script == script; --last)
+                rooms[{'g', p.key}].push_back({(last - 1)->map, (last - 1)->x, (last - 1)->y});
+        }
+    }
+    const auto at = rooms.find({kind, key});
+    if (at == rooms.end() || n < 0 || n >= (int)at->second.size())
+        return false;
+    const Room &room = at->second[n];
+    *map = room.map;
+    *x = room.x;
+    *y = room.y;
+    return true;
+}
+
+extern "C" int TerraRandoExits(int map, TerraRandoExit *out, int max)
+{
+    if (s_rom.empty() || map < 0 || map >= kExitMaps)
+        return 0;
+    int n = 0, door = -1;
+    const Exit *was = nullptr;
+    const std::vector<Exit> all = Exits(map);
+    for (const Exit &e : all) {
+        /* the next one of the same door, or another */
+        if (!was || e.flag < 0 || was->flag <= 0 || e.x != was->x || e.y != was->y || e.w != was->w || e.h != was->h)
+            door++;
+        was = &e;
+        if (n < max)
+            out[n] = {door, e.x, e.y, e.w, e.h, e.dest, e.ax, e.ay, e.flag, e.inverse};
+        n++;
+    }
+    return n;
+}
+
 extern "C" int TerraRandoRockIn(int map)
 {
     static std::map<int, int> rock;

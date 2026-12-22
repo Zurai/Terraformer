@@ -130,6 +130,23 @@ typedef struct TerraRandoCheck {
  * many. *labtower: the way to the airship is free. */
 int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, int max, bool *labtower);
 
+/* The n-th map this place is on (a town has others once it has grown), and the tile
+ * there, -1: somewhere in the room. A gift is where the one stands who gives it. False:
+ * there are no more, or it is not known. */
+bool TerraRandoRoomOf(char kind, int key, int n, int *map, int *x, int *y);
+
+/* The exits of a map as the game has them. One door can lead to several maps: the
+ * first with its flag set (inverse: not set) counts, flag <= 0 always. */
+typedef struct TerraRandoExit {
+    int door;                       /* the same for all of one door */
+    int x, y, w, h;                 /* tiles */
+    int dest, ax, ay;               /* where Ark comes out, pixels */
+    int flag;
+    bool inverse;
+} TerraRandoExit;
+/* -> how many there are, also when they are more than max. */
+int TerraRandoExits(int map, TerraRandoExit *out, int max);
+
 /* Number of the Magirock crystal that stands in this map, -1: none. */
 int TerraRandoRockIn(int map);
 

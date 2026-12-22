@@ -13,6 +13,10 @@
  * click on a check skips it, as in the location tracker. The wheel zooms, the
  * left button drags the map.
  *
+ * Close to the entrance of a dungeon or town the map of that area takes the place of
+ * the world (terra_area.h), with a box on every check; the five towers have a button
+ * for every floor. Further out than all of it, the world is back.
+ *
  * The maps are drawn from the player's ROM, nothing of them is in here:
  *   overworld   tiles as in terra_world.h; their four characters packed at
  *               $F2:CFE0, the characters (Mode 7) packed at $E8:8000, colors
