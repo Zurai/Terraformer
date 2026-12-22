@@ -417,6 +417,25 @@ static void Apply(const char *spec)
     fflush(stderr);
 }
 
+void TerraEnemySet(const char *spec)
+{
+    static bool read;
+    const bool any = spec && *spec;
+    if (!read && !any)
+        return;
+    if (!read) {
+        ReadAll();
+        ChooseModels();
+        read = true;
+    }
+    for (int i = 0; i < s_count; i++) {     /* all that Become and PutRecords change */
+        memcpy(RomPtr(s_enemy[i].at) + 3, s_enemy[i].vanilla, 7);
+        s_enemy[i].shows = s_enemy[i].record;
+    }
+    if (any)
+        Apply(spec);
+}
+
 void TerraEnemyPoll(void)
 {
     static bool done;
@@ -426,9 +445,7 @@ void TerraEnemyPoll(void)
     const char *spec = getenv("TERRA_ENEMY_SWAP");
     if (!spec || !*spec)
         return;
-    ReadAll();
-    ChooseModels();
-    Apply(spec);
+    TerraEnemySet(spec);
     if (getenv("TERRA_ENEMY_LIST")) {
         FILE *f = fopen("enemies.txt", "w");
         for (int i = 0; f && i < s_count; i++)

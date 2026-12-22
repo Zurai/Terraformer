@@ -11,6 +11,7 @@
 #include <SDL3/SDL_opengl.h>
 
 #include "terra_rando.h"
+#include "terra_testplan.h"
 
 extern "C" {
 #include "terra_checks.h"
@@ -118,6 +119,8 @@ std::string Report(const char *text, SDL_Time now)
     field("version", Json(SNES_GAME_VERSION));
     field("generator", Num(TERRA_RANDO_VERSION));
     field("built", Json(Built()));
+    if (TestPlanCurrent()[0])
+        field("test", Json(TestPlanCurrent()));
     if (TerraSeedActive()) {
         char id[16];
         std::snprintf(id, sizeof id, "%08X", (unsigned)TerraSeedId());

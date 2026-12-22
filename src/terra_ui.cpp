@@ -103,6 +103,7 @@ extern "C" {
 }
 #include "terra_checklist.h"
 #include "terra_maptracker.h"
+#include "terra_testplan.h"
 #include "terra_tracker.h"
 
 namespace {
@@ -1615,6 +1616,13 @@ void SavePage()
     }
 }
 
+/* Not in the search. The menu shows it only where there is a plan. */
+void TestsPage()
+{
+    if (s_query.empty() && TestPlanPage())
+        StartBugReport();
+}
+
 /* ── The menu ──────────────────────────────────────────────────────────── */
 
 const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = {
@@ -1634,6 +1642,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
     {"Dev Tools", "Map and warp", "Dev Tools > Map and warp", MapPage},
     {"Dev Tools", "Save and seed", "Dev Tools > Save and seed", SavePage},
     {"Dev Tools", "Logs", "Dev Tools > Logs", LogsPage},
+    {"Dev Tools", "Test plan", "Dev Tools > Test plan", TestsPage},
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
@@ -1756,7 +1765,8 @@ void DrawMenu()
             ImGui::BeginChild("##pages", ImVec2(fs * 8.5f, 0.0f), ImGuiChildFlags_NavFlattened);
             ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
             for (int i = 0; i < IM_ARRAYSIZE(kPages); i++) {
-                if (std::strcmp(kPages[i].tab, kTabs[s_tab]) != 0)
+                if (std::strcmp(kPages[i].tab, kTabs[s_tab]) != 0 ||
+                    (kPages[i].draw == TestsPage && !TestPlanAny()))
                     continue;
                 ImGui::PushStyleColor(ImGuiCol_Button, i == s_page[s_tab] ? style.Colors[ImGuiCol_ButtonActive]
                                                                           : ImVec4(0, 0, 0, 0));
@@ -2232,6 +2242,8 @@ extern "C" int TerraUiPollPause(int paused)
     AutoAnswer();
     TerraPadPoll();
     BugPoll();
+    if (TestPlanPoll())
+        SetOpen(false);
     const bool menu = TerraPadKeyPressed(TERRA_PADKEY_MENU), states = TerraPadKeyPressed(TERRA_PADKEY_STATES),
                bug = TerraPadKeyPressed(TERRA_PADKEY_BUG);
     const bool renaming = ChecklistRenaming();
