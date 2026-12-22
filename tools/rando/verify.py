@@ -68,6 +68,7 @@ CRYSPEAR = 0x81
 CONTINENTS = {0x4001: "Eurasia", 0x4002: "South America", 0x4003: "Africa",
               0x4004: "North America", 0x4005: "Australia"}
 MU, POLYNESIA = 0x4006, 0x4007
+MU_CHESTS = 0x0EA, 0x0EB      # where the ship lies when a game begins on Mu
 OURS = {**CONTINENTS, MU: "Mu", POLYNESIA: "Polynesia", PORTAL: "Portal", BOX: "Box"}     # each exists once
 PLANTS, BIRDS, WIND, ANIMALS, HUMANS = range(0x4031, 0x4036)
 REVIVALS = {PLANTS: "Plants", BIRDS: "Birds", WIND: "Wind", ANIMALS: "Animals", HUMANS: "Humans"}
@@ -570,7 +571,8 @@ def voyage(overworld, seed):
     if not seed.start or seed.start.out_map != S.OVERWORLD or seed.settings["portal_near_start"] == "yes":
         return False
     at = seed.start.out_x // 16, seed.start.out_y // 16
-    coast = CAVE_DOOR in overworld.travel(at, {0, 2, seed.start.region}, overworld.docks | set(Wo.NEW_DOCKS))
+    mu = {(*at, False)} if on_mu(seed) else set()
+    coast = CAVE_DOOR in overworld.travel(at, {0, 2, seed.start.region}, overworld.docks | set(Wo.NEW_DOCKS) | mu)
     # Inland: some starts are good enough until the humans open the passes.
     return coast or bool(seed.gates) and seed.portal is None
 
@@ -607,6 +609,10 @@ def check_settings(seed, far, all_starts):
         (PLANE in seed.items.values()) == ("shuffle_revivals" in on), "airplane"
     if where == "all":
         assert far or not above or "portal_near_start" in on, "start without a coast"
+    if on_mu(seed):
+        assert where == "all" and "portal_near_start" not in on, "Mu is a start by chance only"
+        assert MU in seed.have and SHIP not in seed.have and \
+            SHIP in (seed.items.get(("chest", c)) for c in MU_CHESTS), "Mu without its ship"
     assert seed.stars == int(seed.settings["starstones"]) and \
         (not seed.stars or "shuffle_revivals" in on), "starstones"
     assert seed.bombs == seed.settings["time_bombs"] and (seed.stars or seed.bombs == "off"), "time bombs"
@@ -624,7 +630,7 @@ def check_settings(seed, far, all_starts):
     assert {"crysta", "intro"} - seed.skip == (set() if "skip_scenes" in on else {"crysta", "intro"}), "scenes"
     if "shuffle_world" in on:
         assert "skip_scenes" in on, "scenes hide the box"
-        least = min(5, int(seed.settings["start_continents"]) + above)
+        least = min(5, int(seed.settings["start_continents"]) + (above and not on_mu(seed)))
         assert len(seed.up) == least or (far and least < len(seed.up) <= least + 1 and not seed.gates) or \
             (far and chosen and SHIP in seed.have and len(seed.up) > least), "continents"
 
@@ -654,13 +660,22 @@ def needs(region, above):
 REACHED = {}    # what Ark has to get around -> tiles in reach
 
 
+def on_mu(seed):
+    return seed.start is not None and seed.start.owner == S.MU
+
+
+def mu_sea(seed):
+    """In front of Mu on the overworld, where its own jetty is."""
+    return (seed.start.out_x // 16, seed.start.out_y // 16) if on_mu(seed) else None
+
+
 def travel(overworld, seed, at, have):
     there = frozenset({0} | {c & 7 for c in CONTINENTS if c in have})
     key = at, there, SHIP in have, HUMANS in have, PLANE in have
     if key not in REACHED:
         dry = overworld.continent[at[1] * 256 + at[0]] in there
-        REACHED[key] = overworld.travel(at, there, seed.docks if SHIP in have else set(),
-                                        HUMANS in have, PLANE in have) if dry else set()
+        docks = (seed.docks | ({(*at, False)} if at == mu_sea(seed) else set())) if SHIP in have else set()
+        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, PLANE in have) if dry else set()
     return REACHED[key]
 
 
@@ -700,14 +715,17 @@ def in_reach(overworld, seed, far, have):
     above = seed.start is not None and seed.start.out_map == S.OVERWORLD
     at = (seed.start.out_x // 16, seed.start.out_y // 16) if above else None
     armed = {BOX, CRYSPEAR} <= have
+    # Ark stands right at Mu's two chests.
+    here = (lambda p: p.kind == "chest" and p.key in MU_CHESTS) if on_mu(seed) else (lambda p: False)
     if not seed.gates:
         in_reach.door = None
         if not far:
-            return lambda p: needs(p.region, above) <= have and (p.region != UNDERWORLD or p.need is None or p.need <= have)
+            return lambda p: here(p) or needs(p.region, above) <= have and \
+                (p.region != UNDERWORLD or p.need is None or p.need <= have)
         seen = travel(overworld, seed, at, have - {HUMANS, PLANE})
         below = CAVE_DOOR in seen
-        return lambda p: (below and needs(p.region, above) <= have and
-                          (p.region != UNDERWORLD or p.need is None or p.need <= have)) or \
+        return lambda p: here(p) or (below and needs(p.region, above) <= have and
+                                     (p.region != UNDERWORLD or p.need is None or p.need <= have)) or \
             ((p.kind, p.key) in SHORE and overworld.at_door(seen, SHORE[p.kind, p.key]))
 
     shut = {m for i, maps in GATES.items() if i not in have for m in maps}
@@ -736,6 +754,8 @@ def in_reach(overworld, seed, far, have):
     rich = below or armed and any(door(m) for m in HUNTING)
 
     def inside(p):
+        if here(p):
+            return True
         if p.region == START:
             return below
         if p.region == UNDERWORLD:
@@ -816,7 +836,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
     keys = {i for i in KEYS if gear(seed.settings, i) == i} if seed.settings["shuffle_key_items"] == "yes" else set()
     rounds = spheres(overworld, result, seed, far)
     if seed.gates and far and seed.settings["random_start"] == "all":
-        first = in_reach(overworld, seed, far, {*seed.have, *seed.up})
+        first = in_reach(overworld, seed, far, {*seed.have, *seed.up, *({SHIP} if on_mu(seed) else ())})
         free = [p for p in result if first(p) and p not in out and p.kind != "gift" and (p.kind != "shop" or not seed.prices[p.key][1])]
         assert len(free) >= 3, f"only {len(free)} places at the start"
     got = {p for r in rounds for p in r}
@@ -836,7 +856,8 @@ def verify(rom, overworld, all_starts, all_places, seed):
             assert i not in vital and (p in out or not filler(i)), f"{label(rom, i)} in the airship"
         elif i in vital:
             assert p in got, f"{label(rom, i)} out of reach at {p.name}"
-            assert p.region != SURFACE or p.need is not None or (p.kind, p.key) in SHORE, \
+            assert p.region != SURFACE or p.need is not None or (p.kind, p.key) in SHORE or \
+                (on_mu(seed) and p.kind == "chest" and p.key in MU_CHESTS), \
                 f"{label(rom, i)} at {p.name}, where story may be in the way"
         elif p not in got:
             # An island without a jetty near a start far from everything.
@@ -858,7 +879,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
     assert out or sum(v for i, v in lost.items() if i & GEMS) <= 1 + (far or alive) + alive + len(bombs) + len(extra), f"money lost: {lost}"
     assert set(new) <= (FILLERS | FILLS | ({CURE} if out else set()) if fills else FILLERS), f"items appeared: {new}"
     if seed.start and seed.start.out_map == S.OVERWORLD:
-        assert 0x4000 | seed.start.region in there, "Ark stands on a sunk continent"
+        assert (MU if on_mu(seed) else 0x4000 | seed.start.region) in there, "Ark stands on a sunk continent"
         at = seed.start.out_x // 16, seed.start.out_y // 16
         assert seed.portal == (None if far else overworld.portal_tile(*at)), f"portal at {seed.portal}"
     else:
@@ -870,7 +891,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    rom, all_starts, overworld = Rom(sys.argv[1]), S.starts(sys.argv[1]), Wo.Overworld(sys.argv[1])
+    rom, all_starts, overworld = Rom(sys.argv[1]), S.starts(sys.argv[1]) + [S.mu(sys.argv[1])], Wo.Overworld(sys.argv[1])
     sea = overworld.ship_sails()
     for x, y, north in overworld.docks | set(Wo.NEW_DOCKS):
         shore = (x, y - 1 if north else y + 1)
