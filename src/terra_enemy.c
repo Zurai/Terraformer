@@ -91,6 +91,10 @@ static bool Fights(int type)
     return type != 0x05 && type != 0x12 && type != 0x30 && !IsBoss(type);
 }
 
+/* Those that never show up away from home: $15 (Zue) and $29 (Norfest) stay
+ * hidden in any other room, but it counts them, and its door would never open. */
+static bool Travels(int type) { return type != 0x15 && type != 0x29; }
+
 /* Entries with six bytes more: $FF has a script and a number there (what the
  * enemy leaves, once?), that stays with the new one. $C0 is something else. */
 static bool Movable(const Enemy *e)
@@ -305,7 +309,7 @@ static int Plan(unsigned *rng, int map, int *kind)
 {
     int pool[TYPES], k = 0, n = 0;
     for (int t = 1; t < TYPES; t++)
-        if (s_like[t] && Fights(t) && FitsStaying(map, t))
+        if (s_like[t] && Fights(t) && Travels(t) && FitsStaying(map, t))
             pool[k++] = t;
     int room = FRAMES_ROOM - FramesStaying(map);
     while (k && n < KINDS) {
