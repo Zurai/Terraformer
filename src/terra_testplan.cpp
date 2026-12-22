@@ -16,14 +16,25 @@
 
 extern "C" {
 #include "snes_osd.h"
+#include "snes_rewind.h"
 #include "terra_enemy.h"
+#include "terra_maps.h"
+#include "terra_run.h"
+#include "terra_seed.h"
 bool RtlLoadSnapshot(const char *filename);
+bool RtlSaveSnapshot(const char *filename);
+int RtlWriteSram(void);
+void RtlSetSaveRoot(const char *root);
+const char *RtlSaveRoot(void);
 }
 
 namespace {
 
 const char kPlan[] = "testplan/plan.txt";
 const char kResults[] = "testplan/results.txt";
+
+const char kPlayDir[] = "testplan/play";
+const char kOwn[] = "testplan/play/own.sav";
 
 enum { OPEN, PASSED, FAILED };
 
@@ -36,6 +47,8 @@ std::vector<Test> s_tests;
 SDL_Time s_read;                /* the plan's time when it was read */
 int s_chosen;
 std::string s_load, s_current;
+bool s_testing, s_back;
+std::string s_own_root;         /* the own game's save folder, while testing */
 
 std::vector<std::string> Split(std::string line)
 {
@@ -114,6 +127,50 @@ void Result(Test *t, int result)
     t->result = result;
 }
 
+/* What is written goes to the tests' folder or to the player's own. */
+void Redirect(bool testing)
+{
+    if (testing && !s_testing)
+        s_own_root = RtlSaveRoot();
+    RtlSetSaveRoot(testing ? kPlayDir : s_own_root.c_str());
+    TerraSeedSetRunDir(testing ? kPlayDir : nullptr);
+    s_testing = testing;
+}
+
+/* Loads a state of the tests or the own game, with everything that belongs to it. */
+bool Enter(bool testing, const char *state)
+{
+    const bool was = s_testing;
+    TerraRunFlush();
+    if (testing != was)
+        Redirect(testing);
+    const bool ok = RtlLoadSnapshot(state);
+    if (!ok && testing != was)
+        Redirect(was);
+    TerraRunInit();
+    if (ok) {       /* rewinding must not carry one game into the other */
+        snes_rewind_shutdown();
+        snes_rewind_configure();
+    }
+    return ok;
+}
+
+/* The game was closed in a test: the own one is newer than its last battery save. Only
+ * on the title screen, later it would undo what was played since. */
+bool LeftBehind()
+{
+    static int left = -1;
+    if (left < 0) {
+        SDL_PathInfo own, save;
+        left = SDL_GetPathInfo(kOwn, &own) &&
+               (!SDL_GetPathInfo((std::string(RtlSaveRoot()) + "/save.srm").c_str(), &save) ||
+                own.modify_time > save.modify_time);
+    }
+    if (s_testing)
+        left = 0;
+    return left == 1 && TerraMapsCurrent() <= 1;
+}
+
 void Paragraph(const char *head, const std::string &text)
 {
     ImGui::TextDisabled("%s", head);
@@ -141,6 +198,8 @@ bool TestPlanPage(void)
     if (!TestPlanAny())
         return false;
     bool report = false;
+    if (LeftBehind() && ImGui::Button("Back to my game, as it was before the last test"))
+        s_back = true;
     const ImVec4 green(0.45f, 0.85f, 0.45f, 1.0f), red(0.95f, 0.45f, 0.40f, 1.0f);
     ImGui::BeginChild("##tests", ImVec2(ImGui::GetContentRegionAvail().x * 0.42f, 0.0f), ImGuiChildFlags_NavFlattened);
     const std::string *group = nullptr;
@@ -183,25 +242,68 @@ bool TestPlanPage(void)
     return report;
 }
 
+void TestPlanBar(void)
+{
+    if (!s_testing)
+        return;
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("Test %s. Your own game waits, nothing here is saved to it.", s_current.c_str());
+    ImGui::SameLine();
+    if (ImGui::Button("Back to my game"))
+        s_back = true;
+}
+
 bool TestPlanPoll(void)
 {
+    static int last_map;
+    const int map = TerraMapsCurrent();
+    if (s_testing && map == 1 && last_map > 1)
+        snes_osd_push(("Still in test " + s_current + ". Your own game: Back to my game, in the menu").c_str(), 6000);
+    last_map = map;
+    static const char *back = std::getenv("TERRA_TEST_BACK");
+    static int tested;
+    if (back && s_testing && ++tested >= std::atoi(back)) {
+        s_back = true;
+        back = nullptr;
+    }
     static const char *start = std::getenv("TERRA_TEST_LOAD");
+    static const char *wait = std::getenv("TERRA_TEST_WAIT");
     static int frames;
-    if (start && ++frames >= 30) {
+    if (start && ++frames >= (wait ? std::atoi(wait) : 30)) {
         Read();
         s_load = start;
         start = nullptr;
     }
-    if (s_load.empty())
+    if (s_load.empty() && !s_back)
         return false;
     /* Enter or A would reach the game. */
     const bool *keys = SDL_GetKeyboardState(nullptr);
     if (keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER])
         return false;
+    if (s_back) {
+        s_back = false;
+        s_load.clear();
+        const bool ok = Enter(false, kOwn);
+        std::fprintf(stderr, "[terra] own game: %s\n", ok ? "back" : "FAILED to load");
+        std::fflush(stderr);
+        if (!ok) {
+            snes_osd_push("Your own game does not load. It is still in testplan/play/own.sav", 8000);
+            return false;
+        }
+        TerraEnemySet(std::getenv("TERRA_ENEMY_SWAP"));
+        s_current.clear();
+        snes_osd_push("Back in your own game", 3000);
+        return true;
+    }
     const std::string id = s_load;
     s_load.clear();
     const Test *t = Find(id);
-    const bool ok = t && !t->state.empty() && RtlLoadSnapshot(("testplan/" + t->state).c_str());
+    if (!s_testing && (!SDL_CreateDirectory(kPlayDir) || !RtlSaveSnapshot(kOwn))) {
+        std::fprintf(stderr, "[terra] test %s: could not keep the own game\n", id.c_str());
+        snes_osd_push("Could not put your own game aside, so the test was not loaded", 6000);
+        return false;
+    }
+    const bool ok = t && !t->state.empty() && Enter(true, ("testplan/" + t->state).c_str());
     std::fprintf(stderr, "[terra] test %s: %s\n", id.c_str(), ok ? "loaded" : "FAILED to load");
     std::fflush(stderr);
     if (!ok) {
@@ -210,6 +312,7 @@ bool TestPlanPoll(void)
     }
     TerraEnemySet(t->enemies.c_str());
     s_current = id;
+    RtlWriteSram();             /* the tests' battery save is this one's */
     snes_osd_push(("Test " + id + " loaded").c_str(), 3000);
     return true;
 }

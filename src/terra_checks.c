@@ -39,18 +39,18 @@ static bool Path(char *out, size_t size)
 {
     if (!TerraSeedId())
         return false;
-    snprintf(out, size, "%s/%08X.skip", TERRA_SEED_DIR, (unsigned)TerraSeedId());
+    snprintf(out, size, "%s/%08X.skip", TerraSeedRunDir(), (unsigned)TerraSeedId());
     return true;
 }
 
 static void SkipLoad(void)
 {
-    static bool loaded;
+    static const char *loaded;      /* from this folder */
     char path[64], kind;
     unsigned key;
-    if (loaded && s_skip_of == TerraSeedId())
+    if (loaded == TerraSeedRunDir() && s_skip_of == TerraSeedId())
         return;
-    loaded = true;
+    loaded = TerraSeedRunDir();
     s_skip_of = TerraSeedId();
     memset(s_skip, 0, sizeof s_skip);
     memset(s_skip_ware, 0, sizeof s_skip_ware);

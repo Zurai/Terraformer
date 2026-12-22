@@ -38,7 +38,7 @@ static bool s_on;
 
 /* ---- patches ------------------------------------------------------------ */
 
-#define PATCHES_MAX 64
+#define PATCHES_MAX 128
 static struct { uint32 addr; int len; uint8 was[128]; } s_was[PATCHES_MAX];
 static int s_patches;
 

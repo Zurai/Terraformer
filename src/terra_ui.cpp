@@ -1749,6 +1749,7 @@ void DrawMenu()
         }
         DrawTabs();
         ImGui::Separator();
+        TestPlanBar();
         s_query = s_search;
         for (char &c : s_query)
             c = (char)std::tolower((unsigned char)c);

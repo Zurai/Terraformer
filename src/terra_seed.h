@@ -84,6 +84,10 @@
  */
 
 #define TERRA_SEED_DIR "seeds"
+/* Where the statistics and the skipped checks of a seed go: TERRA_SEED_DIR, but while a
+ * test is loaded (terra_testplan.h) somewhere else. NULL = TERRA_SEED_DIR again. */
+void TerraSeedSetRunDir(const char *dir);
+const char *TerraSeedRunDir(void);
 
 /* First call reads TERRA_SEED and TERRA_CHEST_LOG; later calls do nothing. */
 void TerraSeedLoad(void);
