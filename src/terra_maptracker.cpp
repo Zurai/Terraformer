@@ -43,10 +43,18 @@ const struct World {
     int x, y, w, h;                 /* shown */
     int across;                     /* tiles in a row of the whole */
     uint32_t meta, chars, colors;
+    int fill;                       /* the tile beyond its edge */
 } kWorld[WORLDS] = {
-    {"Overworld", 12, 24, 244, 224, 256, 0xF2CFE0, 0xE88000, 0xF3EBA6},
-    {"Underworld", 0, 0, 64, 64, 64, 0xF2E4F4, 0xE6E278, 0xF3ED26},
-};
+    {"Overworld", 12, 24, 244, 224, 256, 0xF2CFE0, 0xE88000, 0xF3EBA6, 0},
+    {"Underworld", 0, 0, 64, 64, 64, 0xF2E4F4, 0xE6E278, 0xF3ED26, 0xA7},
+},
+    /* The Underworld in the middle of as much as the overworld shows, the rest lava. */
+    kWideBelow = {"Underworld", -90, -80, 244, 224, 64, 0xF2E4F4, 0xE6E278, 0xF3ED26, 0xA7};
+
+const World &WorldOf(int which)
+{
+    return which == BELOW && g_tracker.map_wide ? kWideBelow : kWorld[which];
+}
 const uint32_t kBelowTiles = 0xD80000;
 enum { TILE = 16, META = 0x400, CHARS = 0x4000 };
 
@@ -109,6 +117,7 @@ struct Texture {
     GLuint id;
     std::vector<uint8_t> tiles;     /* what it shows */
     unsigned sunk;
+    int w;
 } s_texture[WORLDS];
 
 uint32_t Color(uint32_t at)
@@ -174,15 +183,16 @@ void Upload(GLuint *id, int w, int h, const uint32_t *px, GLint format = GL_RGBA
 
 void MakeTexture(int which)
 {
-    const World &world = kWorld[which];
+    const World &world = WorldOf(which);
     Texture &texture = s_texture[which];
     const uint8_t *tiles = which == BELOW ? RomPtr(kBelowTiles) : TerraWorldTiles();
     const size_t count = (size_t)world.across * world.across;
     const unsigned sunk = which == BELOW ? 0 : TerraWorldSunk();
-    if (texture.id && texture.sunk == sunk && !std::memcmp(texture.tiles.data(), tiles, count))
+    if (texture.id && texture.sunk == sunk && texture.w == world.w && !std::memcmp(texture.tiles.data(), tiles, count))
         return;
     texture.tiles.assign(tiles, tiles + count);
     texture.sunk = sunk;
+    texture.w = world.w;
 
     static std::vector<uint32_t> of[WORLDS];
     if (of[which].empty())
@@ -192,8 +202,12 @@ void MakeTexture(int which)
     for (int ty = 0; ty < world.h; ty++)
         for (int tx = 0; tx < world.w; tx++) {
             const int x = world.x + tx, y = world.y + ty;
-            const uint32_t *from = &of[which][(size_t)tiles[y * world.across + x] * TILE * TILE];
-            const bool pale = sunk && (sunk >> TerraWorldContinentAt(x, y) & 1);
+            const bool in = x >= 0 && y >= 0 && x < world.across && y < world.across;
+            int tile = in ? tiles[y * world.across + x] : world.fill;
+            if (world.x < 0 && tile == 0xAF)    /* the dark corners would make a frame in the lava */
+                tile = world.fill;
+            const uint32_t *from = &of[which][(size_t)tile * TILE * TILE];
+            const bool pale = in && sunk && (sunk >> TerraWorldContinentAt(x, y) & 1);
             for (int row = 0; row < TILE; row++, from += TILE) {
                 uint32_t *to = &px[(size_t)(ty * TILE + row) * w + tx * TILE];
                 std::copy(from, from + TILE, to);
@@ -743,13 +757,13 @@ bool Enter(float x, float y)
 /* How far to zoom in until areas open. */
 float Close(int world)
 {
-    return (float)kWorld[world].w / kClose[world];
+    return (float)WorldOf(world).w / kClose[world];
 }
 
 /* Back to the world, a little further away than where areas open. */
 void Leave()
 {
-    const World &world = kWorld[s_shown];
+    const World &world = WorldOf(s_shown);
     View &view = s_view[s_shown];
     view.zoom = Close(s_shown) / 1.3f;
     view.x = (s_areas[s_area].x - (float)world.x) / (float)world.w;
@@ -870,7 +884,8 @@ void Canvas()
                               s_room.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
         DropRoom();
     }
-    struct { int x, y, w, h; } world = {kWorld[s_shown].x, kWorld[s_shown].y, kWorld[s_shown].w, kWorld[s_shown].h};
+    const World &shown = WorldOf(s_shown);
+    struct { int x, y, w, h; } world = {shown.x, shown.y, shown.w, shown.h};
     if (inside)
         world = {0, 0, std::max(s_room.picture.w, 16), std::max(s_room.picture.h, 16)};
     View &view = inside ? s_view_inside : s_view[s_shown];
@@ -901,7 +916,7 @@ void Canvas()
     }
     if (over && settled && io.MouseWheel != 0.0f) {     /* what is under the mouse stays there */
         const float before = fit * view.zoom, zoom = std::clamp(view.zoom * std::pow(1.25f, io.MouseWheel), 1.0f,
-                                                                       inside ? std::max(4.0f, world.w / 12.0f) : 14.0f);
+                                                                       inside ? std::max(4.0f, world.w / 12.0f) : 14.0f * world.w / kWorld[s_shown].w);
         const float after = fit * zoom, mx = io.MousePos.x - mid.x, my = io.MousePos.y - mid.y;
         view.x += (mx / before - mx / after) / world.w;
         view.y += (my / before - my / after) / world.h;
@@ -942,7 +957,7 @@ void Canvas()
     if (inside && !s_room.ready)
         Outlined(draw, fs, ImVec2(mid.x - fs * 2.0f, mid.y), IM_COL32(200, 200, 200, 255), "One moment");
 
-    const float size = std::floor(fs * (inside || s_shown == BELOW ? 1.5f : 1.0f + 0.25f * std::min(view.zoom - 1.0f, 2.0f)));
+    const float size = std::floor(fs * (inside || (s_shown == BELOW && !g_tracker.map_wide) ? 1.5f : 1.0f + 0.25f * std::min(view.zoom - 1.0f, 2.0f)));
     for (Box &box : boxes)
         box.at = box.true_at = place(box.x, box.y);
     Spread(boxes, size);

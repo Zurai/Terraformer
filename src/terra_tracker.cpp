@@ -868,7 +868,7 @@ static const struct { const char *key; bool *on; } kSwitch[] = {
     {"TrackerBestGear", &g_tracker.best_gear}, {"LocationsOnlyHere", &g_tracker.only_here},
     {"MapTracker", &g_tracker.map}, {"MapFollowsArk", &g_tracker.map_follow},
     {"MapNames", &g_tracker.map_names}, {"MapDone", &g_tracker.map_done},
-    {"MapRed", &g_tracker.map_red}, {"LocationsDone", &g_tracker.checks_done},
+    {"MapRed", &g_tracker.map_red}, {"MapUnderworldLarge", &g_tracker.map_wide}, {"LocationsDone", &g_tracker.checks_done},
     {"LocationsLast", &g_tracker.checks_last},
 };
 
