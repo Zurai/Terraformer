@@ -84,6 +84,7 @@ extern "C" {
 #include "terra_speed.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
+#include "terra_pause.h"
 #include "terra_pad.h"
 #include "terra_rando.h"
 #include "terra_seed.h"
@@ -119,6 +120,8 @@ struct Settings {
     uint32_t music_number = 0; /* another one, another shuffle */
     bool auto_equip = true; /* terra_gear.h */
     bool skip_level_text = true; /* terra_skip.h */
+    bool save_and_quit = true; /* terra_pause.h */
+    bool quit_to_start = false; /* no title screen then */
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
@@ -192,6 +195,8 @@ void SaveSettings()
         "MusicNumber = %u\n"
         "AutoEquip = %d\n"
         "SkipLevelText = %d\n"
+        "SaveAndQuit = %d\n"
+        "QuitToStart = %d\n"
         "LessSlowdown = %d\n"
         "\n"
         "[Menu]\n"
@@ -209,6 +214,7 @@ void SaveSettings()
         (unsigned)s_settings.ark_colors[TERRA_PART_SHOULDERS], (unsigned)s_settings.ark_colors[TERRA_PART_HAIR],
         kMusicKeys[s_settings.music], (unsigned)s_settings.music_number,
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
+        s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0,
         s_settings.less_slowdown ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
         PadKeyOrDash(TERRA_PADKEY_MENU), PadKeyOrDash(TERRA_PADKEY_STATES), PadKeyOrDash(TERRA_PADKEY_BUG));
@@ -256,6 +262,8 @@ void LoadSettings()
         else if (!std::strcmp(key, "MusicNumber"))    s_settings.music_number = (uint32_t)std::strtoul(text, nullptr, 10);
         else if (!std::strcmp(key, "AutoEquip"))      s_settings.auto_equip = value != 0;
         else if (!std::strcmp(key, "SkipLevelText"))  s_settings.skip_level_text = value != 0;
+        else if (!std::strcmp(key, "SaveAndQuit"))    s_settings.save_and_quit = value != 0;
+        else if (!std::strcmp(key, "QuitToStart"))    s_settings.quit_to_start = value != 0;
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
         else if (!std::strcmp(key, "Messages")) {
@@ -1115,6 +1123,22 @@ void GameplayPage()
         TerraSkipSetLevelText(s_settings.skip_level_text);
         SaveSettings();
     }
+    if (Check("Save and quit in the pause", &s_settings.save_and_quit,
+              "Start, then \"Save and quit\" or just Select: saves and goes to the title screen.\n"
+              "The save continues where the seed began. Not in fights and scenes.\n"
+              "Randomizer games only.")) {
+        TerraPauseSetEnabled(s_settings.save_and_quit);
+        SaveSettings();
+    }
+    ImGui::BeginDisabled(!s_settings.save_and_quit);
+    ImGui::Indent();
+    if (Check("Straight back to the start", &s_settings.quit_to_start,
+              "No title screen: the game is saved and Ark is at once where the seed began.")) {
+        TerraPauseSetStay(s_settings.quit_to_start);
+        SaveSettings();
+    }
+    ImGui::Unindent();
+    ImGui::EndDisabled();
 }
 
 void PerformancePage()
@@ -2276,6 +2300,8 @@ extern "C" void TerraUiMachineReady(void)
     TerraMusicSet(s_settings.music, s_settings.music_number);
     TerraGearSetAutoEquip(s_settings.auto_equip);
     TerraSkipSetLevelText(s_settings.skip_level_text);
+    TerraPauseSetEnabled(s_settings.save_and_quit);
+    TerraPauseSetStay(s_settings.quit_to_start);
     TerraSpeedSetEnabled(s_settings.less_slowdown);
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");

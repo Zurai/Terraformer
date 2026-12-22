@@ -205,6 +205,11 @@ void TerraMapsWarpToAt(int map, int x, int y, int dir, int b490)
     s_warp.pending = 1;
 }
 
+bool TerraMapsWarping(void)
+{
+    return s_warp.pending != 0;
+}
+
 bool TerraMapsEnterAgain(bool (*mine)(int map))
 {
     const int list = RomW(EXIT_TABLE + 2u * 2u);    /* the world map's exits */
