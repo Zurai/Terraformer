@@ -44,6 +44,7 @@
 #include "terra_state.h"
 #include "terra_story.h"
 #include "terra_scale.h"
+#include "terra_enemy.h"
 #include "terra_skip.h"
 #include "terra_tower.h"
 #include "terra_town.h"
@@ -82,6 +83,7 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraRockPoll();
     TerraRunPoll();
     TerraScalePoll();
+    TerraEnemyPoll();
     TerraLookPoll();
     TerraMusicPoll();
     TerraCliffPoll();

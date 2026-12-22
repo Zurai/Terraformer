@@ -65,6 +65,7 @@ add_executable(Terraformer
     src/terra_rock.c
     src/terra_shop.c
     src/terra_scale.c
+    src/terra_enemy.c
     src/terra_revive.c
     src/terra_star.c
     src/terra_editor.cpp
