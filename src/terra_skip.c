@@ -65,8 +65,19 @@ void TerraSkipSetLevelText(bool skip)
     Skip(kLevel, (int)(sizeof kLevel / sizeof kLevel[0]), skip, "level up");
 }
 
+/* Yomi in the Ra Tree's flower room: "So you can't swim?", five boxes, each
+ * time Ark comes in with the Giant Leaves. The game clears $19C, which says
+ * it was seen, whenever Ark leaves the area, and the room asks before
+ * TerraSkipPoll sets it again: so the room no longer asks. */
+#define YOMI 0x97C5A5u
+static const uint8 kYomiVanilla[5] = {0x02, 0x57, ITEM_LEAVES, 0xAB, 0xC5};    /* COP 57: has the leaves */
+static const uint8 kYomiOurs[5] = {0xEA, 0xEA, 0xEA, 0xEA, 0xEA};
+
 void TerraSkipInit(void)
 {
+    if (!memcmp(RomPtr(YOMI), kYomiVanilla, sizeof kYomiVanilla) ||
+        !memcmp(RomPtr(YOMI), kYomiOurs, sizeof kYomiOurs))
+        memcpy(RomPtr(YOMI), TerraSeedActive() ? kYomiOurs : kYomiVanilla, sizeof kYomiOurs);
     static uint8 vanilla[sizeof kElleOurs];
     if (!vanilla[0]) {
         if (memcmp(RomPtr(ELLE), kElleVanilla, sizeof kElleVanilla) != 0)

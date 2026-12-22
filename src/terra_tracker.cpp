@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -386,6 +387,42 @@ ImVec4 TrackerPicture(void)
     return ImVec4(s_panel[0].z / scale.x, 0.0f, (s_panel[1].x - s_panel[0].z) / scale.x, size.y);
 }
 
+bool TrackerKeepWindow(SDL_Window *window)
+{
+    static SDL_Window *of;
+    static int seen[4];
+    static Uint64 since;
+    int *kept = g_tracker.game_window;
+    const bool whole = (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED |
+                                                      SDL_WINDOW_MINIMIZED)) != 0;
+    if (of != window) {                 /* back where it was, if that is still on a screen */
+        of = window;
+        const SDL_Rect want = {kept[0], kept[1], std::clamp(kept[2], 200, 8000), std::clamp(kept[3], 150, 8000)};
+        SDL_Rect screen, both;
+        const SDL_DisplayID display = kept[2] > 0 && !whole ? SDL_GetDisplayForRect(&want) : 0;
+        if (display && SDL_GetDisplayUsableBounds(display, &screen) && SDL_GetRectIntersection(&want, &screen, &both) &&
+            both.w > 80 && both.h > 40 && want.y >= screen.y) {
+            SDL_SetWindowSize(window, want.w, want.h);
+            SDL_SetWindowPosition(window, want.x, want.y);
+        }
+        std::copy(kept, kept + 4, seen);
+        return false;
+    }
+    int now[4];
+    if (whole || !SDL_GetWindowPosition(window, &now[0], &now[1]) || !SDL_GetWindowSize(window, &now[2], &now[3]))
+        return false;
+    const Uint64 ticks = SDL_GetTicks();
+    if (!std::equal(now, now + 4, seen)) {      /* still moving: wait until it rests a second */
+        std::copy(now, now + 4, seen);
+        since = ticks;
+        return false;
+    }
+    if (std::equal(now, now + 4, kept) || ticks - since < 1000)
+        return false;
+    std::copy(now, now + 4, kept);
+    return true;
+}
+
 void TrackerFitWindow(SDL_Window *window)
 {
     static int had[2];
@@ -441,9 +478,43 @@ static const std::vector<std::string> &Areas()
     return areas;
 }
 
+/* The place that gave its item last, as {place, ware}; place -1: none yet. */
+static std::pair<int, int> s_last = {-1, 0};
+
+static bool IsLast(const TerraCheck &c)
+{
+    return g_tracker.checks_last && c.done && c.place == s_last.first && c.ware == s_last.second;
+}
+
+/* After each update: a place that has just given its item. Many at once, or
+ * fewer than before, come from a save that was loaded or another seed: then
+ * none is "the last". Shops may list more wares or fewer; that changes nothing. */
+static void FindLast(int count)
+{
+    static std::set<std::pair<int, int>> done;
+    static bool started;
+    std::vector<std::pair<int, int>> now;
+    for (int i = 0; i < count; i++)
+        if (TerraCheckAt(i)->done)
+            now.emplace_back(TerraCheckAt(i)->place, TerraCheckAt(i)->ware);
+    std::vector<std::pair<int, int>> fresh;
+    for (const auto &k : now)
+        if (!done.count(k))
+            fresh.push_back(k);
+    if (!started || fresh.size() > 1 || now.size() < done.size())
+        s_last = {-1, 0};
+    else if (fresh.size() == 1)
+        s_last = fresh[0];
+    started = true;
+    done.clear();
+    done.insert(now.begin(), now.end());
+}
+
 static bool ShownHere(const TerraCheck &c)
 {
-    if (c.done || (c.skipped && !g_tracker.checks_skipped))
+    if (c.done)
+        return g_tracker.checks_done || IsLast(c);
+    if (c.skipped && !g_tracker.checks_skipped)
         return false;
     switch (c.state) {
     case TERRA_CHECK_OPEN: return true;
@@ -463,7 +534,7 @@ static void CheckRow(int i, const TerraCheck &c)
     const ImVec2 text = ImGui::CalcTextSize(c.label, nullptr, false, width - dent);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::PushID(i);
-    if (ImGui::InvisibleButton("##check", ImVec2(std::max(width, 1.0f), text.y)))
+    if (ImGui::InvisibleButton("##check", ImVec2(std::max(width, 1.0f), text.y)) && !c.done)
         TerraCheckSkip(i, !c.skipped);
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
         ChecklistRename(c.place);
@@ -471,21 +542,24 @@ static void CheckRow(int i, const TerraCheck &c)
     ImDrawList *draw = ImGui::GetWindowDrawList();
     if (ImGui::IsItemHovered()) {
         draw->AddRectFilled(at, ImVec2(at.x + width, at.y + text.y), IM_COL32(0xF2, 0x8C, 0x28, 60), 3.0f);
-        const char *state = c.state == TERRA_CHECK_SHUT ? "Out of reach" :
+        const char *state = IsLast(c) ? "Done, the last one" : c.done ? "Done" :
+                            c.state == TERRA_CHECK_SHUT ? "Out of reach" :
                             c.state == TERRA_CHECK_UNSURE ? "Not sure that this can be reached now" : "";
         if (ImGui::BeginTooltip()) {
             ImGui::PushTextWrapPos(fs * 20.0f);
             if (state[0])
                 ImGui::TextUnformatted(state);
-            if (c.hint[0])
+            if (c.hint[0] && !c.done)
                 ImGui::TextUnformatted(c.hint);
-            ImGui::TextDisabled("%s", c.skipped ? "Click: no longer skipped" : "Click: skip");
+            if (!c.done)
+                ImGui::TextDisabled("%s", c.skipped ? "Click: no longer skipped" : "Click: skip");
             ImGui::TextDisabled("%s", c.group[0] ? "Right click: rename the shop" : "Right click: rename");
             ImGui::PopTextWrapPos();
             ImGui::EndTooltip();
         }
     }
-    const ImU32 color = c.skipped ? IM_COL32(105, 105, 112, 255)
+    const ImU32 color = c.done ? IM_COL32(85, 85, 92, 255)
+                      : c.skipped ? IM_COL32(105, 105, 112, 255)
                       : c.state == TERRA_CHECK_OPEN ? IM_COL32(235, 235, 240, 255)
                       : c.state == TERRA_CHECK_QUEST ? IM_COL32(120, 190, 240, 255)
                       : c.state == TERRA_CHECK_UNSURE ? IM_COL32(235, 200, 90, 255) : IM_COL32(130, 90, 90, 255);
@@ -495,9 +569,11 @@ static void CheckRow(int i, const TerraCheck &c)
     else
         draw->AddCircleFilled(ImVec2(at.x + fs * 0.4f, at.y + fs * 0.55f), fs * 0.13f, color);
     draw->AddText(ImGui::GetFont(), fs, ImVec2(at.x + dent, at.y), color, c.label, nullptr, width - dent);
-    if (c.skipped) {
+    if (c.skipped || IsLast(c)) {
         const float y = std::floor(at.y + fs * 0.55f);
-        draw->AddLine(ImVec2(at.x + dent, y), ImVec2(at.x + dent + std::min(text.x, width - dent), y), color);
+        const bool last = IsLast(c);
+        draw->AddLine(ImVec2(at.x + dent, y), ImVec2(at.x + dent + std::min(text.x, width - dent), y),
+                      last ? IM_COL32(0xF2, 0x8C, 0x28, 255) : color, last ? std::max(2.0f, std::floor(fs * 0.12f)) : 1.0f);
     }
     if (in > 0.0f)
         ImGui::Unindent(in);
@@ -543,7 +619,7 @@ static bool DrawArea(const std::string &area, int count, bool here)
     for (int i = 0; i < count; i++)
         if (area == TerraCheckAt(i)->area && ShownHere(*TerraCheckAt(i))) {
             rows.push_back(i);
-            reach += TerraCheckAt(i)->state == TERRA_CHECK_OPEN && !TerraCheckAt(i)->skipped;
+            reach += TerraCheckAt(i)->state == TERRA_CHECK_OPEN && !TerraCheckAt(i)->skipped && !TerraCheckAt(i)->done;
         }
     if (!here && (rows.empty() || !known || g_tracker.area_hidden[n]))
         return false;
@@ -648,8 +724,10 @@ bool TrackerDraw(bool playing)
         return false;
     if (frame++ % 15 == 0) {
         Look(playing);
-        if (g_tracker.checks && playing)
+        if (g_tracker.checks && playing) {
             TerraChecksUpdate();
+            FindLast(TerraChecksCount());
+        }
     }
     if (g_tracker.checks && Panel(true).z >= 1.0f)
         changed = DrawChecks(playing);
@@ -790,7 +868,8 @@ static const struct { const char *key; bool *on; } kSwitch[] = {
     {"TrackerBestGear", &g_tracker.best_gear}, {"LocationsOnlyHere", &g_tracker.only_here},
     {"MapTracker", &g_tracker.map}, {"MapFollowsArk", &g_tracker.map_follow},
     {"MapNames", &g_tracker.map_names}, {"MapDone", &g_tracker.map_done},
-    {"MapRed", &g_tracker.map_red},
+    {"MapRed", &g_tracker.map_red}, {"LocationsDone", &g_tracker.checks_done},
+    {"LocationsLast", &g_tracker.checks_last},
 };
 
 static const char *const kGroupKey[TRACK_GROUPS] = {"TrackerRings", "TrackerConsumables", "TrackerWeapons",
@@ -812,6 +891,10 @@ bool TrackerSettingSet(const char *key, const char *value)
         int r[4];
         if (std::sscanf(value, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4)
             std::copy(r, r + 4, g_tracker.map_window);
+    } else if (!std::strcmp(key, "GameWindow")) {
+        int r[4];
+        if (std::sscanf(value, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4)
+            std::copy(r, r + 4, g_tracker.game_window);
     } else if (!std::strcmp(key, "TrackerHidden"))
         ReadBits(value, g_tracker.hidden, 0xC0);
     else if (!std::strcmp(key, "LocationsHidden"))
@@ -840,6 +923,9 @@ void TrackerSettingsWrite(FILE *f)
     const int *map = g_tracker.map_window;
     if (map[2] > 0)
         std::fprintf(f, "MapWindow = %d,%d,%d,%d\n", map[0], map[1], map[2], map[3]);
+    const int *game = g_tracker.game_window;
+    if (game[2] > 0)
+        std::fprintf(f, "GameWindow = %d,%d,%d,%d\n", game[0], game[1], game[2], game[3]);
     std::fprintf(f, "# One bit for every item and every area that is hidden\nTrackerHidden = %s\nLocationsHidden = %s\n"
                     "LocationsFolded = %s\n",
                  WriteBits(g_tracker.hidden, 0xC0).c_str(), WriteBits(g_tracker.area_hidden, TRACK_AREAS).c_str(),

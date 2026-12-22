@@ -3,6 +3,7 @@
 #include "terra_checks.h"
 
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 
 #include "terra_gear.h"
@@ -154,6 +155,26 @@ static void Price(char *out, size_t size, const char *name, int gems, int rocks)
         snprintf(out, size, "%s: %X", name, (unsigned)gems);
 }
 
+/* The shop's name, and the town as it has to be for it: "Shop (Loire after the
+ * election)" in place of "Grown town, shop". */
+static void Group(TerraCheck *c, int shop)
+{
+    char name[sizeof c->group];
+    TerraPlaceTitle(shop, false, name, sizeof name);
+    if (!c->stage) {
+        snprintf(c->group, sizeof c->group, "%s", name);
+        return;
+    }
+    static const char *const kGrown[] = {"Grown town, ", "Largest town, "};
+    char *rest = name;
+    for (int i = 0; i < 2; i++)
+        if (!strncmp(name, kGrown[i], strlen(kGrown[i])))
+            rest = name + strlen(kGrown[i]);
+    if (rest != name)
+        *rest = (char)toupper((unsigned char)*rest);
+    snprintf(c->group, sizeof c->group, "%s (%s)", rest, c->stage);
+}
+
 /* A shop tells what it sells once Ark has looked. */
 static void Label(TerraCheck *c)
 {
@@ -162,7 +183,7 @@ static void Label(TerraCheck *c)
         snprintf(c->label, sizeof c->label, "%s", c->name->name);
         return;
     }
-    TerraPlaceTitle(c->place, false, c->group, sizeof c->group);
+    Group(c, c->place);
     if (TerraShopSeen(c->name->key))
         Price(c->label, sizeof c->label,
               TERRA_ITEM_IS_OURS(s->item) ? TerraOurItemName(s->item) : TerraItemName(s->item), s->price, s->rocks);
@@ -181,8 +202,9 @@ static void AddWare(const TerraShopOnce *w, const TerraRandoCheck *all, int n, i
         if (all[i].kind == 's' && all[i].key == w->first) {
             c.state = all[i].state;
             c.spot = all[i].spot;
+            c.stage = all[i].stage;
         }
-    TerraPlaceTitle(shop, false, c.group, sizeof c.group);
+    Group(&c, shop);
     Price(c.label, sizeof c.label, TerraItemName(w->item), w->price, w->magirocks);
     s_check[s_count++] = c;
 }
@@ -231,6 +253,7 @@ void TerraChecksUpdate(void)
                 const TerraCheck c = {p, k, p->area, 0, all[i].state, all[i].hint, all[i].spot,
                                       TerraRunDone(all[i].kind, all[i].key), s_skip[k], "", ""};
                 s_check[s_count] = c;
+                s_check[s_count].stage = all[i].stage;
                 Label(&s_check[s_count++]);
                 break;
             }

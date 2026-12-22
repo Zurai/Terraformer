@@ -45,6 +45,8 @@ struct TrackerSettings {
     bool checks_unsure = true;
     bool checks_shut = false;       /* also those out of reach */
     bool checks_skipped = true;
+    bool checks_done = false;       /* places that gave their item stay, in gray */
+    bool checks_last = false;       /* the one that gave its item last is struck out in orange */
     bool area_hidden[TRACK_AREAS] = {};     /* in the order of kPlaceName */
     bool area_folded[TRACK_AREAS] = {};     /* only their name stands there */
     bool only_here = false;         /* the area where Ark is stands open, the others are folded */
@@ -61,6 +63,7 @@ struct TrackerSettings {
     bool map_red = true;            /* boxes with nothing in reach are shown */
     bool map_done = true;           /* boxes with nothing left stay, in gray */
     int map_window[4] = {};         /* x, y, width, height; no width: it never was open */
+    int game_window[4] = {};        /* the same for the game's window; no width: where the game puts it */
 };
 extern TrackerSettings g_tracker;
 
@@ -77,6 +80,9 @@ bool TrackerShown(void);
 bool TrackerWantsMouse(float x, float y);
 /* After a panel was switched or its width changed: the window follows. */
 void TrackerFitWindow(SDL_Window *window);
+/* The game's window: the first time back where it was last, after that true
+ * once it was moved or resized and then rested a second (save the settings). */
+bool TrackerKeepWindow(SDL_Window *window);
 
 /* Inside of a frame of the overlay. True if a setting was changed by a click. */
 bool TrackerDraw(bool playing);

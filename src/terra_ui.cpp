@@ -1188,6 +1188,11 @@ void LocationTrackerPage()
     changed |= Check("Trackers change sides", &g_tracker.swap, "Locations on the right, items on the left.");
     changed |= Check("Places out of reach", &g_tracker.checks_shut, "Dark red. Gives away nothing but the names.");
     changed |= Check("Skipped places", &g_tracker.checks_skipped, "In gray. Click on a place in the list to skip it.");
+    changed |= Check("Places that are done", &g_tracker.checks_done,
+                     "In dark gray, where they were. Off: they leave the list.");
+    changed |= Check("Strike out the last one done", &g_tracker.checks_last,
+                     "With an orange line, until the next one is done: to rename the chest you just opened. "
+                     "It stays in the list even if done places are not shown.");
     EndColumns(columns);
     if (s_query.empty()) {
         Note("Areas to show");
@@ -2334,6 +2339,8 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
         s_pad_ready = false;
     static const bool tour = std::getenv("TERRA_UI_TOUR") != nullptr;
     TrackerFitWindow(window);
+    if (TrackerKeepWindow(window))
+        SaveSettings();
     if (!s_open && !s_settings.show_map && !tour && !TrackerShown() && !ChecklistRenaming())
         return;
     EnsureContext();

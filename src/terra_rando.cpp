@@ -154,7 +154,7 @@ enum : Need {
     IS_FREEDOM = 1ull << 39, IS_FREEDOM2 = 1ull << 40,
     IS_LITZ = 1ull << 41, IS_BURNT = 1ull << 42, IS_NIRLAKE = 1ull << 43, IS_SUNCOAST = 1ull << 44,
     IS_RESCUED = 1ull << 45, IS_FLYING = 1ull << 46,    /* Will, out of the Great Lakes; his airplane */
-    IS_PLANNED = 1ull << 47,                            /* the mayor of Suncoast wants an airfield */
+    IS_PLANNED = 1ull << 47,                            /* Will has drawn the plans for an airfield */
     IS_SERVED = 1ull << 48, IS_SOLD = 1ull << 49,       /* the wine, the painting */
     IS_DRESSED = 1ull << 50, IS_FED = 1ull << 51,       /* the clothes; the sailor knows of his sardines */
     IS_LATER = 1ull << 52, IS_LATER2 = 1ull << 53,      /* shops of Freedom after the mermaids */
@@ -386,7 +386,7 @@ const struct Fact { Need is; int towns; Need need; int doors[4]; int item; } kFa
     {IS_BELL, kGrow, 0, {843, 942}, 0},
     {IS_RESCUED, kAny, NEED_LAKES | NEED_ANCHOR, {kLakes}, 0},
     {IS_FLYING, kAny, IS_RESCUED, {942}, 0},
-    {IS_PLANNED, kGrow, IS_FLYING, {1004}, 0}, {IS_PLANNED, kFull, IS_FLYING, {}, 0},
+    {IS_PLANNED, kAny, IS_FLYING, {}, 0},                /* Will draws them as soon as he flies */
     {IS_SERVED, kAny, NEED_WINE, {843}, 0},
     {IS_SOLD, kAny, NEED_PAINTING, {1098, 190}, 0},
     {IS_DRESSED, kAny, NEED_CLOTHES, {843}, 0},
@@ -440,13 +440,13 @@ template <class At, class Shuffled, class Gate> Need Facts(Need have, int towns,
 }
 
 /* For the tracker: the flag of the game that says it is so, and what it is if a
- * place waits for it. */
-const struct { Need is; int flag; const char *town; } kFactFlag[] = {
-    {IS_BELL, 0x207, "Bell's thanks"}, {IS_LOIRE, 0x078, "Loire after the election"},
-    {IS_LOIRE2, 0x079, "The largest Loire"}, {IS_FREEDOM, 0x404, "The grown Freedom"},
-    {IS_FREEDOM2, 0x405, "The largest Freedom"}, {IS_LITZ, 0x415, "The grown Litz"},
-    {IS_BURNT, 0x0EB, "Nirlake after the fire"}, {IS_NIRLAKE, 0x0EC, "The new Nirlake"},
-    {IS_SUNCOAST, 0x416, "The grown Suncoast"}, {IS_PLANNED, 0x0E4, "Will's plans"},
+ * place waits for it. stage: a town as it grows, named at its shops. */
+const struct { Need is; int flag; const char *town; bool stage = false; } kFactFlag[] = {
+    {IS_BELL, 0x207, "Bell's thanks"}, {IS_LOIRE, 0x078, "Loire after the election", true},
+    {IS_LOIRE2, 0x079, "The largest Loire", true}, {IS_FREEDOM, 0x404, "The grown Freedom", true},
+    {IS_FREEDOM2, 0x405, "The largest Freedom", true}, {IS_LITZ, 0x415, "The grown Litz", true},
+    {IS_BURNT, 0x0EB, "Nirlake after the fire", true}, {IS_NIRLAKE, 0x0EC, "The new Nirlake", true},
+    {IS_SUNCOAST, 0x416, "The grown Suncoast", true}, {IS_PLANNED, 0x0E4, "Will's plans"},
     {IS_FLYING, 0x0B5, ""}, {IS_RESCUED, 0x12B, ""}, {IS_SERVED, 0x0D9, ""}, {IS_SOLD, 0x0DC, ""},
     {IS_DRESSED, 0x2A5, ""}, {IS_FED, 0x20E, ""},
     {IS_LATER, 0x25E, "Opens after a gift of the mermaids, or when Freedom grows"},
@@ -484,7 +484,7 @@ const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_SUNCOAST, 0x20B, "Tasty Meat for Stoma in Freedom"}, {IS_SUNCOAST, 0x250, "the tourist office in Loire"},
     {IS_SUNCOAST, 0x251, "the tourist office in Freedom"}, {IS_SUNCOAST, 0x252, "the tourist office in Nirlake"},
     {IS_PLANNED, 0x12B, "Will in the Great Lakes"}, {IS_PLANNED, 0x0B5, "Will's airplane"},
-    {IS_PLANNED, 0x0E4, "the mayor of Suncoast, who wants an airfield"},
+    {IS_PLANNED, 0x0E4, "Will's first flight"},
 };
 
 /* terra_checks.c says what NEED_MU is in a seed without that item. */
@@ -1456,13 +1456,14 @@ struct Place {
     int shore;              /* kShoreChest, kShoreRock: the map there, or 0 */
     int door = 0;           /* kKnown: the map behind the entrance, or 0 */
     Need need = 0;
-    Need inside = 0;        /* need without the entrance's kGate: the tracker takes the seed's */
     int map = 0;            /* chests and crystals */
     int price = 0;          /* shops: gems, BCD */
     int rocks = 0;          /* and Magirocks */
     bool picky = false;     /* no fillers */
     bool calm = false;      /* Ark needs no weapon to get there */
     bool excluded = false;  /* by the player: just a filler */
+    Need inside = 0;        /* need without the entrance's kGate: the tracker takes the seed's.
+                               Last: places are made with their fields in order */
 };
 
 const char kKindLetter[] = "tcrges";     /* of every Kind */
@@ -2803,11 +2804,14 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
                 open |= a.at == list->at && opened(a.door, 0);
         }
         bool later = false;
-        for (const auto &f : kFactFlag)
+        for (const auto &f : kFactFlag) {
             if ((p.need & f.is & ~done) && f.town[0]) {
                 later = true;
                 c.hint = hint(f.is, f.town);
             }
+            if (p.kind == kShopWare && (p.need & f.is) && f.stage)
+                c.stage = f.town;
+        }
         if (p.kind == kTower && p.key > 5 && !now->flag(0x109)) {
             later = true;
             c.hint = "Opens once tower 5 is cleared";
