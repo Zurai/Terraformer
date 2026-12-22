@@ -90,6 +90,11 @@ static const Patch kPatch[] = {
      {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x07, 0x6E, 0x80, 0x6B}},
     /* Will's airplane: the Dragoon Castle. */
     {0x8CCB40, 4, {0x02, 0x08, 0xB4, 0x80}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 1)}},
+    /* "It's finished, my airplane!" and what comes with it, the points, $409 and
+     * $0B5, then on to his favor at once ($CB80): one talk, and he has the plans. */
+    {0x8CCB65, 12, {0x02, 0x1B, 0x3B, 0xCE, 0x02, 0x1F, 0x02, 0x4D, 0x84, 0x20, 0x00, 0x02},
+     {0x02, 0x4D, 0x84, 0x20, 0x00, 0x02, 0x07, 0x09, 0x84, 0x02, 0x07, 0xB5}},
+    {0x8CCB71, 3, {0x07, 0x09, 0x84}, {0x80, 0x80, 0x0C}},
     /* The cook in Nirlake, once told to give up, would never make his burger,
      * and the town could not grow. */
     {0x8CD77A, 6, {0x02, 0x08, 0x1E, 0x82, 0xBF, 0xD8}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 0), 0xBF, 0xD8}},
@@ -583,6 +588,18 @@ static void LoireShort(void)
         g_ram[0x65E] = g_ram[0x658];
         TerraMapsWarpToAt(198, 0x1D8, 0x360, 1, 0);
         fprintf(stderr, "[terra] Loire: from the King to the inn\n");
+    }
+    /* A game from before that, or from somewhere in the middle: awake in the inn,
+     * and no ballot box yet. On the street it is there once Ark comes in again. */
+    if (TerraFlag(0x06E) && TerraFlag(0x072) && !TerraFlag(0x07C) && !TerraFlag(0x07A) && TerraBoxFreeFrames() >= 30) {
+        const int map = TerraMapsCurrent();
+        TerraSetFlag(0x073, true);
+        TerraSetFlag(0x07B, true);
+        TerraSetFlag(0x07C, true);
+        if (map == 190)
+            TerraMapsWarpToAt(map, g_ram[0x966] | g_ram[0x967] << 8, g_ram[0x968] | g_ram[0x969] << 8,
+                              g_ram[0x0484], g_ram[0x0490]);
+        fprintf(stderr, "[terra] Loire: the ballot box is set up\n");
     }
     if (TerraFlag(0x07E) && !TerraFlag(0x07A)) {
         TerraSetFlag(0x07D, true);

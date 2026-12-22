@@ -890,7 +890,7 @@ bool Playing()
 void ThisGamePage()
 {
     const bool playing = Playing(), seed = playing && TerraSeedActive();
-    const bool columns = BeginColumns(3);
+    const bool columns = BeginColumns(2);
     Group("Seed");
     if (s_query.empty()) {
         if (TerraSeedFixed())
@@ -943,18 +943,6 @@ void ThisGamePage()
             row(line.label, text);
         }
         ImGui::EndTable();
-    }
-
-    NextColumn(columns);
-    Group("Stuck?");
-    if (Action("Go to Crysta", "Back to the village, e.g. when Ark is stuck.", TerraStoryCanWarp())) {
-        TerraStoryWarpToCrysta();
-        SetOpen(false);
-    }
-    if (TerraSeedStart() &&
-        Action("Go to the start", "Back to where this seed began.", TerraStoryCanWarp())) {
-        TerraStoryWarpToStart();
-        SetOpen(false);
     }
     EndColumns(columns);
 }
@@ -1235,6 +1223,10 @@ void MapTrackerPage()
                          "Red: nothing. Gray: nothing is left.");
     const bool columns = BeginColumns(2);
     changed |= Check("Follow Ark", &g_tracker.map_follow, "Changes to the Underworld or the overworld when he gets there.");
+    ImGui::BeginDisabled(!g_tracker.map_follow);
+    changed |= Check("Follow Ark into areas", &g_tracker.map_inside,
+                     "The map of a town or dungeon opens when Ark gets there and closes when he leaves.");
+    ImGui::EndDisabled();
     changed |= Check("Names on the map", &g_tracker.map_names, "Where there is room; closer up there are more.");
     changed |= Check("Underworld as large as the overworld", &g_tracker.map_wide,
                      "Both on the same scale, with lava around the Underworld: the window can stay the same for a stream overlay.");

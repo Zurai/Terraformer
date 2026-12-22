@@ -125,7 +125,6 @@ tracker*.
   and harder)
 - Ark wears the colors of his armor, or colors of your choice
 - Shuffled or random music from the game's own tracks, also for bosses and scenes
-- *Go to Crysta* and *Go to the start* if you are stuck
 
 ## Reporting bugs
 

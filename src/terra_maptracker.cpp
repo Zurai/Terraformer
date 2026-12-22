@@ -45,7 +45,7 @@ const struct World {
     uint32_t meta, chars, colors;
     int fill;                       /* the tile beyond its edge */
 } kWorld[WORLDS] = {
-    {"Overworld", 12, 24, 244, 224, 256, 0xF2CFE0, 0xE88000, 0xF3EBA6, 0},
+    {"Overworld", 12, 24, 244, 224, 256, 0xF2CFE0, 0xE88000, 0xF3EBA6, 0xAB},
     {"Underworld", 0, 0, 64, 64, 64, 0xF2E4F4, 0xE6E278, 0xF3ED26, 0xA7},
 },
     /* The Underworld in the middle of as much as the overworld shows, the rest lava. */
@@ -56,7 +56,7 @@ const World &WorldOf(int which)
     return which == BELOW && g_tracker.map_wide ? kWideBelow : kWorld[which];
 }
 const uint32_t kBelowTiles = 0xD80000;
-enum { TILE = 16, META = 0x400, CHARS = 0x4000 };
+enum { TILE = 16, META = 0x400, CHARS = 0x4000, AROUND = 16 };
 
 /* What is shown in place of a world closer up: an area, all of it on one picture or
  * floor by floor. */
@@ -118,6 +118,7 @@ struct Texture {
     std::vector<uint8_t> tiles;     /* what it shows */
     unsigned sunk;
     int w;
+    GLuint around;                  /* sea or lava, for what is left of the window */
 } s_texture[WORLDS];
 
 uint32_t Color(uint32_t at)
@@ -161,7 +162,7 @@ uint32_t Pale(uint32_t c)
 }
 
 /* format: as the card keeps it, GL_RGB5_A1 is all that the game's colors need. */
-void Upload(GLuint *id, int w, int h, const uint32_t *px, GLint format = GL_RGBA)
+void Upload(GLuint *id, int w, int h, const uint32_t *px, GLint format = GL_RGBA, GLint edge = GL_CLAMP_TO_EDGE)
 {
 #define GL(name) const auto name = (decltype(&::name))SDL_GL_GetProcAddress(#name)
     GL(glGenTextures); GL(glBindTexture); GL(glTexParameteri); GL(glTexImage2D); GL(glPixelStorei);
@@ -172,8 +173,8 @@ void Upload(GLuint *id, int w, int h, const uint32_t *px, GLint format = GL_RGBA
     glBindTexture(GL_TEXTURE_2D, *id);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, edge);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, edge);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
     if (mipmaps)
@@ -204,7 +205,7 @@ void MakeTexture(int which)
             const int x = world.x + tx, y = world.y + ty;
             const bool in = x >= 0 && y >= 0 && x < world.across && y < world.across;
             int tile = in ? tiles[y * world.across + x] : world.fill;
-            if (world.x < 0 && tile == 0xAF)    /* the dark corners would make a frame in the lava */
+            if (which == BELOW && tile == 0xAF) /* the dark corners would make a frame in the lava */
                 tile = world.fill;
             const uint32_t *from = &of[which][(size_t)tile * TILE * TILE];
             const bool pale = in && sunk && (sunk >> TerraWorldContinentAt(x, y) & 1);
@@ -216,6 +217,14 @@ void MakeTexture(int which)
             }
         }
     Upload(&texture.id, w, h, px.data());
+    if (texture.around)
+        return;
+    std::vector<uint32_t> all((size_t)AROUND * TILE * AROUND * TILE);
+    const uint32_t *from = &of[which][(size_t)world.fill * TILE * TILE];
+    for (int y = 0; y < AROUND * TILE; y++)
+        for (int x = 0; x < AROUND * TILE; x++)
+            all[(size_t)y * AROUND * TILE + x] = from[y % TILE * TILE + x % TILE];
+    Upload(&texture.around, AROUND * TILE, AROUND * TILE, all.data(), GL_RGBA, GL_REPEAT);
 }
 
 /* The areas, from the exits of both worlds. */
@@ -736,13 +745,8 @@ void Switch(int area, int floor)
     s_switched = SDL_GetTicks();
 }
 
-/* Opens the area whose entrance is near this tile of the world that is shown. */
-bool Enter(float x, float y)
+bool Open(int area)
 {
-    MakeAreas();
-    const int area = AreaAt(s_shown, x, y, kNear);
-    if (area < 0)
-        return false;
     int ax = 0, ay = 0;
     s_entry = Behind(s_areas[area], &ax, &ay);
     s_entry_x = (float)ax / TILE;
@@ -752,6 +756,31 @@ bool Enter(float x, float y)
     const int floor = FloorOf(s_areas[area], TerraMapsCurrent());
     Switch(area, floor < 0 ? s_areas[area].first : floor);
     return true;
+}
+
+/* Opens the area whose entrance is near this tile of the world that is shown. */
+bool Enter(float x, float y)
+{
+    MakeAreas();
+    const int area = AreaAt(s_shown, x, y, kNear);
+    return area >= 0 && Open(area);
+}
+
+/* Of the areas with this name the one Ark went into: the nearest to where he was last seen outside. */
+int AreaOf(const char *name, int world, float x, float y)
+{
+    MakeAreas();
+    int best = -1;
+    float least = 0.0f;
+    for (int i = 0; i < (int)s_areas.size(); i++) {
+        const Area &a = s_areas[i];
+        const float away = std::hypot(a.x - x, a.y - y) + (a.world == world ? 0.0f : 1000.0f);
+        if (a.name == name && (best < 0 || away < least)) {
+            least = away;
+            best = i;
+        }
+    }
+    return best;
 }
 
 /* How far to zoom in until areas open. */
@@ -794,6 +823,25 @@ void Follow(bool playing)
     if (s_area >= 0 && s_room.ready && map >= 10)
         s_ark_inside.known = InRoom(map, x, y, &s_ark_inside.x, &s_ark_inside.y);
     was_floor = floor;
+    /* Only when he gets somewhere else: what was opened by hand stays till then. */
+    static std::string was_in;
+    static struct { int world; float x, y; } outside = {-1, 0.0f, 0.0f};
+    const bool world_map = map == 2 || map == 3 || map == 5;
+    if (world_map)
+        outside = {map == 3 ? BELOW : ABOVE, x, y};
+    if (world_map || map >= 10) {
+        const std::string in = world_map ? "" : TerraPlaceAreaOf(map);
+        if (in != was_in && g_tracker.map_follow && g_tracker.map_inside) {
+            const int area = in.empty() ? -1 : AreaOf(in.c_str(), outside.world < 0 ? s_here : outside.world, outside.x, outside.y);
+            if (area < 0 || !Open(area)) {
+                if (s_area >= 0)
+                    Switch(-1, 0);
+            } else {
+                s_shown = s_areas[area].world;
+            }
+        }
+        was_in = in;
+    }
     int now = s_here;
     if (map == 2 || map == 3 || map == 5) {
         now = map == 3 ? BELOW : ABOVE;
@@ -803,7 +851,7 @@ void Follow(bool playing)
         return;
     was = now;
     if (g_tracker.map_follow && s_shown != now) {
-        if (s_area >= 0)
+        if (s_area >= 0 && s_areas[s_area].world != now)
             Switch(-1, 0);
         s_shown = now;
     }
@@ -940,6 +988,10 @@ void Canvas()
 
     ImDrawList *draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(low, high, true);
+    if (!inside && (half_x > 0.5f || half_y > 0.5f))    /* the window has another shape than the map */
+        draw->AddImage((ImTextureID)(intptr_t)s_texture[s_shown].around, low, high,
+                       ImVec2((low.x - from.x) / (tile * AROUND), (low.y - from.y) / (tile * AROUND)),
+                       ImVec2((high.x - from.x) / (tile * AROUND), (high.y - from.y) / (tile * AROUND)));
     if (!inside)
         draw->AddImage((ImTextureID)(intptr_t)s_texture[s_shown].id, from,
                        ImVec2(from.x + world.w * tile, from.y + world.h * tile));

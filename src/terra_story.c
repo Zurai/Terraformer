@@ -328,6 +328,9 @@ static const RomPatch kRemarks[] = {
     {"Kumari, greeting", 0x8985ADu, 6, {0x02, 0x1B, 0x59, 0x86, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"Kumari, gift", 0x8985C0u, 4, {0x02, 0x1B, 0x41, 0x87}, {0x02, 0x1B, 0x59, 0x86}},
     {"Kumari, gift later", 0x8985EFu, 4, {0x02, 0x1B, 0x3B, 0x87}, {0x02, 0x1B, 0x59, 0x86}},
+    /* The monk who announces Meihou gives the pad back ($89:9299), and he does not
+     * come (RemarksSkip, $04F): Kumari does it, in the place of a wait of 8 frames. */
+    {"Kumari, pad", 0x898440u, 4, {0x02, 0xC1, 0x08, 0x00}, {0x02, 0x29, 0x50, 0xFF}},
     {"Kumari, no room", 0x8985CCu, 4, {0x02, 0x1B, 0xFD, 0x86}, {0x02, 0x1B, 0xF7, 0x86}},
     {"Kumari, text", 0x898659u, 6, {0xC4, 0x01, 0xDA, 0xE5, 0x4B, 0x46}, {0xC4, 0x01, 0xDA, 0xCB, 0xA6, 0x87}},
     /* Bell in Freedom: no question, at once what he says to who forgot. */
@@ -694,15 +697,6 @@ bool TerraStoryCanWarp(void)
     return TerraMapsCurrent() > 1 && TerraMapsCurrent() != 4 && TerraFlag(FLAG_WOKE_UP);
 }
 
-void TerraStoryWarpToCrysta(void)
-{
-    /* As the Underworld's own exit leads into the village. */
-    if (!TerraStoryCanWarp())
-        return;
-    GateSeen();
-    TerraMapsWarpToAt(MAP_CRYSTA, 496, 960, 0, 0x66);
-}
-
 void TerraStoryPlaceAt(int map, int b490, int x, int y)
 {
     PutPlace(SAVED_PLACE, map, b490, x, y);
@@ -712,13 +706,6 @@ void TerraStoryPlaceCrysta(void)
 {
     PutPlace(SAVED_PLACE, MAP_CRYSTA, 0x66, 496, 960);
     PutPlace(OUTSIDE_PLACE, MAP_UNDERWORLD, 1, 528, 528);
-}
-
-void TerraStoryWarpToStart(void)
-{
-    const TerraStart *s = TerraSeedStart();
-    if (s && TerraStoryCanWarp())
-        TerraMapsWarpToAt(s->map, s->x, s->y, s->dir, s->b490);
 }
 
 void TerraStoryInit(void)
