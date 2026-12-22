@@ -29,6 +29,8 @@ typedef struct TerraRunStats {
 
 /* Another seed was chosen: reads its numbers, patches the credits. */
 void TerraRunInit(void);
+/* Writes what is not in the file yet. */
+void TerraRunFlush(void);
 /* A new game begins. */
 void TerraRunReset(void);
 /* Once per frame. */

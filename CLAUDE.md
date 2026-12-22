@@ -50,8 +50,10 @@ merge into `main` is the next release.
 ## Test plan: what the user has to try
 
 The open tests are in the user's note `D:\StreamBrain\02 Projekte\Terraformer Testplan.md`
-(German), the save states in `D:\SNESDev\Testrunde\testplan`. The game shows both under
-Dev Tools > Test plan, all in the one build. Tool: `python D:\SNESDev\testplan.py`
+(German), the save states in the play folder, `D:\SNESDev\Terraformer\testplan`. The game
+shows both under Dev Tools > Test plan: one build, one folder. The player's own game is
+safe from a loaded test (`src/terra_testplan.h`); **whatever writes a file that belongs to
+a game or seed has to go through `RtlSaveRoot` or `TerraSeedRunDir`**, or a test overwrites it. Tool: `python D:\SNESDev\testplan.py`
 (without arguments it explains itself).
 
 - **A feature the user has to test brings its test along**, in the same piece of work:

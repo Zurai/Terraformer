@@ -313,6 +313,18 @@ void TerraSeedReload(void)
     ReadSeedFile();
 }
 
+static const char *s_run_dir = TERRA_SEED_DIR;
+
+void TerraSeedSetRunDir(const char *dir)
+{
+    s_run_dir = dir ? dir : TERRA_SEED_DIR;
+}
+
+const char *TerraSeedRunDir(void)
+{
+    return s_run_dir;
+}
+
 bool TerraSeedFixed(void)
 {
     return s_fixed;
