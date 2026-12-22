@@ -8,7 +8,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
+#include <future>
 #include <map>
 #include <string>
 #include <vector>
@@ -17,6 +19,7 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "terra_maptracker.h"
+#include "terra_area.h"
 #include "terra_tracker.h"
 
 extern "C" {
@@ -46,6 +49,34 @@ const struct World {
 };
 const uint32_t kBelowTiles = 0xD80000;
 enum { TILE = 16, META = 0x400, CHARS = 0x4000 };
+
+/* What is shown in place of a world closer up: an area, all of it on one picture or
+ * floor by floor. */
+struct Floor {
+    const char *name;
+    int map, second;                /* second: the other half of the same picture, or 0 */
+};
+struct Area {
+    std::string name;
+    int world;
+    float x, y;                     /* the entrance, tiles, its middle */
+    int door_x, door_y;             /* one tile of it */
+    std::vector<Floor> floors;      /* none: one picture */
+    int first;                      /* the floor one comes in on */
+};
+const struct {
+    int door;                       /* the map outside */
+    int first;
+    std::vector<Floor> floors;
+} kFloors[] = {
+    {256, 0, {{"1F", 257, 0}, {"2F", 258, 0}, {"3F", 259, 0}, {"4F", 260, 0}, {"5F", 261, 0}}},
+    {263, 0, {{"1F", 264, 0}, {"2F", 265, 0}, {"3F", 266, 0}, {"4F", 267, 0}, {"5F", 268, 0}}},
+    {270, 1, {{"B1", 276, 0}, {"1F", 271, 0}, {"2F", 272, 0}, {"3F", 273, 0}, {"4F", 274, 0}, {"5F", 275, 0}}},
+    {277, 2, {{"B2", 278, 0}, {"B1", 279, 0}, {"1F", 280, 0}, {"2F", 281, 0}, {"3F", 282, 0}, {"Boss", 283, 0}}},
+    {284, 0, {{"1F", 285, 0}, {"2F", 286, 0}, {"3F", 287, 0}, {"4F", 288, 0}, {"5F", 289, 290}, {"Boss", 291, 0}}},
+};
+const float kClose[WORLDS] = {30.0f, 14.5f};    /* so few tiles across, and an area opens */
+const float kNear = 2.0f;           /* tiles from its entrance */
 
 const ImU32 kGreen = IM_COL32(56, 190, 70, 255), kYellow = IM_COL32(245, 205, 40, 255),
             kRed = IM_COL32(214, 48, 44, 255), kGray = IM_COL32(110, 110, 118, 255),
@@ -120,6 +151,27 @@ uint32_t Pale(uint32_t c)
     return out;
 }
 
+/* format: as the card keeps it, GL_RGB5_A1 is all that the game's colors need. */
+void Upload(GLuint *id, int w, int h, const uint32_t *px, GLint format = GL_RGBA)
+{
+#define GL(name) const auto name = (decltype(&::name))SDL_GL_GetProcAddress(#name)
+    GL(glGenTextures); GL(glBindTexture); GL(glTexParameteri); GL(glTexImage2D); GL(glPixelStorei);
+#undef GL
+    const auto mipmaps = (PFNGLGENERATEMIPMAPPROC)SDL_GL_GetProcAddress("glGenerateMipmap");
+    if (!*id)
+        glGenTextures(1, id);
+    glBindTexture(GL_TEXTURE_2D, *id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    if (mipmaps)
+        mipmaps(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void MakeTexture(int which)
 {
     const World &world = kWorld[which];
@@ -149,28 +201,151 @@ void MakeTexture(int which)
                     std::transform(to, to + TILE, to, Pale);
             }
         }
-#define GL(name) const auto name = (decltype(&::name))SDL_GL_GetProcAddress(#name)
-    GL(glGenTextures); GL(glBindTexture); GL(glTexParameteri); GL(glTexImage2D); GL(glPixelStorei);
-#undef GL
-    const auto mipmaps = (PFNGLGENERATEMIPMAPPROC)SDL_GL_GetProcAddress("glGenerateMipmap");
-    if (!texture.id)
-        glGenTextures(1, &texture.id);
-    glBindTexture(GL_TEXTURE_2D, texture.id);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-    if (mipmaps)
-        mipmaps(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    Upload(&texture.id, w, h, px.data());
+}
+
+/* The areas, from the exits of both worlds. */
+std::vector<Area> s_areas;
+
+void MakeAreas()
+{
+    if (!s_areas.empty())
+        return;
+    int map, x, y;
+    TerraRandoRoomOf('c', 0, 0, &map, &x, &y);      /* now, not from two threads at once */
+    struct Door { int x0, y0, x1, y1; };
+    std::vector<Door> doors;
+    for (int world = 0; world < WORLDS; world++)
+        for (const TerraRandoExit &e : TerraAreaExits(world == BELOW ? 3 : 2)) {
+            const char *name = TerraPlaceAreaOf(e.dest);
+            if (e.dest < 10 || !name[0])
+                continue;
+            size_t i = 0;
+            for (; i < s_areas.size(); i++)     /* one entrance can have several tiles */
+                if (s_areas[i].world == world && s_areas[i].name == name && std::abs(e.x - doors[i].x0) <= 3 &&
+                    std::abs(e.y - doors[i].y0) <= 3)
+                    break;
+            if (i == s_areas.size()) {
+                s_areas.push_back({name, world, 0.0f, 0.0f, e.x, e.y, {}, 0});
+                doors.push_back({e.x, e.y, e.x, e.y});
+                for (const auto &f : kFloors)
+                    if (f.door == e.dest) {
+                        s_areas[i].floors = f.floors;
+                        s_areas[i].first = f.first;
+                    }
+            }
+            doors[i] = {std::min(doors[i].x0, e.x), std::min(doors[i].y0, e.y), std::max(doors[i].x1, e.x + e.w - 1),
+                        std::max(doors[i].y1, e.y + e.h - 1)};
+            s_areas[i].x = (float)(doors[i].x0 + doors[i].x1 + 1) * 0.5f;
+            s_areas[i].y = (float)(doors[i].y0 + doors[i].y1 + 1) * 0.5f;
+        }
+}
+
+/* The area with an entrance near this tile, -1: none. */
+int AreaAt(int world, float x, float y, float least)
+{
+    int best = -1;
+    for (int i = 0; i < (int)s_areas.size(); i++) {
+        const float away = std::hypot(s_areas[i].x - x, s_areas[i].y - y);
+        if (s_areas[i].world == world && away < least) {
+            least = away;
+            best = i;
+        }
+    }
+    return best;
+}
+
+/* What is behind that entrance now, and the pixel Ark comes out at. */
+int Behind(const Area &area, int *ax, int *ay)
+{
+    const std::vector<TerraRandoExit> exits = TerraAreaExits(area.world == BELOW ? 3 : 2);
+    for (size_t i = 0; i < exits.size(); i++)
+        if (exits[i].x == area.door_x && exits[i].y == area.door_y) {
+            size_t k = i;
+            int map = TerraAreaDoor(exits, &i);
+            for (; area.name != TerraPlaceAreaOf(map) && k < exits.size() && exits[k].door == exits[i].door; k++)
+                if (area.name == TerraPlaceAreaOf(exits[k].dest)) {     /* there is still a desert over the town */
+                    i = k;
+                    map = exits[k].dest;
+                }
+            *ax = exits[i].ax;
+            *ay = exits[i].ay;
+            return map;
+        }
+    return 0;
+}
+
+/* The picture of the area or floor that is shown. Another thread draws it. */
+struct {
+    int map;                        /* the first one of it, 0: none */
+    bool ready;
+    std::future<TerraAreaPicture> job;
+    TerraAreaPicture picture;
+    std::vector<GLuint> ids;        /* one a room, 0: not on the card yet */
+} s_room;
+
+void DropRoom()
+{
+    if (s_room.job.valid())
+        s_room.job.wait();
+    s_room.job = {};
+    const auto drop = (decltype(&::glDeleteTextures))SDL_GL_GetProcAddress("glDeleteTextures");
+    for (GLuint id : s_room.ids)
+        if (id)
+            drop(1, &id);
+    s_room.ids.clear();
+    s_room.picture = {};
+    s_room.ready = false;
+    s_room.map = 0;
+}
+
+void MakeRoom(int map, bool alone)
+{
+    if (s_room.map != map) {
+        DropRoom();
+        s_room.map = map;
+        s_room.job = std::async(std::launch::async, TerraAreaDraw, map, alone);
+    }
+    if (!s_room.ready) {
+        if (s_room.job.wait_for(std::chrono::milliseconds(alone ? 100 : 0)) != std::future_status::ready)
+            return;
+        s_room.picture = s_room.job.get();
+        s_room.ids.assign(s_room.picture.rooms.size(), 0);
+        s_room.ready = true;
+    }
+    size_t some = 512 * 512;        /* pixels a frame, and at least one room */
+    for (size_t i = 0; i < s_room.ids.size() && some; i++) {
+        if (s_room.ids[i])
+            continue;
+        TerraAreaRoom &room = s_room.picture.rooms[i];
+        Upload(&s_room.ids[i], room.w * TILE, room.h * TILE, room.px.data(), GL_RGB5_A1);
+        some -= std::min(some, room.px.size());
+        std::vector<uint32_t>().swap(room.px);
+    }
+}
+
+/* Where a tile of a map is on the picture. */
+bool InRoom(int map, float x, float y, float *px, float *py)
+{
+    if (map == 290)                 /* tower 5: the right half of 289 */
+        map = 289;
+    for (const TerraAreaRoom &room : s_room.picture.rooms)
+        if (room.map == map) {
+            /* what was cut off, as the dark chimney with the Black Opal, is at the edge */
+            x = x < 0.0f ? (float)room.w * 0.5f : std::clamp(x - (float)room.left, 0.5f, (float)room.w - 0.5f);
+            y = y < 0.0f ? (float)room.h * 0.5f : std::clamp(y - (float)room.top, 0.5f, (float)room.h - 0.5f);
+            *px = (float)room.x + x;
+            *py = (float)room.y + y;
+            return true;
+        }
+    return false;
 }
 
 /* ---- the boxes ----------------------------------------------------------- */
 
 struct Box {
-    int spot;
+    int spot;                       /* in an area: kInside and more */
+    float x, y;                     /* the middle, tiles */
     std::vector<int> checks;        /* those of TerraCheckAt that are left */
     std::string title;              /* the areas behind this entrance */
     std::string name;               /* on the map */
@@ -181,6 +356,12 @@ struct Box {
 };
 std::vector<Box> s_box[WORLDS];
 int s_open_checks[WORLDS];
+const int kInside = 1 << 24;
+int s_area = -1, s_floor;           /* shown in place of a world; -1: none */
+int s_entry;                        /* the map behind its entrance */
+float s_entry_x, s_entry_y;         /* and the tile there */
+std::vector<Box> s_inside;          /* the boxes of that floor */
+std::vector<int> s_open_floor;      /* checks in reach on each floor */
 int s_pinned = -1;                  /* the spot whose list stays open */
 int s_here;                         /* the world with the area Ark is in, -1: not known */
 
@@ -191,6 +372,105 @@ void ClearBoxes()
         s_box[w].clear();
         s_open_checks[w] = 0;
     }
+    s_inside.clear();
+    s_open_floor.assign(s_area < 0 ? 0 : s_areas[s_area].floors.size(), 0);
+}
+
+void Add(Box &box, int i)
+{
+    const TerraCheck &c = *TerraCheckAt(i);
+    box.all++;
+    box.done += c.done;
+    if (c.done)
+        return;
+    box.checks.push_back(i);
+    box.skipped += c.skipped;
+    box.open += !c.skipped && c.state == TERRA_CHECK_OPEN;
+    box.maybe += !c.skipped && (c.state == TERRA_CHECK_QUEST || c.state == TERRA_CHECK_UNSURE);
+}
+
+/* Gives it its color. False: the player does not want to see it. */
+bool Finish(Box &box)
+{
+    const int left = (int)box.checks.size() - box.skipped;
+    box.color = !left ? kGray : box.open == left ? kGreen : box.open + box.maybe ? kYellow : kRed;
+    return box.spot == s_pinned ||          /* an open list stays, a click in it can be taken back */
+           (box.color == kGray ? g_tracker.map_done : box.color != kRed || g_tracker.map_red);
+}
+
+/* Which floor of the area a map is, -1: none. */
+int FloorOf(const Area &area, int map)
+{
+    for (size_t f = 0; f < area.floors.size(); f++)
+        if (map && (area.floors[f].map == map || area.floors[f].second == map))
+            return (int)f;
+    return -1;
+}
+
+/* Where a check is in the area that is shown. 0: elsewhere, 1: in it, but nobody knows
+ * where, 2: there, on this floor of it. */
+int Find(int i, int *floor, float *px, float *py)
+{
+    const Area &area = s_areas[s_area];
+    const TerraCheck &c = *TerraCheckAt(i);
+    const TerraPlaceName &p = c.name ? *c.name : kPlaceName[c.place];
+    int map, x, y;
+    bool known = false, ours = false;
+    *floor = -1;
+    for (int n = 0; TerraRandoRoomOf(p.kind, p.key, n, &map, &x, &y); n++) {
+        known = true;
+        ours |= area.name == TerraPlaceAreaOf(map);
+        *floor = FloorOf(area, map);
+        if (area.floors.empty() ? InRoom(map, x < 0 ? -1.0f : (float)x + 0.5f, y < 0 ? -1.0f : (float)y + 0.5f, px, py)
+                                : *floor >= 0) {
+            if (*floor == s_floor)
+                InRoom(map, (float)x + 0.5f, (float)y + 0.5f, px, py);
+            return 2;
+        }
+    }
+    if (c.spot < 0 || (known && !ours) ||
+        AreaAt(TERRA_SPOT_BELOW(c.spot), (float)TERRA_SPOT_X(c.spot) + 0.5f, (float)TERRA_SPOT_Y(c.spot) + 0.5f, 3.0f) != s_area)
+        return 0;
+    *floor = area.floors.empty() ? -1 : area.first;
+    return 1;
+}
+
+/* Those of the area that is shown. */
+void MakeInside()
+{
+    if (s_area < 0 || !s_room.ready)
+        return;
+    const Area &area = s_areas[s_area];
+    std::map<int, Box> by;
+    for (int i = 0; i < TerraChecksCount(); i++) {
+        const TerraCheck &c = *TerraCheckAt(i);
+        int floor;
+        float x = 0.0f, y = 0.0f;
+        const int found = Find(i, &floor, &x, &y);
+        if (!found)
+            continue;
+        if (floor >= 0) {
+            s_open_floor[floor] += !c.done && !c.skipped && c.state == TERRA_CHECK_OPEN;
+            if (floor != s_floor)
+                continue;
+        }
+        if (found == 1 && !InRoom(s_entry, s_entry_x, s_entry_y, &x, &y)) {
+            x = 1.0f;
+            y = 1.0f;
+        }
+        const int spot = kInside | (found == 1 ? 0xFFFFFF : (int)y << 12 | (int)x);
+        Box &box = by[spot];
+        box.spot = spot;
+        box.x = x;
+        box.y = y;
+        box.title = found == 1 ? area.name + ", not on this map" : floor >= 0 ? area.name + ", " + area.floors[floor].name : area.name;
+        if (box.name.empty())
+            box.name = found == 1 ? "Elsewhere here" : c.group[0] ? c.group : c.label;
+        Add(box, i);
+    }
+    for (auto &b : by)
+        if (Finish(b.second))
+            s_inside.push_back(std::move(b.second));
 }
 
 void MakeBoxes()
@@ -203,7 +483,8 @@ void MakeBoxes()
             continue;
         Box &box = by[c.spot];
         box.spot = c.spot;
-        box.all++;
+        box.x = TERRA_SPOT_X(c.spot) + 0.5f;
+        box.y = TERRA_SPOT_Y(c.spot) + 0.5f;
         if ((", " + box.title + ", ").find(", " + std::string(c.area) + ", ") == std::string::npos)
             box.title += (box.title.empty() ? "" : ", ") + std::string(c.area);
         if (box.name.empty()) {     /* of the wilds the place itself: "Mu, lower chest" */
@@ -211,26 +492,19 @@ void MakeBoxes()
             box.name.resize(std::min(box.name.size(), box.name.find(", ")));
         }
         box.here |= here == c.area;
-        box.done += c.done;
-        if (c.done)
-            continue;
-        box.checks.push_back(i);
-        box.skipped += c.skipped;
-        box.open += !c.skipped && c.state == TERRA_CHECK_OPEN;
-        box.maybe += !c.skipped && (c.state == TERRA_CHECK_QUEST || c.state == TERRA_CHECK_UNSURE);
+        Add(box, i);
     }
     ClearBoxes();
     for (auto &b : by) {
         Box &box = b.second;
-        const int left = (int)box.checks.size() - box.skipped, which = TERRA_SPOT_BELOW(box.spot);
-        box.color = !left ? kGray : box.open == left ? kGreen : box.open + box.maybe ? kYellow : kRed;
+        const int which = TERRA_SPOT_BELOW(box.spot);
         s_open_checks[which] += box.open;
         if (box.here)
             s_here = which;
-        const bool shown = box.color == kGray ? g_tracker.map_done : box.color != kRed || g_tracker.map_red;
-        if (shown || box.spot == s_pinned)      /* an open list stays, a click in it can be taken back */
+        if (Finish(box))
             s_box[which].push_back(std::move(box));
     }
+    MakeInside();
 }
 
 /* Boxes that would cover each other move apart. */
@@ -427,35 +701,98 @@ void Pinned(const Box &box, ImVec2 low, ImVec2 high, float size)
 struct View {
     float zoom = 1.0f;              /* 1: all of the map */
     float x = 0.5f, y = 0.5f;       /* what is in the middle, parts of the map */
-} s_view[WORLDS];
+} s_view[WORLDS], s_view_inside;
 int s_shown = ABOVE;
+Uint64 s_switched;                  /* when the map last gave way to an area or came back */
 
 /* Where Ark is on the world maps, in tiles. */
 struct {
     bool known;
     float x, y;
-} s_ark[WORLDS];
+} s_ark[WORLDS], s_ark_inside;
+
+void Switch(int area, int floor)
+{
+    s_area = area;
+    s_floor = floor;
+    s_view_inside = View();
+    s_pinned = -1;
+    s_inside.clear();
+    s_open_floor.assign(area < 0 ? 0 : s_areas[area].floors.size(), 0);
+    s_switched = SDL_GetTicks();
+}
+
+/* Opens the area whose entrance is near this tile of the world that is shown. */
+bool Enter(float x, float y)
+{
+    MakeAreas();
+    const int area = AreaAt(s_shown, x, y, kNear);
+    if (area < 0)
+        return false;
+    int ax = 0, ay = 0;
+    s_entry = Behind(s_areas[area], &ax, &ay);
+    s_entry_x = (float)ax / TILE;
+    s_entry_y = (float)ay / TILE;
+    if (!s_entry)
+        return false;
+    const int floor = FloorOf(s_areas[area], TerraMapsCurrent());
+    Switch(area, floor < 0 ? s_areas[area].first : floor);
+    return true;
+}
+
+/* How far to zoom in until areas open. */
+float Close(int world)
+{
+    return (float)kWorld[world].w / kClose[world];
+}
+
+/* Back to the world, a little further away than where areas open. */
+void Leave()
+{
+    const World &world = kWorld[s_shown];
+    View &view = s_view[s_shown];
+    view.zoom = Close(s_shown) / 1.3f;
+    view.x = (s_areas[s_area].x - (float)world.x) / (float)world.w;
+    view.y = (s_areas[s_area].y - (float)world.y) / (float)world.h;
+    Switch(-1, 0);
+}
 
 /* Looks where Ark is; when he gets to the other world, the map does as well. */
 void Follow(bool playing)
 {
     static int was = -1;
     const int map = TerraMapsCurrent();
-    s_ark[ABOVE].known = s_ark[BELOW].known = false;
+    static int was_floor = -1;
+    s_ark[ABOVE].known = s_ark[BELOW].known = s_ark_inside.known = false;
     if (!playing) {
-        was = -1;
+        was = was_floor = -1;
         return;
     }
+    const float x = (g_ram[0x966] | g_ram[0x967] << 8) / 16.0f, y = (g_ram[0x968] | g_ram[0x969] << 8) / 16.0f;
+    const int floor = s_area < 0 ? -1 : FloorOf(s_areas[s_area], map);
+    if (floor >= 0) {
+        if (floor != was_floor && was_floor >= 0 && g_tracker.map_follow && floor != s_floor) {
+            s_floor = floor;
+            s_view_inside = View();
+            s_pinned = -1;
+        }
+    }
+    if (s_area >= 0 && s_room.ready && map >= 10)
+        s_ark_inside.known = InRoom(map, x, y, &s_ark_inside.x, &s_ark_inside.y);
+    was_floor = floor;
     int now = s_here;
     if (map == 2 || map == 3 || map == 5) {
         now = map == 3 ? BELOW : ABOVE;
-        s_ark[now] = {true, (g_ram[0x966] | g_ram[0x967] << 8) / 16.0f, (g_ram[0x968] | g_ram[0x969] << 8) / 16.0f};
+        s_ark[now] = {true, x, y};
     }
     if (now < 0 || now == was)
         return;
     was = now;
-    if (g_tracker.map_follow)
+    if (g_tracker.map_follow && s_shown != now) {
+        if (s_area >= 0)
+            Switch(-1, 0);
         s_shown = now;
+    }
 }
 
 /* Text with a dark edge, to be read on any ground. */
@@ -468,13 +805,36 @@ void Outlined(ImDrawList *draw, float fs, ImVec2 at, ImU32 color, const char *te
     draw->AddText(ImGui::GetFont(), fs, at, color, text);
 }
 
+/* The worlds, or the floors of an area that has more than one. */
 void Bar(bool playing)
 {
-    for (int w = 0; w < WORLDS; w++) {
+    const bool floors = s_area >= 0 && s_areas[s_area].floors.size() > 1;
+    for (int f = 0; floors && f < (int)s_areas[s_area].floors.size(); f++) {
+        char text[64];
+        const int open = s_open_floor[f];
+        if (open)
+            std::snprintf(text, sizeof text, "%s (%d)###floor%d", s_areas[s_area].floors[f].name, open, f);
+        else
+            std::snprintf(text, sizeof text, "%s###floor%d", s_areas[s_area].floors[f].name, f);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(s_floor == f ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg));
+        if (ImGui::Button(text) && f != s_floor) {
+            s_floor = f;
+            s_view_inside = View();
+            s_pinned = -1;
+            s_inside.clear();
+            s_ark_inside.known = false;     /* until the next look */
+        }
+        ImGui::PopStyleColor();
+        ImGui::SetItemTooltip("%s: %d checks in reach", s_areas[s_area].name.c_str(), open);
+        ImGui::SameLine();
+    }
+    for (int w = 0; !floors && w < WORLDS; w++) {
         char text[64];
         std::snprintf(text, sizeof text, "%s (%d)###%d", kWorld[w].name, s_open_checks[w], w);
         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(s_shown == w ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg));
         if (ImGui::Button(text)) {
+            if (s_area >= 0)
+                Switch(-1, 0);
             s_shown = w;
             s_pinned = -1;
         }
@@ -502,11 +862,22 @@ void Bar(bool playing)
 
 void Canvas()
 {
-    const World &world = kWorld[s_shown];
-    View &view = s_view[s_shown];
-    std::vector<Box> &boxes = s_box[s_shown];
+    const bool inside = s_area >= 0;
+    if (inside) {
+        const std::vector<Floor> &floors = s_areas[s_area].floors;
+        MakeRoom(floors.empty() ? s_entry : floors[s_floor].map, !floors.empty());
+    } else if (s_room.map && (!s_room.job.valid() ||
+                              s_room.job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+        DropRoom();
+    }
+    struct { int x, y, w, h; } world = {kWorld[s_shown].x, kWorld[s_shown].y, kWorld[s_shown].w, kWorld[s_shown].h};
+    if (inside)
+        world = {0, 0, std::max(s_room.picture.w, 16), std::max(s_room.picture.h, 16)};
+    View &view = inside ? s_view_inside : s_view[s_shown];
+    std::vector<Box> &boxes = inside ? s_inside : s_box[s_shown];
+    const auto &ark = inside ? s_ark_inside : s_ark[s_shown];
     static Uint64 made;             /* the tiles change while continents rise */
-    if (!s_texture[s_shown].id || SDL_GetTicks() - made >= 250) {
+    if (!inside && (!s_texture[s_shown].id || SDL_GetTicks() - made >= 250)) {
         made = SDL_GetTicks();
         MakeTexture(s_shown);
     }
@@ -523,12 +894,21 @@ void Canvas()
     static bool dragged;
     if (ImGui::IsItemActivated())
         dragged = false;
-    if (over && io.MouseWheel != 0.0f) {        /* what is under the mouse stays there */
-        const float before = fit * view.zoom, zoom = std::clamp(view.zoom * std::pow(1.25f, io.MouseWheel), 1.0f, 12.0f);
+    const bool settled = SDL_GetTicks() - s_switched >= 300;    /* one long turn of the wheel does not go on inside */
+    if (over && settled && inside && io.MouseWheel < 0.0f && view.zoom <= 1.0f) {
+        Leave();
+        return;
+    }
+    if (over && settled && io.MouseWheel != 0.0f) {     /* what is under the mouse stays there */
+        const float before = fit * view.zoom, zoom = std::clamp(view.zoom * std::pow(1.25f, io.MouseWheel), 1.0f,
+                                                                       inside ? std::max(4.0f, world.w / 12.0f) : 14.0f);
         const float after = fit * zoom, mx = io.MousePos.x - mid.x, my = io.MousePos.y - mid.y;
         view.x += (mx / before - mx / after) / world.w;
         view.y += (my / before - my / after) / world.h;
         view.zoom = zoom;
+        if (!inside && io.MouseWheel > 0.0f && zoom >= Close(s_shown) &&
+            Enter(world.x + view.x * world.w + mx / after, world.y + view.y * world.h + my / after))
+            return;
     }
     const float tile = fit * view.zoom;
     if (held && (dragged || ImGui::IsMouseDragging(ImGuiMouseButton_Left) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle))) {
@@ -545,12 +925,26 @@ void Canvas()
 
     ImDrawList *draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(low, high, true);
-    draw->AddImage((ImTextureID)(intptr_t)s_texture[s_shown].id, from,
-                   ImVec2(from.x + world.w * tile, from.y + world.h * tile));
+    if (!inside)
+        draw->AddImage((ImTextureID)(intptr_t)s_texture[s_shown].id, from,
+                       ImVec2(from.x + world.w * tile, from.y + world.h * tile));
+    for (size_t i = 0; inside && i < s_room.ids.size(); i++) {
+        const TerraAreaRoom &r = s_room.picture.rooms[i];
+        if (s_room.ids[i])
+            draw->AddImage((ImTextureID)(intptr_t)s_room.ids[i], place((float)r.x, (float)r.y),
+                           place((float)(r.x + r.w), (float)(r.y + r.h)));
+    }
+    if (inside)
+        for (const TerraAreaLine &l : s_room.picture.lines) {
+            draw->AddLine(place(l.x0, l.y0), place(l.x1, l.y1), IM_COL32(0, 0, 0, 120), 3.0f);
+            draw->AddLine(place(l.x0, l.y0), place(l.x1, l.y1), IM_COL32(255, 190, 90, 170), 1.2f);
+        }
+    if (inside && !s_room.ready)
+        Outlined(draw, fs, ImVec2(mid.x - fs * 2.0f, mid.y), IM_COL32(200, 200, 200, 255), "One moment");
 
-    const float size = std::floor(fs * (s_shown == BELOW ? 1.5f : 1.0f + 0.25f * std::min(view.zoom - 1.0f, 2.0f)));
+    const float size = std::floor(fs * (inside || s_shown == BELOW ? 1.5f : 1.0f + 0.25f * std::min(view.zoom - 1.0f, 2.0f)));
     for (Box &box : boxes)
-        box.at = box.true_at = place(TERRA_SPOT_X(box.spot) + 0.5f, TERRA_SPOT_Y(box.spot) + 0.5f);
+        box.at = box.true_at = place(box.x, box.y);
     Spread(boxes, size);
     const Box *hovered = nullptr, *pinned = nullptr;
     const float h = size * 0.5f;
@@ -615,14 +1009,24 @@ void Canvas()
             }
         }
     }
-    if (s_ark[s_shown].known) {
-        const ImVec2 at = place(s_ark[s_shown].x, s_ark[s_shown].y);
+    if (ark.known) {
+        const ImVec2 at = place(ark.x, ark.y);
         const float r = fs * (0.54f + 0.10f * std::sin((float)ImGui::GetTime() * 4.0f));
         draw->AddCircle(at, r, IM_COL32(0, 0, 0, 255), 0, 4.0f);
         draw->AddCircle(at, r, IM_COL32(90, 235, 255, 255), 0, 2.0f);
     }
+    if (inside)
+        Outlined(draw, std::floor(fs * 1.2f), ImVec2(low.x + fs * 0.5f, low.y + fs * 0.3f), kOrange, s_areas[s_area].name.c_str());
+    const float since = (SDL_GetTicks() - s_switched) / 200.0f;
+    if (s_switched && since < 1.0f)
+        draw->AddRectFilled(low, high, IM_COL32(0x0C, 0x0C, 0x10, (int)(255 * (1.0f - since))));
     draw->PopClipRect();
 
+    if (let_go && dragged && !inside && view.zoom >= Close(s_shown)) {
+        dragged = false;
+        if (Enter(world.x + view.x * world.w, world.y + view.y * world.h))
+            return;
+    }
     if (let_go && !dragged)
         s_pinned = hovered && hovered->spot != s_pinned ? hovered->spot : -1;
     if (let_go)
@@ -731,11 +1135,12 @@ bool Open(SDL_Window *game)
 
 /* Developer switch TERRA_MAP_TOUR=<file>: what the mouse does in this window, one
  * step a line: "move x y", "down", "up", "wheel n", "wait frames", "world 0|1",
- * "shot <bmp>", "list" (the boxes, to stderr). */
+ * "floor n" (from the lowest, 0), "enter x y" (the area at this tile), "inside" (what is
+ * on its map, to stderr, once it is drawn), "shot <bmp>", "list" (the boxes, to stderr). */
 void Tour(int w, int h)
 {
     static const char *const path = std::getenv("TERRA_MAP_TOUR");
-    static FILE *f = path ? std::fopen(path, "r") : nullptr;
+    static FILE *f = path ? std::fopen(path, "rb") : nullptr;
     static int wait = 30;
     if (!f || !TerraChecksCount() || --wait > 0)
         return;
@@ -758,7 +1163,27 @@ void Tour(int w, int h)
     } else if (std::sscanf(line, "wait %d", &n) == 1) {
         wait = n;
     } else if (std::sscanf(line, "world %d", &n) == 1) {
+        if (s_area >= 0)
+            Switch(-1, 0);
         s_shown = n == BELOW ? BELOW : ABOVE;
+    } else if (std::sscanf(line, "floor %d", &n) == 1) {
+        if (s_area >= 0)
+            s_floor = std::clamp(n, 0, (int)s_areas[s_area].floors.size() - 1);
+    } else if (std::sscanf(line, "enter %f %f", &x, &y) == 2) {
+        if (s_area >= 0)
+            Switch(-1, 0);
+        std::fprintf(stderr, "[area] enter %.0f %.0f: %s\n", x, y, Enter(x, y) ? s_areas[s_area].name.c_str() : "nothing");
+    } else if (!std::strncmp(line, "inside", 6) && s_area >= 0) {
+        if (!s_room.ready || std::count(s_room.ids.begin(), s_room.ids.end(), 0u)) {
+            std::fseek(f, -(long)std::strlen(line), SEEK_CUR);      /* again, when it is drawn */
+            return;
+        }
+        std::fprintf(stderr, "[area] %s: map %d, %d rooms, %d x %d, %d ms\n", s_areas[s_area].name.c_str(), s_entry,
+                     (int)s_room.picture.rooms.size(), s_room.picture.w, s_room.picture.h, (int)(SDL_GetTicks() - s_switched));
+        for (const Box &box : s_inside)
+            for (int i : box.checks)
+                std::fprintf(stderr, "[area]   %s %.0f,%.0f %s\n", box.spot == (kInside | 0xFFFFFF) ? "?" : "at", box.x, box.y,
+                             TerraCheckAt(i)->label);
     } else if (!std::strncmp(line, "list", 4)) {
         for (int i = 0; i < TerraChecksCount(); i++) {
             const TerraCheck &c = *TerraCheckAt(i);
@@ -784,6 +1209,10 @@ void Tour(int w, int h)
 
 void MapTrackerClose(void)
 {
+    if (s_gl) {
+        Scope scope;
+        DropRoom();
+    }
     if (s_ctx) {
         Scope scope;
         ImGui_ImplOpenGL3_Shutdown();
@@ -800,7 +1229,7 @@ void MapTrackerClose(void)
     s_moved = 0;
     for (Texture &texture : s_texture)
         texture.id = 0;
-    s_pinned = -1;
+    Switch(-1, 0);
 }
 
 bool MapTrackerFrame(SDL_Window *game, bool playing)
