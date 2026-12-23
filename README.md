@@ -97,6 +97,9 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 - **Progressive weapons and armor** (optional)
 - **Exclude checks** (*Randomizer > Exclude checks*): checks you do not want to
   do only hold a small filler, and the location tracker leaves them out
+- **Town growth**: the quests that make the towns grow, and what the grown towns
+  have, can be part of the seed; or the towns are grown from the start
+- **Enemizer** (experimental, off by default): every enemy becomes another one
 - **Enemy scaling** to Ark's level and gear
 - **Time Bombs** as items (optional, all seven at once or one by one)
 - **Shorter game**: scenes at the start are skipped, all towers are open, a
@@ -122,6 +125,10 @@ tracker*.
 ### Comfort
 
 - In-game menu with search, for mouse, keyboard or controller
+- **Widescreen** (*Settings > Graphics*, off by default): rooms and world maps show
+  more at the left and right, from 16:9 to 21:9 as the window has it
+- **Save and quit** in the pause (Start, then Select): saves and goes to the title
+  screen, the save continues where the seed began
 - Save states with preview, rewind, fast forward
 - Put on better weapons and armor automatically, no text box at level up
 - Less slowdown (on by default; fights that lagged on the console get faster
