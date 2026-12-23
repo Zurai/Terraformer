@@ -199,8 +199,10 @@ void ChecklistRenameDraw(float middle_x, float middle_y, float width)
     const float fs = ImGui::GetFontSize();
     ImGui::SetNextWindowPos(ImVec2(middle_x, middle_y), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(std::min(fs * 28.0f, width * 0.95f), 0.0f));
-    if (s_new)
+    if (s_new) {
+        ImGui::GetIO().ClearInputKeys();    /* of a window that is gone */
         ImGui::SetNextWindowFocus();
+    }
     if (ImGui::Begin("Rename check", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
         char was[128];
