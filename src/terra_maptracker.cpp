@@ -271,8 +271,8 @@ int AreaAt(int world, float x, float y, float least)
     return best;
 }
 
-/* What is behind that entrance now, and the pixel Ark comes out at. */
-int Behind(const Area &area, int *ax, int *ay)
+/* What is behind that entrance now. */
+int Behind(const Area &area)
 {
     const std::vector<TerraRandoExit> exits = TerraAreaExits(area.world == BELOW ? 3 : 2);
     for (size_t i = 0; i < exits.size(); i++)
@@ -284,8 +284,6 @@ int Behind(const Area &area, int *ax, int *ay)
                     i = k;
                     map = exits[k].dest;
                 }
-            *ax = exits[i].ax;
-            *ay = exits[i].ay;
             return map;
         }
     return 0;
@@ -379,7 +377,6 @@ int s_open_checks[WORLDS];
 const int kInside = 1 << 24;
 int s_area = -1, s_floor;           /* shown in place of a world; -1: none */
 int s_entry;                        /* the map behind its entrance */
-float s_entry_x, s_entry_y;         /* and the tile there */
 std::vector<Box> s_inside;          /* the boxes of that floor */
 std::vector<int> s_open_floor;      /* checks in reach on each floor */
 int s_pinned = -1;                  /* the spot whose list stays open */
@@ -474,10 +471,6 @@ void MakeInside()
             if (floor != s_floor)
                 continue;
         }
-        if (found == 1 && !InRoom(s_entry, s_entry_x, s_entry_y, &x, &y)) {
-            x = 1.0f;
-            y = 1.0f;
-        }
         const int spot = kInside | (found == 1 ? 0xFFFFFF : (int)y << 12 | (int)x);
         Box &box = by[spot];
         box.spot = spot;
@@ -485,7 +478,7 @@ void MakeInside()
         box.y = y;
         box.title = found == 1 ? area.name + ", not on this map" : floor >= 0 ? area.name + ", " + area.floors[floor].name : area.name;
         if (box.name.empty())
-            box.name = found == 1 ? "Elsewhere here" : c.group[0] ? c.group : c.label;
+            box.name = found == 1 ? "Not on this map" : c.group[0] ? c.group : c.label;
         Add(box, i);
     }
     for (auto &b : by)
@@ -745,10 +738,7 @@ void Switch(int area, int floor)
 
 bool Open(int area)
 {
-    int ax = 0, ay = 0;
-    s_entry = Behind(s_areas[area], &ax, &ay);
-    s_entry_x = (float)ax / TILE;
-    s_entry_y = (float)ay / TILE;
+    s_entry = Behind(s_areas[area]);
     if (!s_entry)
         return false;
     const int floor = FloorOf(s_areas[area], TerraMapsCurrent());
@@ -1012,7 +1002,8 @@ void Canvas()
 
     const float size = std::floor(fs * (inside || s_shown == BELOW ? 1.5f : 1.0f + 0.25f * std::min(view.zoom - 1.0f, 2.0f)));
     for (Box &box : boxes)
-        box.at = box.true_at = place(box.x, box.y);
+        box.at = box.true_at = box.spot == (kInside | 0xFFFFFF) ? ImVec2(low.x + fs * 0.5f + size * 0.5f, low.y + fs * 2.0f + size * 0.5f)
+                                                                : place(box.x, box.y);
     Spread(boxes, size);
     const Box *hovered = nullptr, *pinned = nullptr;
     const float h = size * 0.5f;
@@ -1055,7 +1046,7 @@ void Canvas()
             taken.push_back(ImVec4(box.at.x - h, box.at.y - h, box.at.x + h, box.at.y + h));
             order.push_back(&box);
         }
-        auto rank = [](const Box *box) { return box->here ? 2 : box->open + box->maybe > 0; };
+        auto rank = [](const Box *box) { return box->here || box->spot == (kInside | 0xFFFFFF) ? 2 : box->open + box->maybe > 0; };
         std::stable_sort(order.begin(), order.end(), [&](const Box *a, const Box *b) { return rank(a) > rank(b); });
         const float ns = std::floor(fs * 0.85f);
         for (const Box *box : order) {

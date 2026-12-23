@@ -177,6 +177,15 @@ static void ThirdLayer(int shift)
     const PpuWsElasticSeg seg = {(int16_t)from, (int16_t)to, (int16_t)(from + shift), (int16_t)(to + shift)};
     PpuSetWidescreenBg3Widen(g_ppu, 1);     /* or the PPU keeps it where it was */
     PpuSetWidescreenLayerElasticBand(g_ppu, 2, 0, 240, &seg, 1);
+    /* Its last line belongs to one more row, black in rooms with the strips: a line that
+     * would end in the middle of the wide picture. */
+    if (strips && !(g_ppu->vScroll[2] & 7) && map[28 * 32 + 16] == BLACK_STRIP) {
+        static const PpuWsElasticSeg kNone = {0, 1, WIDE * 2, WIDE * 2 + 1};
+        PpuSetWidescreenLayerElasticBand(g_ppu, 2, 0, NATIVE - 32, &seg, 1);
+        PpuSetWidescreenLayerElasticBandSlot(g_ppu, 1, 2, NATIVE - 32, 240, &kNone, 1);
+    } else {
+        PpuSetWidescreenLayerElasticBandSlot(g_ppu, 1, 2, 0, 0, NULL, 0);
+    }
     PpuSetWsHudOamBand(g_ppu, 224, 1, 255);
     PpuSetWsHudOamShift(g_ppu, (uint8_t)s_letters);
     /* The item in use is an object that goes along with the camera: 2x2 tiles. The curse

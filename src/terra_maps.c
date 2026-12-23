@@ -264,6 +264,25 @@ static void ApplyWarp(void)
     }
 }
 
+/* Dev switch TERRA_GIVE_ITEMS=7C,3F,...: one of each goes into the pack, after a second in a
+ * playable map, without a warp and with the item in use as it is: for the test plan's states. */
+static void GiveStep(int now, int stable_frames)
+{
+    static bool done;
+    if (done || now <= 1 || stable_frames < 60)
+        return;
+    done = true;
+    for (const char *i = getenv("TERRA_GIVE_ITEMS"); i && *i;) {
+        char *e;
+        const long item = strtol(i, &e, 16);
+        if (e == i)
+            break;
+        if (TerraInvCount((int)item) < 1 && !TerraInvSet((int)item, 1))
+            fprintf(stderr, "[terra] no room for item %02lX\n", item);
+        i = *e ? e + 1 : e;
+    }
+}
+
 /* Dev switch TERRA_WARP_TOUR=984,1004,...: once a playable map (> 1) has
  * been on screen for 5 seconds, warp to the next map of the list, and so on,
  * to look at many maps without opening the overlay each time. */
@@ -345,6 +364,7 @@ void TerraMapsPoll(void)
     }
     if (s_warp.pending && now != 0 && stable_frames >= 30 && ReadWord(0x047C) == 0)
         ApplyWarp();
+    GiveStep(now, stable_frames);
     TourStep(now, stable_frames);
     int map = ReadWord(MAP_CURRENT);
     if (map == s_current || map < 0 || map >= TERRA_MAP_COUNT)

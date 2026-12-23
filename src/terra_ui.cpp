@@ -1819,7 +1819,7 @@ void DrawMenu()
  * (or on map TERRA_UI_TOUR_MAP in any game, 1 is the title), takes a picture of every page, of a
  * search (TERRA_UI_TOUR_SEARCH) and of the game without it, then goes on. TERRA_UI_TOUR_CLICK=x,y
  * clicks there before the last one, x,y,r with the right button; TERRA_UI_TOUR_TYPE then types a
- * text and Enter and takes one more. With TERRA_UI_TOUR_PAGE=n all that happens in the menu, on
+ * text and Enter and takes one more, and another after a second click. With TERRA_UI_TOUR_PAGE=n all that happens in the menu, on
  * that page. */
 void Tour(int w, int h)
 {
@@ -1828,7 +1828,7 @@ void Tour(int w, int h)
     static const char *const map = std::getenv("TERRA_UI_TOUR_MAP");
     static const char *const click = std::getenv("TERRA_UI_TOUR_CLICK");
     static const char *const type = std::getenv("TERRA_UI_TOUR_TYPE");
-    if (!folder || step > IM_ARRAYSIZE(kPages) + (type ? 3 : 2))
+    if (!folder || step > IM_ARRAYSIZE(kPages) + (type ? 4 : 2))
         return;
     if (step == IM_ARRAYSIZE(kPages) + 3 && (frames == 0 || frames == 5 || frames == 8)) {
         SDL_Event e = {};
@@ -1845,7 +1845,7 @@ void Tour(int w, int h)
         SDL_PushEvent(&e);
     }
     /* The last picture: the menu is closed and the mouse clicks there. */
-    if (step == IM_ARRAYSIZE(kPages) + 2 && click && frames < 3) {
+    if ((step == IM_ARRAYSIZE(kPages) + 2 || step == IM_ARRAYSIZE(kPages) + 4) && click && frames < 3) {
         SDL_Event e = {};
         e.type = frames == 0 ? SDL_EVENT_MOUSE_MOTION : frames == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
         float x = 0.0f, y = 0.0f;
@@ -2211,8 +2211,14 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
             return 1;
         }
     }
-    if (!s_open)
+    if (!s_open) {
+        /* Else the Enter that closed a window would count as held in the next one. */
+        if (e.type == SDL_EVENT_KEY_UP && s_ctx && s_platform_ready) {
+            ContextScope scope;
+            ImGui_ImplSDL3_ProcessEvent(&e);
+        }
         return ForTracker(e);
+    }
 
     bool popup_open = false;
     bool wants_keyboard = false;

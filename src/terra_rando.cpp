@@ -2976,7 +2976,7 @@ extern "C" bool TerraRandoRoomOf(char kind, int key, int n, int *map, int *x, in
         for (const Slot &s : Slots())
             for (int a = 0x99CE26; W(a) < 0x8000; a += 9)
                 if (W(a + 4) == s.list->at)
-                    rooms[{'s', s.n}].push_back({W(a), -1, -1});
+                    rooms[{'s', s.n}].push_back({W(a), B(a + 6), B(a + 7)});
         /* A gift is in the script of the one who gives it: the last that begins before it. */
         std::vector<Actor> actors = Actors();
         std::stable_sort(actors.begin(), actors.end(), [](const Actor &a, const Actor &b) { return a.script < b.script; });
