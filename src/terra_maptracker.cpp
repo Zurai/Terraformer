@@ -318,7 +318,7 @@ void DropRoom()
 
 void MakeRoom(int map, bool alone)
 {
-    if (s_room.map != map || s_room.here != s_here_too) {
+    if (s_room.map != map || s_room.here != s_here_too || (s_room.ready && TerraAreaGrown(s_room.picture))) {
         DropRoom();
         s_room.map = map;
         s_room.here = s_here_too;
@@ -1241,6 +1241,8 @@ void Tour(int w, int h)
                      (int)s_room.picture.rooms.size(), s_room.picture.w, s_room.picture.h, (int)(SDL_GetTicks() - s_switched));
         for (const TerraAreaRoom &room : s_room.picture.rooms)
             std::fprintf(stderr, "[area]   room %d at %d,%d %d x %d\n", room.map, room.x, room.y, room.w, room.h);
+        for (const TerraAreaLine &l : s_room.picture.lines)
+            std::fprintf(stderr, "[area]   line %.1f,%.1f to %.1f,%.1f\n", l.x0, l.y0, l.x1, l.y1);
         for (const Box &box : s_inside)
             for (int i : box.checks)
                 std::fprintf(stderr, "[area]   %s %.0f,%.0f %s\n", box.spot == (kInside | 0xFFFFFF) ? "?" : "at", box.x, box.y,

@@ -33,6 +33,13 @@ bool Dungeon(int map)
     return (map >= 300 && map < 700) || (map >= 1054 && map < 1077);
 }
 
+/* There it is a wall that opens, not a house to come: what is behind it stays on the
+ * map. 250 to 299 are the towers and Astarica. */
+bool Grows(int map)
+{
+    return !Dungeon(map) && !(map >= 250 && map < 300);
+}
+
 /* Cuts off the wall around a room: tiles that make up most of its edge. */
 void Cut(TerraRoom *room, const Marks &marks)
 {
@@ -222,6 +229,11 @@ int TerraAreaDoor(const std::vector<TerraRandoExit> &exits, size_t *i)
     return exits[*i].dest;
 }
 
+bool TerraAreaGrown(const TerraAreaPicture &picture)
+{
+    return std::any_of(picture.plots.begin(), picture.plots.end(), [](int flag) { return TerraFlag(flag); });
+}
+
 TerraAreaPicture TerraAreaDraw(int first, bool alone, int here)
 {
     if (here && !Dungeon(here)) {
@@ -236,6 +248,9 @@ TerraAreaPicture TerraAreaDraw(int first, bool alone, int here)
     const std::string area = TerraPlaceAreaOf(first);
     for (size_t m = 0; m < maps.size() && !alone; m++) {
         const std::vector<TerraRandoExit> exits = TerraAreaExits(maps[m]);
+        const std::vector<TerraRoomPlot> plots = TerraRoomPlots(maps[m]);     /* all: they are drawn */
+        for (const TerraRoomPlot &p : plots)
+            out.plots.push_back(p.flag);
         for (size_t i = 0; i < exits.size(); i++) {
             size_t at = i;
             if (!Dungeon(maps[m])) {
@@ -246,6 +261,10 @@ TerraAreaPicture TerraAreaDraw(int first, bool alone, int here)
             const TerraRandoExit &e = exits[at];
             const int to = e.dest;
             if (to < FIRST_ROOM || to == maps[m] || area != TerraPlaceAreaOf(to))
+                continue;
+            if (Grows(maps[m]) && std::any_of(plots.begin(), plots.end(), [&](const TerraRoomPlot &p) {
+                    return e.x >= p.x && e.x < p.x + p.w && e.y >= p.y && e.y < p.y + p.h;
+                }))
                 continue;
             if (!known.count(to)) {
                 if (maps.size() >= MOST)
