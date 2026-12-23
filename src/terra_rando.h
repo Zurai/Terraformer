@@ -118,6 +118,7 @@ typedef struct TerraRandoCheck {
     const char *hint;       /* "" if there is none */
     int spot;               /* its entrance on the world map, TERRA_SPOT; -1: unknown */
     const char *stage;      /* wares: the town as it has to be for them, NULL: as it is at first */
+    int room;               /* wares: the map of another town that sells them, as theirs is out of reach; else 0 */
 } TerraRandoCheck;
 
 /* A tile of a world map: 256 x 256 of them above, 64 x 64 in the Underworld. */

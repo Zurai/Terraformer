@@ -13,6 +13,8 @@
  *  - The third layer has the text and a black strip of 8 pixels at either side. It stays in
  *    the middle, without the strips.
  *  - The game leaves out what is not in its picture; its limits are moved (hooks below).
+ *  - A cone of light is a window of the PPU, which ends at 0 and 255: the lines that reach
+ *    the margins are put together from one with the light and one without it.
  * All other screens (title, menus, pictures of the story) keep their 256 columns.
  */
 
@@ -28,6 +30,7 @@
 #include "desktop/config.h"
 #include "desktop/display_aspect.h"
 #include "mod_hook.h"
+#include "snes/dma.h"
 #include "snes/ppu.h"
 #include "snes/snes.h"
 #include "snes/ws_shadow.h"
@@ -228,7 +231,8 @@ static void ThirdLayer(int shift)
 
 static void Arm(bool on)
 {
-    static const uint32 kHooks[] = {0x80E9BF, 0x80EA67, 0x80EB41, 0x80ECBA, 0x80EEA3, 0x80EF2E};
+    static const uint32 kHooks[] = {0x80E9BF, 0x80EA67, 0x80EB41, 0x80ECBA, 0x80EEA3, 0x80EF2E, 0x80EFBB, 0x80F048,
+                                    0x8DB170};
     if (on == s_armed)
         return;
     s_armed = on;
@@ -275,15 +279,152 @@ void TerraWideBeginDraw(void)
     Arm(s_scene != PLAIN);
 }
 
+/* The cone of light of the last two pictures, by the table that the game made for it
+ * ($5C00 and $5E00): where it begins and ends in each line, not cut at 0 and 255. */
+typedef struct Light {
+    int16 from[224], to[224];       /* from > to: none */
+} Light;
+static Light s_light[2];
+
+/* One of the polygon's two sides. Its corners are at $471E, 6 bytes each: x, y and the
+ * offsets of the next ones on either side. In steps as the game takes them ($8D:B591),
+ * or flat edges would not be where it has them; level ones it leaves out. */
+static void LightSide(int next, int x, int y, int16 *edge, bool *seen)
+{
+    int at = Word(0x46EA);
+    for (int n = 0; n < 32; n++) {
+        const int to = g_ram[0x4722u + (uint32)(at + next)];
+        const int x0 = Word(0x471Eu + (uint32)at), y0 = Word(0x4720u + (uint32)at);
+        const int x1 = Word(0x471Eu + (uint32)to), y1 = Word(0x4720u + (uint32)to);
+        if (y1 < y0 || at > 0xC0)
+            break;                  /* on its way up again */
+        const int down = y1 - y0, across = abs(x1 - x0);
+        for (int line = y0, now = x0, rest = down / 2; down && line <= y1; line++) {
+            for (rest -= across; rest < 0; rest += down)
+                now += x1 < x0 ? -1 : 1;
+            if (y + line >= 0 && y + line < 224) {
+                edge[y + line] = (int16)(x + now);
+                seen[y + line] = true;
+            }
+        }
+        at = to;
+    }
+}
+
+/* Its corners have been turned and stand in the RAM; the direct page has its place. */
+uint32 TerraWideLight(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    const uint32 d = cpu->D;
+    Light *light = &s_light[Word(d + 0x6A) == 0x5E00];
+    const int x = (int16)(Word(d + 0x1C) + Word(d + 0x12) - Word(0x81E));
+    const int y = (int16)(Word(d + 0x22) + Word(d + 0x10) - Word(0x822));
+    bool from[224] = {false}, to[224] = {false};
+    if (Word(0x46E6)) {
+        LightSide(0, x, y, light->from, from);
+        LightSide(1, x, y, light->to, to);
+    }
+    for (int i = 0; i < 224; i++)
+        if (!from[i] || !to[i]) {
+            light->from[i] = 1;
+            light->to[i] = 0;
+        }
+    return 0;
+}
+
+/* Is window 1 the light, and does HDMA draw it? */
+static bool Lit(void)
+{
+    if (!g_snes->dma || (g_ppu->windowsel >> 20 & 3) < 2)
+        return false;
+    for (int i = 0; i < 8; i++) {
+        const DmaChannel *c = &g_snes->dma->channel[i];
+        if (c->bAdr == 0x26 && c->indirect && (c->aAdr == 0x5A00 || c->aAdr == 0x5A10))
+            return true;
+    }
+    return false;
+}
+
+static int Cut(int x) { return x < 0 ? 0 : x > NATIVE - 1 ? NATIVE - 1 : x; }
+
+/* Which of the two is in this picture: the one that comes closest to its windows. */
+static const Light *LightShown(void)
+{
+    int away[2] = {0, 0};
+    ppu_rasterRenderBegin(g_ppu);
+    for (int line = 0; line < 224; line++) {
+        ppu_rasterApplyLine(g_ppu, line + 1);      /* the table's first is the second line */
+        for (int i = 0; i < 2; i++) {
+            const int a = s_light[i].from[line], b = s_light[i].to[line];
+            const int d = a > b ? g_ppu->window1left + g_ppu->window1right :
+                          abs(Cut(a) - g_ppu->window1left) + abs(Cut(b) - g_ppu->window1right);
+            away[i] += d < 40 ? d : 40;
+        }
+    }
+    ppu_rasterRenderEnd(g_ppu);
+    return &s_light[away[1] < away[0]];
+}
+
+/* Where the light is in this line, whose window is left to right. False: nowhere. */
+static bool LightAt(const Light *light, int line, int left, int right, int *from, int *to)
+{
+    const int a = line < 0 ? 1 : light->from[line], b = line < 0 ? 0 : light->to[line];
+    const bool edge = left == right && (left == 0 || left == NATIVE - 1);
+    const bool known = a <= b && abs(Cut(a) - left) <= 4 && abs(Cut(b) - right) <= 4;
+    *from = known && (left == 0 || left == NATIVE - 1) ? a : left;
+    *to = known && (right == 0 || right == NATIVE - 1) ? b : right;
+    return known || (!edge && left <= right);
+}
+
+static void LightLine(const Light *light, int line)
+{
+    const uint8 left = g_ppu->window1left, right = g_ppu->window1right;
+    int from, to;
+    const bool any = LightAt(light, line - 2, left, right, &from, &to);
+    if (!any || (from > 0 && to < NATIVE - 1)) {    /* as the console has it, or none */
+        if (!any) {
+            g_ppu->window1left = 1;
+            g_ppu->window1right = 0;
+        }
+        ppu_renderRasterLine(g_ppu, line);
+    } else {
+        static uint32 lit[TERRA_WIDE_MOST * 2];
+        uint32 *row = (uint32 *)(g_ppu->renderBuffer + (size_t)(line - 1) * g_ppu->renderPitch);
+        const int width = NATIVE + g_ppu->extraFrameLeft + g_ppu->extraFrameRight;
+        int first = from + g_ppu->extraFrameLeft, end = to + 1 + g_ppu->extraFrameLeft;
+        g_ppu->window1left = 0;
+        g_ppu->window1right = NATIVE - 1;
+        ppu_renderRasterLine(g_ppu, line);
+        memcpy(lit, row, (size_t)width * 4);
+        g_ppu->window1left = 1;
+        g_ppu->window1right = 0;
+        ppu_renderRasterLine(g_ppu, line);
+        first = first < 0 ? 0 : first;
+        end = end > width ? width : end;
+        if (first < end)
+            memcpy(row + first, lit + first, (size_t)(end - first) * 4);
+    }
+    g_ppu->window1left = left;
+    g_ppu->window1right = right;
+}
+
 /* The world map, line by line as snes_beam_frame_driver_draw_ppu_frame does it, but without
- * the window that cuts 8 pixels at either side: 0 and 255 are the edges of the wide picture. */
+ * the window that cuts 8 pixels at either side: 0 and 255 are the edges of the wide picture.
+ * And rooms with a cone of light. */
 bool TerraWideDraw(void)
 {
-    if (s_scene != WORLD || !PpuPixelsRequested() || !ppu_rasterReplayReady())
+    const bool lit = s_scene == ROOM && g_ppu->extraLeftCur + g_ppu->extraRightCur && g_ppu->renderBuffer && Lit();
+    if ((s_scene != WORLD && !lit) || !PpuPixelsRequested() || !ppu_rasterReplayReady())
         return false;
+    const Light *light = lit ? LightShown() : NULL;
     ppu_rasterRenderBegin(g_ppu);
     for (int line = 1; line <= 224; line++) {
         ppu_rasterApplyLine(g_ppu, line - 1);
+        if (lit) {
+            if (!g_snes->disableRender)
+                LightLine(light, line);
+            continue;
+        }
         const uint8 left = g_ppu->window2left, right = g_ppu->window2right;
         if (left == STRIP && right == NATIVE - 1 - STRIP) {
             g_ppu->window2left = 0;

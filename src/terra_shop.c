@@ -214,8 +214,11 @@ static void NameOurs(void)
         const int id = i < OURS ? FIRST_ID + i : MORE_FIRST + i - OURS;
         Name(id, name, at);
         at += (int)strlen(name) + 3;
-        if (i >= OURS)
-            Look(id, kShort[i - OURS].item, 0);
+        if (i >= OURS) {            /* the record of the item itself: those of the unused ids are terra_icon.c's */
+            const unsigned like = kShort[i - OURS].item;
+            PutWord(ICONS + 2u * (unsigned)id, Word(ICONS + 2u * like));
+            *RomPtr(PALETTES + (unsigned)id) = *RomPtr(PALETTES + like);
+        }
     }
 }
 

@@ -773,7 +773,11 @@ void Follow(bool playing)
 {
     static int was = -1;
     const int map = TerraMapsCurrent();
-    static int was_floor = -1;
+    static int was_floor = -1, was_shown = -1;
+    if (s_area != was_shown) {
+        was_shown = s_area;
+        was_floor = -1;
+    }
     s_ark[ABOVE].known = s_ark[BELOW].known = s_ark_inside.known = false;
     if (!playing) {
         was = was_floor = -1;
@@ -787,13 +791,13 @@ void Follow(bool playing)
             s_view_inside = View();
             s_pinned = -1;
         }
+        was_floor = floor;      /* a room on no floor, as the ledge outside tower 1, does not count */
     }
     if (s_area >= 0 && s_room.ready && map >= 10)
         s_ark_inside.known = InRoom(map, x, y, &s_ark_inside.x, &s_ark_inside.y);
     if (s_area >= 0 && s_room.ready && map >= 10 && !s_ark_inside.known && s_areas[s_area].floors.empty() &&
         s_areas[s_area].name == TerraPlaceAreaOf(map))
         s_here_too = map;
-    was_floor = floor;
     /* Only when he gets somewhere else: what was opened by hand stays till then. */
     static std::string was_in;
     static struct { int world; float x, y; } outside = {-1, 0.0f, 0.0f};

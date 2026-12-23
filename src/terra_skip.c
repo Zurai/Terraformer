@@ -112,7 +112,55 @@ static const Cut kCut[] = {
     {0x8FA70D, 4, {0x02, 0xC1, 0x3C, 0x00}, {0x02, 0x07, 0xB3, 0x80}},
     {0x8FA719, 10, {0x02, 0x14, 0x4B, 0x02, 0x01, 0x02, 0xA0, 0x01, 0x90, 0x01},
      {0x02, 0x14, 0xB9, 0x03, 0x01, 0x20, 0xA0, 0x01, 0xA0, 0x05}},
+    /* The spirit of the Ra Tree: as the gifts in kGift, and no wait for the music. */
+    {0x96832A, 6, {0x02, 0xC1, 0xA4, 0x01, 0x02, 0x33}, {0x02, 0xC1, 0x5A, 0x00, 0xEA, 0xEA}},
+    /* The sailor with the Tin Sheet: he took it, then it needed another visit. On
+     * to what he says then (JMP $E2F7). */
+    {0x8BE2EB, 5, {0x02, 0x07, 0x01, 0x80, 0x6B}, {0x4C, 0xF7, 0xE2, 0xEA, 0xEA}},
+    /* The ship in Litz: the door to its hold, where the storage chest is, was locked
+     * there and open in Freedom only. Nothing stands in the way any more. */
+    {0x8BE870, 3, {0x02, 0x3B, 0x02}, {0x02, 0xA7, 0x6B}},
+    /* Tower 4: the last one is beaten ($97:BC0C waits three seconds and up to ten
+     * more for a button). The closing words come at once. */
+    {0x9997C2, 9, {0x02, 0x00, 0x0C, 0xBC, 0x97, 0x02, 0xC1, 0x78, 0x00},
+     {0x02, 0xC1, 0x08, 0x00, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
 };
+
+/* A gift that Ark holds up: seven seconds in that pose (the word behind the item of
+ * COP 60), and COP C1 waits eight for the jingle. A second and a half is enough to
+ * read what it is. */
+static const uint32 kPose[] = {
+    0x88C9C8, 0x89D423, 0x89EDFD, 0x8AC9FB, 0x8AD4B3, 0x8ADFE7, 0x8AE90B, 0x8AF3D4, 0x8B8063, 0x8BD04D, 0x8BE27B,
+    0x8C806F, 0x8CA307, 0x8CCAFB, 0x8CE030, 0x8CF8B0, 0x90A844, 0x90DFC1, 0x91F884, 0x91F894, 0x91FC24, 0x91FC34,
+    0x939F8F, 0x93A223, 0x93AB78, 0x93D8B6, 0x94AF83, 0x968324, 0x96C7B7, 0x978045, 0x978B7B, 0x97C2DD, 0x9894A3,
+};
+static const uint32 kGift[] = {
+    0x89D429, 0x8AC8FE, 0x8AD4B9, 0x8ADE1B, 0x8AE883, 0x8AF3DA, 0x8B8069, 0x8BD053, 0x8BE281, 0x8C8075,
+    0x8CA30D, 0x8CCB01, 0x8CE036, 0x8CF8B6, 0x90A84A, 0x90DFC7, 0x91F88A, 0x91F89A, 0x91FC2A, 0x91FC3A,
+    0x939F95, 0x93A229, 0x93AB7E, 0x93D8DA, 0x94AF2D, 0x96C737, 0x97804B, 0x978B81, 0x97C2E3, 0x9894A9,
+};
+static const uint8 kLong[4] = {0x02, 0xC1, 0xE0, 0x01}, kQuick[4] = {0x02, 0xC1, 0x5A, 0x00};
+
+static void Gifts(bool on)
+{
+    for (unsigned i = 0; i < sizeof kPose / sizeof kPose[0]; i++) {
+        uint8 *at = RomPtr(kPose[i]);
+        const bool ours = at[3] == 0x50 && at[4] == 0x00, theirs = at[3] == 0xA4 && at[4] == 0x01;
+        if (at[0] == 0x02 && at[1] == 0x60 && (ours || theirs)) {
+            at[3] = on ? 0x50 : 0xA4;
+            at[4] = on ? 0x00 : 0x01;
+        } else {
+            fprintf(stderr, "[terra] gifts: unexpected bytes at $%06X, left alone\n", (unsigned)kPose[i]);
+        }
+    }
+    for (unsigned i = 0; i < sizeof kGift / sizeof kGift[0]; i++) {
+        uint8 *at = RomPtr(kGift[i]);
+        if (!memcmp(at, kLong, 4) || !memcmp(at, kQuick, 4))
+            memcpy(at, on ? kQuick : kLong, 4);
+        else
+            fprintf(stderr, "[terra] gifts: unexpected bytes at $%06X, left alone\n", (unsigned)kGift[i]);
+    }
+}
 
 static void Cuts(bool on)
 {
@@ -131,6 +179,7 @@ static void Cuts(bool on)
 void TerraSkipInit(void)
 {
     Cuts(TerraSeedActive());
+    Gifts(TerraSeedActive());
     if (!memcmp(RomPtr(YOMI), kYomiVanilla, sizeof kYomiVanilla) ||
         !memcmp(RomPtr(YOMI), kYomiOurs, sizeof kYomiOurs))
         memcpy(RomPtr(YOMI), TerraSeedActive() ? kYomiOurs : kYomiVanilla, sizeof kYomiOurs);
@@ -143,8 +192,31 @@ void TerraSkipInit(void)
     memcpy(RomPtr(ELLE), TerraSeedActive() ? kElleOurs : vanilla, sizeof vanilla);
 }
 
+/* Litz, the ship once the town has grown: it sails as soon as Ark is on the
+ * gangplank, but down in its storage is a chest. Until that is empty he can go
+ * aboard: the box of tiles that the man at the harbour waits for (COP 0C 7F, x y x y)
+ * is one where Ark never is. */
+#define CHEST_SHIP 0x012
+static const struct { uint32 at; uint8 vanilla[4]; } kPlank[] = {
+    {0x89D7E8, {0x10, 0x09, 0x12, 0x0B}}, {0x89D805, {0x11, 0x08, 0x13, 0x0A}},
+};
+
+static void Plank(void)
+{
+    static const uint8 kNowhere[4] = {0xFE, 0xFE, 0xFF, 0xFF};
+    uint16 item;
+    const bool wait = TerraSeedActive() && TerraSeedChest(CHEST_SHIP, &item) && !TerraSeedExcluded('c', CHEST_SHIP) &&
+                      !TerraFlag(0x500 + CHEST_SHIP);
+    for (int i = 0; i < 2; i++) {
+        uint8 *at = RomPtr(kPlank[i].at);
+        if (!memcmp(at, kPlank[i].vanilla, 4) || !memcmp(at, kNowhere, 4))
+            memcpy(at, wait ? kNowhere : kPlank[i].vanilla, 4);
+    }
+}
+
 void TerraSkipPoll(void)
 {
+    Plank();
     if (TerraSeedActive() && TerraInvCount(ITEM_LEAVES) > 0 && !TerraFlag(FLAG_YOMI))
         TerraSetFlag(FLAG_YOMI, true);
     /* Dragoon Castle: the chain is down, what came before it counts as seen.
