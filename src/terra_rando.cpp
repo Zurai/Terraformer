@@ -765,7 +765,7 @@ std::vector<Chest> Chests()
 }
 
 /* flag -1: always open. */
-struct Exit { int x, y, w, h, dest, dir, b490, ax, ay, flag; bool inverse; };
+struct Exit { int x, y, w, h, dest, dir, b490, ax, ay, flag; bool inverse; int at; };
 
 std::vector<Exit> Exits(int map, int most = 256)
 {
@@ -776,7 +776,7 @@ std::vector<Exit> Exits(int map, int most = 256)
     int a = 0x810000 | list;
     for (int i = 0; i < most && B(a) != 0xFF; i++, a += 12) {
         Exit e = {B(a), B(a + 1), B(a + 2), B(a + 3), W(a + 4), B(a + 6), B(a + 7),
-                  W(a + 8), W(a + 10), -1, false};
+                  W(a + 8), W(a + 10), -1, false, a};
         if (e.dest < 0x8000) {
             out.push_back(e);
             continue;
@@ -790,6 +790,7 @@ std::vector<Exit> Exits(int map, int most = 256)
             e.b490 = B(c + 5);
             e.ax = W(c + 6);
             e.ay = W(c + 8);
+            e.at = c;
             out.push_back(e);
             if (e.flag == 0)
                 break;
@@ -3014,7 +3015,7 @@ extern "C" int TerraRandoExits(int map, TerraRandoExit *out, int max)
             door++;
         was = &e;
         if (n < max)
-            out[n] = {door, e.x, e.y, e.w, e.h, e.dest, e.ax, e.ay, e.flag, e.inverse};
+            out[n] = {door, e.x, e.y, e.w, e.h, e.dest, e.ax, e.ay, e.flag, e.inverse, (uint32_t)e.at};
         n++;
     }
     return n;

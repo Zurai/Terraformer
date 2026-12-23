@@ -291,9 +291,12 @@ int Behind(const Area &area, int *ax, int *ay)
     return 0;
 }
 
+int s_here_too;                     /* a map to be on the picture as well, 0: none */
+
 /* The picture of the area or floor that is shown. Another thread draws it. */
 struct {
     int map;                        /* the first one of it, 0: none */
+    int here;                       /* where Ark is, if no door leads there */
     bool ready;
     std::future<TerraAreaPicture> job;
     TerraAreaPicture picture;
@@ -317,10 +320,11 @@ void DropRoom()
 
 void MakeRoom(int map, bool alone)
 {
-    if (s_room.map != map) {
+    if (s_room.map != map || s_room.here != s_here_too) {
         DropRoom();
         s_room.map = map;
-        s_room.job = std::async(std::launch::async, TerraAreaDraw, map, alone);
+        s_room.here = s_here_too;
+        s_room.job = std::async(std::launch::async, TerraAreaDraw, map, alone, alone ? 0 : s_here_too);
     }
     if (!s_room.ready) {
         if (s_room.job.wait_for(std::chrono::milliseconds(alone ? 100 : 0)) != std::future_status::ready)
@@ -731,6 +735,7 @@ void Switch(int area, int floor)
 {
     s_area = area;
     s_floor = floor;
+    s_here_too = 0;
     s_view_inside = View();
     s_pinned = -1;
     s_inside.clear();
@@ -815,6 +820,9 @@ void Follow(bool playing)
     }
     if (s_area >= 0 && s_room.ready && map >= 10)
         s_ark_inside.known = InRoom(map, x, y, &s_ark_inside.x, &s_ark_inside.y);
+    if (s_area >= 0 && s_room.ready && map >= 10 && !s_ark_inside.known && s_areas[s_area].floors.empty() &&
+        s_areas[s_area].name == TerraPlaceAreaOf(map))
+        s_here_too = map;
     was_floor = floor;
     /* Only when he gets somewhere else: what was opened by hand stays till then. */
     static std::string was_in;
@@ -1195,8 +1203,8 @@ bool Open(SDL_Window *game)
 
 /* Developer switch TERRA_MAP_TOUR=<file>: what the mouse does in this window, one
  * step a line: "move x y", "down", "up", "wheel n", "wait frames", "world 0|1",
- * "floor n" (from the lowest, 0), "enter x y" (the area at this tile), "inside" (what is
- * on its map, to stderr, once it is drawn), "shot <bmp>", "list" (the boxes, to stderr). */
+ * "floor n" (from the lowest, 0), "enter x y" (the area at this tile), "inside" (the
+ * rooms and checks on its map, to stderr, once it is drawn), "shot <bmp>", "list" (the boxes, to stderr). */
 void Tour(int w, int h)
 {
     static const char *const path = std::getenv("TERRA_MAP_TOUR");
@@ -1240,6 +1248,8 @@ void Tour(int w, int h)
         }
         std::fprintf(stderr, "[area] %s: map %d, %d rooms, %d x %d, %d ms\n", s_areas[s_area].name.c_str(), s_entry,
                      (int)s_room.picture.rooms.size(), s_room.picture.w, s_room.picture.h, (int)(SDL_GetTicks() - s_switched));
+        for (const TerraAreaRoom &room : s_room.picture.rooms)
+            std::fprintf(stderr, "[area]   room %d at %d,%d %d x %d\n", room.map, room.x, room.y, room.w, room.h);
         for (const Box &box : s_inside)
             for (int i : box.checks)
                 std::fprintf(stderr, "[area]   %s %.0f,%.0f %s\n", box.spot == (kInside | 0xFFFFFF) ? "?" : "at", box.x, box.y,

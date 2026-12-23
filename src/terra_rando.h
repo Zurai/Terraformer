@@ -135,7 +135,7 @@ int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, int max, bo
  * there are no more, or it is not known. */
 bool TerraRandoRoomOf(char kind, int key, int n, int *map, int *x, int *y);
 
-/* The exits of a map as the game has them. One door can lead to several maps: the
+/* The exits of a map as the ROM has them, without what the randomizer changes. One door can lead to several maps: the
  * first with its flag set (inverse: not set) counts, flag <= 0 always. */
 typedef struct TerraRandoExit {
     int door;                       /* the same for all of one door */
@@ -143,6 +143,7 @@ typedef struct TerraRandoExit {
     int dest, ax, ay;               /* where Ark comes out, pixels */
     int flag;
     bool inverse;
+    uint32_t at;                    /* its entry in the ROM; flag -1: 12 bytes, else 10 */
 } TerraRandoExit;
 /* -> how many there are, also when they are more than max. */
 int TerraRandoExits(int map, TerraRandoExit *out, int max);
