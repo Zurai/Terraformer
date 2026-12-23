@@ -151,6 +151,8 @@ extern "C" {
 /* For the host (src/main.c). */
 struct SnesDisplayViewport;
 int TerraTrackerBaseWidth(int frame_w);
+/* So much of the width is the picture's when the panels are as wide as they shall be. */
+int TerraTrackerRoom(int drawable_w, int drawable_h);
 void TerraTrackerViewport(int frame_w, int frame_h, int drawable_w, int drawable_h,
                           struct SnesDisplayViewport *viewport);
 

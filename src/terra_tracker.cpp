@@ -553,6 +553,11 @@ extern "C" int TerraTrackerBaseWidth(int frame_w)
     return (frame_w * 5 + 2) / 4 + Units();
 }
 
+extern "C" int TerraTrackerRoom(int w, int h)
+{
+    return w - (int)std::ceil(std::min((float)h * Units() / kLines, w * 0.6f));
+}
+
 extern "C" void TerraTrackerViewport(int frame_w, int frame_h, int w, int h, SnesDisplayViewport *viewport)
 {
     const SnesDisplayAspect aspect = SnesDisplayAspect_Clamp(g_config.display_aspect);
