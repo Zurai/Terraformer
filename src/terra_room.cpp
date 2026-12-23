@@ -13,6 +13,7 @@ extern "C" {
 namespace {
 
 const uint32_t kScripts = 0x86959C, kParts = 0x86A28C, kShown = 0x99C57A;
+const uint32_t kHouses = 0x99D4E7;
 const uint32_t kHeads[2] = {0x828000, 0x838000}, kScreens = 0x99C2AE;
 enum { TILE = 16, PAGE = 16, TILES = 0x1000, VRAM = 0x10000 };
 
@@ -156,6 +157,42 @@ bool Load(int map, Loaded *out)
     return false;
 }
 
+struct House { int flag, layer, from_x, from_y, w, h, x, y, tile; };     /* tile -1: copied */
+
+std::vector<House> Houses(int map)
+{
+    std::vector<House> out;
+    int flag = 0x27F;
+    for (uint32_t a = kHouses; !(W(a) & 0x8000) && flag < 0x800; a += 8) {
+        const int head = W(a);
+        if (!(head & 0x4000))
+            flag++;
+        if ((head & 0x1FFF) != map)
+            continue;
+        if (W(a + 2) == 0xFFFF)
+            out.push_back({flag, head >> 13 & 1, 0, 0, 1, 1, B(a + 6), B(a + 7), W(a + 4)});
+        else
+            out.push_back({flag, head >> 13 & 1, B(a + 2), B(a + 3), B(a + 4), B(a + 5), B(a + 6), B(a + 7), -1});
+    }
+    return out;
+}
+
+void Build(int map, Loaded *room)
+{
+    for (const House &h : Houses(map)) {
+        Layer &l = room->layer[h.layer];
+        const int w = l.w * PAGE, height = l.h * PAGE;
+        if (!TerraFlag(h.flag) || std::max(h.from_x, h.x) + h.w > w || std::max(h.from_y, h.y) + h.h > height)
+            continue;
+        for (int y = 0; y < h.h; y++)
+            for (int x = 0; x < h.w; x++) {
+                const size_t to = (size_t)((h.y + y) * w + h.x + x) * 2, from = (size_t)((h.from_y + y) * w + h.from_x + x) * 2;
+                l.map[to] = h.tile < 0 ? l.map[from] : (uint8_t)h.tile;
+                l.map[to + 1] = h.tile < 0 ? l.map[from + 1] : (uint8_t)(h.tile >> 8);
+            }
+    }
+}
+
 /* How the game puts the two layers together, by the byte in the head of the map. */
 struct Screen {
     int main = 3, sub = 0;          /* BG1 and BG2 of the console: bits 0 and 1 */
@@ -220,11 +257,21 @@ void Draw(const Loaded &from, const Layer &layer, int front, uint32_t mark, cons
 
 } // namespace
 
+std::vector<TerraRoomPlot> TerraRoomPlots(int map)
+{
+    std::vector<TerraRoomPlot> out;
+    for (const House &h : Houses(map))
+        if (h.tile < 0 && !TerraFlag(h.flag))
+            out.push_back({h.flag, h.x, h.y, h.w, h.h});
+    return out;
+}
+
 bool TerraRoomDraw(int map, bool all, TerraRoom *out)
 {
     Loaded from;
     if (!Load(map, &from))
         return false;
+    Build(map, &from);
     const Layer &main = from.layer[from.layer[0].w ? 0 : 1];
     out->w = main.w * PAGE;
     out->h = main.h * PAGE;

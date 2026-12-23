@@ -23,6 +23,11 @@
  * the list at $99:C2AE: main screen, sub screen, $2130, $2131, ..., bit 7: BG1 and
  * BG2 change places.
  *
+ * Houses that a town gets later lie below the part that is shown and are copied to
+ * their place: $99:D4E7, 8 bytes each, for the flags from $280 on. Word 0 is the map,
+ * bit 14: one more for the same flag, bit 13: BG2, bit 15: the end; then from x y, w h
+ * and to x y, in tiles; from $FFFF: a word for the tile to put at x y.
+ *
  * What the game adds later is missing: animated tiles, open doors, objects.
  */
 
@@ -32,6 +37,10 @@ struct TerraRoom {
     std::vector<uint32_t> px;       /* R G B A, 16 w x 16 h */
     std::vector<uint32_t> bare;     /* the same without light, to compare tiles */
 };
+
+/* Places on this map where a house is still to come. */
+struct TerraRoomPlot { int flag, x, y, w, h; };
+std::vector<TerraRoomPlot> TerraRoomPlots(int map);
 
 /* all: also what the camera does not show. False: this map cannot be drawn. */
 bool TerraRoomDraw(int map, bool all, TerraRoom *out);

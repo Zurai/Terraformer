@@ -136,12 +136,15 @@ typedef struct Giver {
     int given, wants;       /* flags; wants 0: nothing */
     uint32 give;            /* 0: our own talk (Marily) */
     int only;               /* in this map; elsewhere on as in the game */
+    int bare;               /* a map without the things his scene needs: */
+    uint32 at_once;         /* there he gives it right away */
 } Giver;
 
 static const Giver kGiver[] = {
     {0x8AC91A, {0x02, 0x08, 0xDC, 0x80, 0x2C, 0xCA}, 0x08F, 0x078, 0x8AC9D0, 0},     /* Matis */
     {0x8AC99C, {0x02, 0x08, 0x11, 0x82, 0xA7, 0xC9}, 0x08F, 0x078, 0x8AC9D0, 0},
-    {0x8ADE40, {0x02, 0x08, 0xD9, 0x80, 0xFA, 0xDF}, 0x086, 0, 0x8ADE4C, 0},         /* winemaker */
+    {0x8ADE40, {0x02, 0x08, 0xD9, 0x80, 0xFA, 0xDF}, 0x086, 0, 0x8ADE4C, 0,
+     806, 0x8ADFCE},                                /* winemaker; the largest Loire has no glass to drink from */
     {0x8AF615, {0x02, 0x0A, 0xF5, 0x00, 0xB0, 0xF6}, 0x0E3, 0, 0x8AF68A, 245},       /* Pierre */
     {0x8BE2A1, {0x02, 0x08, 0x0C, 0x82, 0x24, 0xE3}, 0x0DF, 0, 0x8BE2AD, 0},         /* sailor in Litz */
     {0x8CF8DD, {0x02, 0x08, 0x16, 0x84, 0x6F, 0xFC}, 0x20A, 0, 0x8CF8F7, 0},         /* rancher */
@@ -226,7 +229,13 @@ static void PutGiver(const Giver *g)
         EMIT(0x02, 0x0A, (uint8)g->only, (uint8)(g->only >> 8), 0, 0);
         here = s_size - 2;
     }
-    if (!g->only) {
+    if (g->bare) {
+        EMIT(0x02, 0x0A, (uint8)g->bare, (uint8)(g->bare >> 8), 0, 0);
+        const int bare = s_size - 2;
+        EmitJump(g->give);
+        Here(bare);
+        EmitJump(g->at_once);
+    } else if (!g->only) {
         if (g->give)
             EmitJump(g->give);
         else
@@ -399,7 +408,8 @@ static void RocksPoll(void)
 
 /* ---- growing ------------------------------------------------------------- */
 
-/* Marily's boutique: its doors in both grown versions of Loire ask for $2A5. */
+/* Marily's boutique: its doors in both grown versions of Loire ask for $2A5. The house
+ * itself stands there with $2A5 or, in the largest, $2BB: Freedom gives both at once. */
 static const uint32 kBoutique[] = {0x81F0FC, 0x81F108};
 
 static void SetAll(const int *flag, int n)
@@ -421,6 +431,8 @@ static void GrowPoll(void)
     } else if (mode == TERRA_TOWNS_VOTE && TerraFlag(0x078)) {
         SET_ALL(kLoire);
     }
+    if ((mode || TerraFlag(0x2A5)) && TerraFlag(0x079) && !TerraFlag(0x2BB))
+        TerraSetFlag(0x2BB, true);      /* or there is a table where her door is */
 }
 
 /* Nirlake burns to the ground, but not before Ark has what is in it. The game

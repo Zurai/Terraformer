@@ -24,13 +24,18 @@ struct TerraAreaPicture {
     int w = 0, h = 0;               /* tiles; 0: nothing of it can be drawn */
     std::vector<TerraAreaRoom> rooms;
     std::vector<TerraAreaLine> lines;
+    std::vector<int> plots;         /* flags of the houses that are not built yet */
 };
 
 /* first: the map one gets to. alone: only this one, and all the ROM has of it. here: a
  * map of the area that has to be on it although no door leads there, as after a scene or
- * a lift, or 0; in a town, which has other maps when it grows, the picture begins there.
+ * a lift, or 0; in a town, which has other maps when it grows, the picture begins there,
+ * and houses that are not built yet are left out.
  * Reads the ROM and the flags, so another thread can do it. */
 TerraAreaPicture TerraAreaDraw(int first, bool alone, int here);
+
+/* One of those houses is there now: to be drawn again. */
+bool TerraAreaGrown(const TerraAreaPicture &picture);
 
 /* Where the door at this exit leads now. */
 struct TerraRandoExit;

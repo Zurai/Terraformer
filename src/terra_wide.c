@@ -188,6 +188,7 @@ static void ThirdLayer(int shift)
     }
     PpuSetWsHudOamBand(g_ppu, 224, 1, 255);
     PpuSetWsHudOamShift(g_ppu, (uint8_t)s_letters);
+    PpuSetWsHudOamShiftRange2(g_ppu, 0, 0);     /* or it keeps those of the last picture that had it */
     /* The item in use is an object that goes along with the camera: 2x2 tiles. The curse
      * of death and its two digits come right after it. */
     for (int i = 0; i + 3 < 128; i++) {
