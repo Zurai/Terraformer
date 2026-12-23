@@ -39,6 +39,18 @@ static const struct { uint16 item; uint8 palette; const char *rows[16]; } kIcons
         "1A999A999999A81.", "1A9A888999A9811.", "1A88111AA99981..", "1A111.11A88811..",
         "111....111111...", "........1AA1....", "........1111....", "................",
     }},
+    {TERRA_ITEM_CONTINENT | 6, 1, {
+        "................", "......1111......", ".....11AA11.....", "....11A99A11....",
+        "...11A9AA981111.", "..11A99A99811A1.", ".11A9A99981119A1", ".1A9A9999911A981",
+        ".1A99999A9AA9981", ".1A9999A99999811", ".11A99999999981.", "..1A99A89999811.",
+        "..118998199811..", "...111811881....", ".....1111111....", "................",
+    }},
+    {TERRA_ITEM_CONTINENT | 7, 1, {
+        "................", "..111......111..", ".11AA1....11A11.", ".1A9981...1A981.",
+        ".1199811..11811.", "..118811...111..", "...1111..1111...", ".........1AA111.",
+        "..1111..11A99A11", ".11AA11.1A9A9981", ".1A99A1.1A999811", ".1A99811119981..",
+        ".11988111A8811..", "..11881.11111...", "...1111.........", "................",
+    }},
     {TERRA_ITEM_PORTAL, 4, {
         ".....111111.....", "...1199999911...", "..19AAAAAAA991..", ".19AA888888AA91.",
         ".1AA88999988A91.", "19A8899AAA988A91", "19A899AFFAA98A91", "19A89AFFFFA98A91",
@@ -134,26 +146,45 @@ static void PutFrame(int at)
 #define BOX_COLORS      (0xF2FF15u + 32 * (CRYSTAL_PALETTE - 1))
 #define SHOP_COLORS     (0xF1E991u + 32 * (CRYSTAL_PALETTE - 1))
 
+static const unsigned char *CommonSprites(void)
+{
+    static uint8 tiles[256 * 32];
+    if (!tiles[CRYSTAL_TILE * 32 + 14])
+        TerraUnpack(SPRITES, tiles, sizeof tiles);
+    return tiles;
+}
+
+/* The left half is at tile, the other one is its mirror image. */
+static void Mirrored(int tile, uint8 out[256])
+{
+    for (int y = 0; y < 16; y++) {
+        const uint8 *t = CommonSprites() + (tile + (y >> 3) * 16) * 32 + 2 * (y & 7);
+        for (int x = 0; x < 16; x++) {
+            const int bit = x < 8 ? 7 - x : x - 7;      /* both share the column in the middle */
+            out[y * 16 + x] = (uint8)(bit > 7 ? 0 : (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1 |
+                                                    (t[16] >> bit & 1) << 2 | (t[17] >> bit & 1) << 3);
+        }
+    }
+}
+
+#define GOLD_TILE  0x2F
+
+void TerraIconGold(unsigned char out[256])
+{
+    Mirrored(GOLD_TILE, out);
+}
+
 static void Crystal(uint8 out[256])
 {
     static const uint16 kColors[4] = {0x3902, 0x5DC6, 0x7ACD, 0x7373};     /* 12 to 15 of the sprites' third palette */
-    static uint8 tiles[(CRYSTAL_TILE + 17) * 32];
-    if (!tiles[CRYSTAL_TILE * 32 + 14])
-        TerraUnpack(SPRITES, tiles, sizeof tiles);
     for (int i = 0; i < 8; i++) {           /* as 10 to 13 */
         const uint8 v = (uint8)(kColors[i / 2] >> (i & 1) * 8);
         *RomPtr(BOX_COLORS + 20u + (unsigned)i) = v;
         *RomPtr(SHOP_COLORS + 20u + (unsigned)i) = v;
     }
-    for (int y = 0; y < 16; y++) {
-        const uint8 *t = tiles + (CRYSTAL_TILE + (y >> 3) * 16) * 32 + 2 * (y & 7);
-        for (int x = 0; x < 16; x++) {
-            const int bit = x < 8 ? 7 - x : x - 7;      /* both share the column in the middle */
-            const int v = bit > 7 ? 0 : (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1 | (t[16] >> bit & 1) << 2 |
-                                        (t[17] >> bit & 1) << 3;
-            out[y * 16 + x] = (uint8)(v >= 12 ? v - 2 : v ? 1 : 0);
-        }
-    }
+    Mirrored(CRYSTAL_TILE, out);
+    for (int i = 0; i < 256; i++)
+        out[i] = (uint8)(out[i] >= 12 ? out[i] - 2 : out[i] ? 1 : 0);
 }
 
 bool TerraIconPixels(int item, unsigned char out[256], int *palette)

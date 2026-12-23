@@ -76,6 +76,12 @@ const TerraMapSpawn *TerraMapsSpawn(int map);
 bool TerraMapsWarpTo(int map);
 /* Warp with an arrival of our own, as a script's COP 14 gives it. */
 void TerraMapsWarpToAt(int map, int x, int y, int dir, int b490);
+/* A warp was asked for and has not begun yet. */
+bool TerraMapsWarping(void);
+/* Into a town the way the world map's entrance leads now: the first of the
+ * world map's conditional exits whose way, as the flags pick it today, leads
+ * into a map of the town (as "mine" says). False if there is none. */
+bool TerraMapsEnterAgain(bool (*mine)(int map));
 
 #ifdef __cplusplus
 }

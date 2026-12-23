@@ -139,6 +139,10 @@ static const struct { uint32 site, text; } kGiftText[] = {
     {0xCFA6E8, 0x8FA761}, {0xD0A844, 0x90A899}, {0xD0DFC1, 0x90E096},
     {0xD68324, 0x9684D5}, {0xD7C2DD, 0x97C38D}, {0xD894A3, 0x989811},
     {0xD39F8F, 0x93A115},
+    /* Those whose quests make the towns grow; terra_town.c. */
+    {0xCAE90B, 0x8AEBA4}, {0xCADFE7, 0x8AE2AE}, {0xCAC9FB, 0x8AD160}, {0xCAF3D4, 0x8AF541},
+    {0xCB8063, 0x8B8117}, {0xCBE27B, 0x8BE6CD}, {0xCCCAFB, 0x8CD2E6}, {0xCCE030, 0x8CE27F},
+    {0xCCF8B0, 0x8CF9E7},
     /* The jewels of Sylvain Castle; Elle and Columbus: terra_quest.c. */
     {0xD1A42A, 0x91A492}, {0xD1A4CE, 0x91A52E}, {0xD1A5F1, 0x91A650},
 };
@@ -324,6 +328,12 @@ static const RomPatch kRemarks[] = {
     {"Kumari, greeting", 0x8985ADu, 6, {0x02, 0x1B, 0x59, 0x86, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {"Kumari, gift", 0x8985C0u, 4, {0x02, 0x1B, 0x41, 0x87}, {0x02, 0x1B, 0x59, 0x86}},
     {"Kumari, gift later", 0x8985EFu, 4, {0x02, 0x1B, 0x3B, 0x87}, {0x02, 0x1B, 0x59, 0x86}},
+    /* The monk who announces Meihou gives the pad back ($89:9299), and he does not
+     * come (RemarksSkip, $04F): Kumari does it, in the place of a wait of 8 frames. */
+    {"Kumari, pad", 0x898440u, 4, {0x02, 0xC1, 0x08, 0x00}, {0x02, 0x29, 0x50, 0xFF}},
+    /* Without the long scene of a great find: given in silence, his text says what it is. */
+    {"Kumari, give", 0x898429u, 6, {0x02, 0x60, 0x0D, 0xA4, 0x01, 0x34}, {0x02, 0x54, 0x0D, 0x2F, 0x84, 0xEA}},
+    {"Kumari, wait", 0x89842Fu, 4, {0x02, 0xC1, 0xE0, 0x01}, {0x02, 0xC1, 0x5A, 0x00}},
     {"Kumari, no room", 0x8985CCu, 4, {0x02, 0x1B, 0xFD, 0x86}, {0x02, 0x1B, 0xF7, 0x86}},
     {"Kumari, text", 0x898659u, 6, {0xC4, 0x01, 0xDA, 0xE5, 0x4B, 0x46}, {0xC4, 0x01, 0xDA, 0xCB, 0xA6, 0x87}},
     /* Bell in Freedom: no question, at once what he says to who forgot. */
@@ -345,13 +355,17 @@ static bool Patch(const RomPatch *r, bool on)
     return on;
 }
 
-/* Texts that get shorter with the scenes. */
-static const struct { uint32 addr; const char *text; } kShort[] = {
-    {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!"},     /* Amanda */
+/* Texts that get shorter with the scenes, and (always) those that are wrong in
+ * any seed. */
+static const struct { uint32 addr; const char *text; bool always; } kShort[] = {
+    {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!", false},     /* Amanda */
+    /* The rooms of Mu and Polynesia, second page. The original asks for the five
+     * continents, but its script ($97:BD99) checks $109, the end of tower 5. */
+    {0x97BF53, "Return only when/you have cleared/Tower 5.", true},
 };
 #define SHORTS (int)(sizeof kShort / sizeof kShort[0])
 
-static void ShortTexts(bool on)
+static void ShortTexts(bool scenes)
 {
     static uint8 saved[SHORTS][64];
     static int len[SHORTS];
@@ -359,6 +373,7 @@ static void ShortTexts(bool on)
         uint8 *p = RomPtr(kShort[i].addr), code[64];
         memcpy(p, saved[i], (size_t)len[i]);
         len[i] = 0;
+        const bool on = kShort[i].always ? TerraSeedActive() : scenes;
         const int n = on ? TextEncode(kShort[i].text, code, sizeof code) : 0;
         if (n < 1 || n > TextLength(p))
             continue;
@@ -600,6 +615,7 @@ static void CrystaSkip(void)
 #define SAVED_PLACE      0x0600u   /* where a save continues: map, b490 - 1, x, y */
 #define OUTSIDE_PLACE    0x0608u   /* the same for the place on the world map */
 #define MAP_CRYSTA       10
+#define MAP_ARKS_ROOM    15
 #define MAP_OVERWORLD    2
 #define MAP_UNDERWORLD   3
 
@@ -660,22 +676,28 @@ static void StartArrive(const TerraStart *s)
         TerraSetFlag(0x06F, true);   /* chapter text after the portal shown */
         TerraSetFlag(0x15D, true);   /* wake-up scene on the surface seen */
     }
+    TerraStoryPlaceStart(s);
+}
+
+void TerraStoryPlaceStart(const TerraStart *s)
+{
     PutPlace(SAVED_PLACE, s->map, s->b490, s->x, s->y);
     PutPlace(OUTSIDE_PLACE, s->out_map, 1, s->out_x, s->out_y);
+}
+
+bool TerraStoryStart(TerraStart *out)
+{
+    const TerraStart *s = TerraSeedStart();
+    const TerraMapSpawn *door = s ? NULL : TerraMapsSpawn(MAP_ARKS_ROOM);
+    if (!s && !door)
+        return false;
+    *out = s ? *s : (TerraStart){MAP_ARKS_ROOM, door->x, door->y, door->dir, door->b490, MAP_UNDERWORLD, 528, 528};
+    return true;
 }
 
 bool TerraStoryCanWarp(void)
 {
     return TerraMapsCurrent() > 1 && TerraMapsCurrent() != 4 && TerraFlag(FLAG_WOKE_UP);
-}
-
-void TerraStoryWarpToCrysta(void)
-{
-    /* As the Underworld's own exit leads into the village. */
-    if (!TerraStoryCanWarp())
-        return;
-    GateSeen();
-    TerraMapsWarpToAt(MAP_CRYSTA, 496, 960, 0, 0x66);
 }
 
 void TerraStoryPlaceAt(int map, int b490, int x, int y)
@@ -687,13 +709,6 @@ void TerraStoryPlaceCrysta(void)
 {
     PutPlace(SAVED_PLACE, MAP_CRYSTA, 0x66, 496, 960);
     PutPlace(OUTSIDE_PLACE, MAP_UNDERWORLD, 1, 528, 528);
-}
-
-void TerraStoryWarpToStart(void)
-{
-    const TerraStart *s = TerraSeedStart();
-    if (s && TerraStoryCanWarp())
-        TerraMapsWarpToAt(s->map, s->x, s->y, s->dir, s->b490);
 }
 
 void TerraStoryInit(void)

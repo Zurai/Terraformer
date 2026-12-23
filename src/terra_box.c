@@ -16,7 +16,7 @@
 /* Unused bytes at $97:F53A-$F7FF; $F300 belongs to terra_rock.c. */
 #define SAY_CODE    0x97F2F0u
 #define TOWER_CODE  0x97F540u     /* 20 bytes each, towers 1-5 */
-#define TOWER_TEXT  0x97F5B0u
+#define TOWER_TEXT  TERRA_BOX_TOWER_TEXT
 #define SAY_TEXT    0x97F690u
 #define TOWER_ROOM  (int)(SAY_TEXT - TOWER_TEXT)
 #define SAY_ROOM    0xF8
@@ -120,6 +120,11 @@ static void Pop(void)
     s_count--;
     memmove(s_queue[0], s_queue[1], sizeof s_queue[0] * (QUEUE - 1));
     s_wait = 0;
+}
+
+int TerraBoxFreeFrames(void)
+{
+    return s_free;
 }
 
 void TerraBoxPoll(void)

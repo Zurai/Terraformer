@@ -34,7 +34,12 @@ bool TerraWorldReady(void);
 /* Bit n set = continent n is under water. Restores the original tiles of
  * the others. Cheap when nothing changes. */
 void TerraWorldSetSunk(unsigned mask);
+/* The seed in play decides how the land is split into continents (its "world" line). */
+void TerraWorldUseSeed(void);
 unsigned TerraWorldSunk(void);
+/* The 256 x 256 tiles as they are with every continent risen: with the cave and
+ * the jetties of the seed, and what has come since (towns, harbours, Mu). */
+const unsigned char *TerraWorldTiles(void);
 /* The game draws most towns only once the humans are back (flag $400); some
  * are in the map from the start. Bit n set = those behind a "gate" of deed n
  * are bare ground. As TerraWorldSetCave. */

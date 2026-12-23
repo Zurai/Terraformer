@@ -26,6 +26,8 @@ void TerraRockPoll(void);
 void TerraRockAdd(int n);
 /* Crystal n has been taken. */
 bool TerraRockTaken(int n);
+void TerraRockTake(int n);
+void TerraRockReturn(int n);     /* for tests */
 /* mod_hooks at $84:DD67, $84:DD8A and $84:DE53 (recomp/bankc4.cfg). */
 uint32 TerraRockAppears(CpuState *cpu, uint32 pc24);
 uint32 TerraRockTouch(CpuState *cpu, uint32 pc24);

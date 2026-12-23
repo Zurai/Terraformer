@@ -11,7 +11,8 @@
  * item, and which ones Ark can get to with what he has (the logic of the seed
  * generator, TerraRandoChecks).
  *
- * With them stand the wares that shops sell only once (terra_shop.h).
+ * With them stand the wares that shops sell only once (terra_shop.h). What the
+ * player excluded from the seed is not among them, and neither are such shops.
  *
  * The player can mark a place as skipped. That stands beside the seed
  * (seeds/<id>.skip, one place a line: kind and key, w for a ware), so it outlasts a death.
@@ -23,13 +24,16 @@ extern "C" {
 
 typedef struct TerraCheck {
     const TerraPlaceName *name;     /* NULL: a ware that is no place of the seed */
+    int place;              /* its line in kPlaceName; a ware that is none: that of the shop */
     const char *area;
     int ware;               /* its TerraShopOnce.id */
     int state;              /* TERRA_CHECK_... */
     const char *hint;
+    int spot;               /* where it is on the world maps, TERRA_SPOT; -1: unknown */
     bool done, skipped;
     char group[64];         /* the shop it is sold in, "" for anything else */
     char label[80];         /* the name; in a shop Ark looked at: item and price */
+    const char *stage;      /* wares: the town as it has to be for them (in group), NULL: none */
 } TerraCheck;
 
 /* The area Ark is in, "" if it has no name. It need not have places. */

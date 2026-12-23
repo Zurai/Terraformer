@@ -9,6 +9,7 @@
  */
 
 #include "terra_maps.h"
+#include "terra_rock.h"
 #include "terra_state.h"
 
 #include <stdio.h>
@@ -204,6 +205,36 @@ void TerraMapsWarpToAt(int map, int x, int y, int dir, int b490)
     s_warp.pending = 1;
 }
 
+bool TerraMapsWarping(void)
+{
+    return s_warp.pending != 0;
+}
+
+bool TerraMapsEnterAgain(bool (*mine)(int map))
+{
+    const int list = RomW(EXIT_TABLE + 2u * 2u);    /* the world map's exits */
+    if (list < 0x8000)
+        return false;
+    uint32 a = 0x810000u | (uint32)list;
+    for (int i = 0; i < 64 && *RomPtr(a) != 0xFF; i++, a += 12) {
+        const int dest = RomW(a + 4);
+        if (dest < 0x8000)
+            continue;
+        const bool inverse = (*RomPtr(a + 6) & 0x80) != 0;
+        uint32 pick = 0;
+        for (uint32 c = 0x810000u | (uint32)dest, k = 0; k < 32 && RomW(c) != 0xFFFF && !pick; k++, c += 10) {
+            const int flag = RomW(c);
+            if (flag == 0 || TerraFlag(flag) != inverse)
+                pick = c;
+        }
+        if (!pick || !mine(RomW(pick + 2)))
+            continue;
+        TerraMapsWarpToAt(RomW(pick + 2), RomW(pick + 6), RomW(pick + 8), *RomPtr(pick + 4), *RomPtr(pick + 5));
+        return true;
+    }
+    return false;
+}
+
 static void ApplyWarp(void)
 {
     s_warp.pending = 0;
@@ -233,6 +264,25 @@ static void ApplyWarp(void)
     }
 }
 
+/* Dev switch TERRA_GIVE_ITEMS=7C,3F,...: one of each goes into the pack, after a second in a
+ * playable map, without a warp and with the item in use as it is: for the test plan's states. */
+static void GiveStep(int now, int stable_frames)
+{
+    static bool done;
+    if (done || now <= 1 || stable_frames < 60)
+        return;
+    done = true;
+    for (const char *i = getenv("TERRA_GIVE_ITEMS"); i && *i;) {
+        char *e;
+        const long item = strtol(i, &e, 16);
+        if (e == i)
+            break;
+        if (TerraInvCount((int)item) < 1 && !TerraInvSet((int)item, 1))
+            fprintf(stderr, "[terra] no room for item %02lX\n", item);
+        i = *e ? e + 1 : e;
+    }
+}
+
 /* Dev switch TERRA_WARP_TOUR=984,1004,...: once a playable map (> 1) has
  * been on screen for 5 seconds, warp to the next map of the list, and so on,
  * to look at many maps without opening the overlay each time. */
@@ -244,11 +294,11 @@ static void TourStep(int now, int stable_frames)
         started = true;
         next = getenv("TERRA_WARP_TOUR");
     }
-    if (!next || !*next || s_warp.pending || now <= 1 || stable_frames < 300)
+    if (!next || !*next || s_warp.pending || ReadWord(0x047C) || now <= 1 || stable_frames < 300)
         return;
     static bool flags_set;
     if (!flags_set) {
-        /* TERRA_SET_FLAGS=074,1AF: set these flags (hex; -074: clear it) right before the
+        /* TERRA_SET_FLAGS=074,1AF: set these flags (hex; -074: clear it; 9xx: crystal xx) right before the
          * first warp, i.e. after a save state was loaded. */
         flags_set = true;
         const char *f = getenv("TERRA_SET_FLAGS");
@@ -257,12 +307,28 @@ static void TourStep(int now, int stable_frames)
             long flag = strtol(f, &e, 16);
             if (e == f)
                 break;
-            TerraSetFlag((int)labs(flag), flag >= 0);
+            if (flag >= 0x900)
+                TerraRockTake((int)flag - 0x900);
+            else if (flag <= -0x900)
+                TerraRockReturn(-(int)flag - 0x900);
+            else
+                TerraSetFlag((int)labs(flag), flag >= 0);
             if (s_log) {
                 fprintf(s_log, "# tour: flag %03lX %s\n", labs(flag), flag < 0 ? "cleared" : "set");
                 fflush(s_log);
             }
             f = *e ? e + 1 : e;
+        }
+        /* TERRA_SET_ITEMS=4F,5D: these are in the pack, the last one in Ark's hand
+         * ($0648), as people want to see it (COP 58). */
+        for (const char *i = getenv("TERRA_SET_ITEMS"); i && *i;) {
+            char *e;
+            const long item = strtol(i, &e, 16);
+            if (e == i)
+                break;
+            TerraInvSet((int)item, 1);
+            g_ram[0x648] = (uint8)item;
+            i = *e ? e + 1 : e;
         }
     }
     char *end;
@@ -298,6 +364,7 @@ void TerraMapsPoll(void)
     }
     if (s_warp.pending && now != 0 && stable_frames >= 30 && ReadWord(0x047C) == 0)
         ApplyWarp();
+    GiveStep(now, stable_frames);
     TourStep(now, stable_frames);
     int map = ReadWord(MAP_CURRENT);
     if (map == s_current || map < 0 || map >= TERRA_MAP_COUNT)

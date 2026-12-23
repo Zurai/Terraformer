@@ -83,8 +83,8 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 
 - **Seeds are made in the game**, with a spoiler log (*Randomizer > This game*)
 - **Shuffled**: chests, tower rewards, Magirock crystals, NPC gifts, shops
-- **The world as items**: the continents rise from the sea when found; the
-  portal between Underworld and surface, the box (the game's menu), the ship and
+- **The world as items**: the continents, Mu and Polynesia rise from the sea
+  when found; the portal between Underworld and surface, the box (the game's menu), the ship and
   the airplane have to be found
 - **Revivals as items**: plants, birds, wind, animals and humans; what they
   would open stays closed until then
@@ -95,6 +95,11 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
   optionally all rings and pins of the magic shops; random, fair or original
   prices
 - **Progressive weapons and armor** (optional)
+- **Exclude checks** (*Randomizer > Exclude checks*): checks you do not want to
+  do only hold a small filler, and the location tracker leaves them out
+- **Town growth**: the quests that make the towns grow, and what the grown towns
+  have, can be part of the seed; or the towns are grown from the start
+- **Enemizer** (experimental, off by default): every enemy becomes another one
 - **Enemy scaling** to Ark's level and gear
 - **Time Bombs** as items (optional, all seven at once or one by one)
 - **Shorter game**: scenes at the start are skipped, all towers are open, a
@@ -102,21 +107,34 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 
 ### Trackers
 
-- **Location tracker** beside the picture: what can be reached right now, by
-  area. Click a place to skip it.
-- **Item tracker** with the game's own icons
+- **Location tracker** beside the picture or in a window of its own: what can be
+  reached right now, by area. Click a place to skip it, right click to rename it.
+  The names are the same under *Exclude checks* and are kept in `check_names.txt`.
+- **Map tracker** in a window of its own: the overworld and the Underworld with
+  a box on every place with checks, green if all of it is in reach, yellow for
+  some of it, red for nothing. The mouse over a box lists its checks. Red boxes
+  can be hidden.
+- **Item tracker** with the game's own icons: beside the picture, in a window of
+  its own, or over the picture with nothing behind it, for streams. Size and
+  shape can be set, or drag every item to its own place on the picture, beside the
+  life or the gems. 16:9 and the normal picture each keep their own places.
 
-Switch them on under *Randomizer > Location tracker* and *Item tracker*.
+Switch them on under *Randomizer > Location tracker*, *Map tracker* and *Item
+tracker*.
 
 ### Comfort
 
 - In-game menu with search, for mouse, keyboard or controller
+- **Widescreen** (*Settings > Graphics*, off by default): rooms and world maps show
+  more at the left and right, from 16:9 to 21:9 as the window has it
+- **Save and quit** in the pause (Start, then Select): saves and goes to the title
+  screen, the save continues where the seed began
 - Save states with preview, rewind, fast forward
 - Put on better weapons and armor automatically, no text box at level up
 - Less slowdown (on by default; fights that lagged on the console get faster
   and harder)
 - Ark wears the colors of his armor, or colors of your choice
-- *Go to Crysta* and *Go to the start* if you are stuck
+- Shuffled or random music from the game's own tracks, also for bosses and scenes
 
 ## Reporting bugs
 
@@ -166,6 +184,10 @@ game is run from your ROM while you play.
 | `recomp/` | analysis input and hook points |
 | `tools/rando/` | seed generator tools and checks |
 | `tools/re/` | reverse engineering scripts |
+
+Work happens on the build branch (`build-<n>`), features on `feature/<name>` branches
+from there. Each brings a note along in [changes/](changes/), which become the
+[changelog](CHANGELOG.md) of the next release.
 
 ## License
 

@@ -31,8 +31,10 @@
 #include "terra_bug.h"
 #include "terra_cliff.h"
 #include "terra_look.h"
+#include "terra_music.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
+#include "terra_pause.h"
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_rock.h"
@@ -43,10 +45,13 @@
 #include "terra_state.h"
 #include "terra_story.h"
 #include "terra_scale.h"
+#include "terra_enemy.h"
 #include "terra_skip.h"
 #include "terra_tower.h"
+#include "terra_town.h"
 #include "terra_tracker.h"
 #include "terra_ui.h"
+#include "terra_wide.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
 
 #ifndef __ANDROID__
@@ -74,14 +79,18 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraGearPoll();
     TerraSkipPoll();
     TerraRevivePoll();
+    TerraTownPoll();
     TerraStarPoll();
     TerraShopPoll();
     TerraRockPoll();
     TerraRunPoll();
     TerraScalePoll();
+    TerraEnemyPoll();
     TerraLookPoll();
+    TerraMusicPoll();
     TerraCliffPoll();
     TerraBoxPoll();
+    TerraPausePoll();
     TerraBugPoll();
 }
 
@@ -110,6 +119,9 @@ static const SnesDesktopHostGame kGameHost = {
     .on_machine_ready    = TerraUiMachineReady,
     .on_shutdown         = TerraUiShutdown,
     .after_run_frame     = AfterRunFrame,
+    /* 16:9: the PPU draws the wider field itself (src/terra_wide.c). */
+    .native_widescreen   = 1,
+    .prepare_frame       = TerraWidePrepareFrame,
     /* The trackers beside the picture (src/terra_tracker.cpp). */
     .window_base_width   = TerraTrackerBaseWidth,
     .compute_viewport    = TerraTrackerViewport,

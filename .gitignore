@@ -13,6 +13,12 @@
 /dist/
 /saves/
 
+# What terra_rando and terra_play write into the current folder
+/seed.txt
+/spoiler.txt
+/play.seed
+/play-spoiler.txt
+
 # Local probe output that names paths on one machine
 /rom_probe.json
 

@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "terra_places.h"
+
 #define TERRA_CHEST_FLAGS 0x1000u   /* chest flags are 12-bit */
 #define TERRA_MAX_GIFTS   512
 
@@ -19,10 +21,12 @@ static uint32 s_gift_site[TERRA_MAX_GIFTS];
 static uint16 s_gift_item[TERRA_MAX_GIFTS];
 static int s_gift_count;
 
-static uint16 s_tower_item[6];
-static uint8 s_tower_has[6];
-static uint16 s_event_item[6];
-static uint8 s_event_has[6];
+static uint16 s_tower_item[TERRA_TOWERS + 1];
+static uint8 s_tower_has[TERRA_TOWERS + 1];
+static uint16 s_event_item[TERRA_EVENTS + 1];
+static uint8 s_event_has[TERRA_EVENTS + 1];
+static int s_towns;
+static int s_world;      /* "world" line, 0: none */
 #define TERRA_MAX_GATES 64
 static int s_gate_map[TERRA_MAX_GATES], s_gate_event[TERRA_MAX_GATES];
 static int s_gate_count;
@@ -56,6 +60,7 @@ static bool s_loaded;
 static bool s_fixed;             /* TERRA_SEED: one file for every game */
 static bool s_active;            /* a seed file is loaded */
 static uint32 s_id;              /* TerraSeedSelect */
+static bool s_excluded[TERRA_PLACES_MAX];   /* by the line in kPlaceName */
 static FILE *s_log;
 static char s_path[260];
 static char s_name[64];
@@ -76,6 +81,8 @@ static void ReadSeedFile(void)
     s_gift_count = 0;
     memset(s_tower_has, 0, sizeof s_tower_has);
     memset(s_event_has, 0, sizeof s_event_has);
+    s_towns = 0;
+    s_world = 0;
     s_gate_count = 0;
     s_stars = s_bombs = 0;
     s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_strong_rocks = false;
@@ -88,6 +95,7 @@ static void ReadSeedFile(void)
     s_has_portal = false;
     s_dock_count = 0;
     s_text_count = 0;
+    memset(s_excluded, 0, sizeof s_excluded);
     s_name[0] = 0;
 
     const char *path = s_path;
@@ -97,7 +105,7 @@ static void ReadSeedFile(void)
         return;
     s_active = true;
 
-    char line[1024];
+    static char line[4096];         /* the settings in the header are long */
     int lineno = 0;
     while (fgets(line, sizeof line, f)) {
         lineno++;
@@ -145,19 +153,30 @@ static void ReadSeedFile(void)
             s_gift_item[s_gift_count] = (uint16)b;
             s_gift_count++;
         } else if (Keyword(&p, "tower")) {
-            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > 5) {
+            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > TERRA_TOWERS) {
                 fprintf(stderr, "terra: %s:%d: bad tower line\n", path, lineno);
                 continue;
             }
             s_tower_has[a] = 1;
             s_tower_item[a] = (uint16)b;
         } else if (Keyword(&p, "event")) {
-            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > 5) {
+            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > TERRA_EVENTS) {
                 fprintf(stderr, "terra: %s:%d: bad event line\n", path, lineno);
                 continue;
             }
             s_event_has[a] = 1;
             s_event_item[a] = (uint16)b;
+        } else if (Keyword(&p, "exclude")) {
+            char kind;
+            const TerraPlaceName *place =
+                sscanf(p, " %c %x", &kind, &a) == 2 ? TerraPlaceNameOf(kind, (int)a) : NULL;
+            if (!place) {
+                fprintf(stderr, "terra: %s:%d: bad exclude line\n", path, lineno);
+                continue;
+            }
+            const int head = TerraPlaceHead((int)(place - kPlaceName));
+            for (int i = head; i < kPlaceNames && TerraPlaceHead(i) == head; i++)
+                s_excluded[i] = true;
         } else if (Keyword(&p, "gate")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || b < 1 || b > 5 || s_gate_count >= TERRA_MAX_GATES) {
                 fprintf(stderr, "terra: %s:%d: bad gate line\n", path, lineno);
@@ -165,6 +184,17 @@ static void ReadSeedFile(void)
             }
             s_gate_map[s_gate_count] = (int)a;
             s_gate_event[s_gate_count++] = (int)b;
+        } else if (Keyword(&p, "town")) {
+            char what[16] = "";
+            sscanf(p, "%15s", what);
+            if (strcmp(what, "vote") == 0)
+                s_towns = TERRA_TOWNS_VOTE;
+            else if (strcmp(what, "full") == 0)
+                s_towns = TERRA_TOWNS_FULL;
+            else
+                fprintf(stderr, "terra: %s:%d: unknown town line\n", path, lineno);
+        } else if (Keyword(&p, "world")) {
+            s_world = atoi(p);
         } else if (Keyword(&p, "stars")) {
             if (sscanf(p, "%x", &a) != 1 || a < 1 || a > 5) {
                 fprintf(stderr, "terra: %s:%d: bad stars line\n", path, lineno);
@@ -283,6 +313,18 @@ void TerraSeedReload(void)
     ReadSeedFile();
 }
 
+static const char *s_run_dir = TERRA_SEED_DIR;
+
+void TerraSeedSetRunDir(const char *dir)
+{
+    s_run_dir = dir ? dir : TERRA_SEED_DIR;
+}
+
+const char *TerraSeedRunDir(void)
+{
+    return s_run_dir;
+}
+
 bool TerraSeedFixed(void)
 {
     return s_fixed;
@@ -343,7 +385,7 @@ bool TerraSeedChest(uint16 flag, uint16 *item)
 
 bool TerraSeedTower(int n, uint16 *item)
 {
-    if (n < 1 || n >= 6 || !s_tower_has[n])
+    if (n < 1 || n > TERRA_TOWERS || !s_tower_has[n])
         return false;
     *item = s_tower_item[n];
     return true;
@@ -359,7 +401,7 @@ int TerraSeedTowerCount(void)
 
 bool TerraSeedEvent(int n, uint16 *item)
 {
-    if (n < 1 || n >= 6 || !s_event_has[n])
+    if (n < 1 || n > TERRA_EVENTS || !s_event_has[n])
         return false;
     *item = s_event_item[n];
     return true;
@@ -378,6 +420,11 @@ int TerraSeedStars(void)
     return s_stars;
 }
 
+int TerraSeedGateCount(void)
+{
+    return s_gate_count;
+}
+
 unsigned TerraSeedGate(int map)
 {
     unsigned deeds = 0;
@@ -389,12 +436,12 @@ unsigned TerraSeedGate(int map)
 
 TerraPlaceKind TerraSeedPlacedAt(uint16 want, int *key)
 {
-    for (*key = 1; *key < 6; ++*key) {
+    for (*key = 1; *key <= TERRA_TOWERS; ++*key)
         if (s_tower_has[*key] && s_tower_item[*key] == want)
             return TERRA_PLACE_TOWER;
+    for (*key = 1; *key <= TERRA_EVENTS; ++*key)
         if (s_event_has[*key] && s_event_item[*key] == want)
             return TERRA_PLACE_EVENT;
-    }
     for (*key = 0; *key < (int)TERRA_CHEST_FLAGS; ++*key)
         if (s_chest_has[*key] && s_chest_item[*key] == want)
             return TERRA_PLACE_CHEST;
@@ -441,14 +488,37 @@ bool TerraSeedGiftHas(uint16 item)
     return false;
 }
 
+static bool Has(char kind, int key)
+{
+    uint16 item;
+    switch (kind) {
+    case 'c': return TerraSeedChest((uint16)key, &item);
+    case 'r': return key >= 0 && key < 0x100 && s_rock_has[key];
+    case 't': return TerraSeedTower(key, &item);
+    case 'e': return TerraSeedEvent(key, &item);
+    case 's': return TerraSeedShop(key) != NULL;
+    default: return TerraSeedGift((uint32)key, &item);
+    }
+}
+
+bool TerraSeedExcluded(char kind, int key)
+{
+    const TerraPlaceName *p = TerraPlaceNameOf(kind, key);
+    return p && s_excluded[p - kPlaceName];
+}
+
 int TerraSeedPlaceCount(void)
 {
     int n = s_chest_count + s_gift_count;
-    for (int i = 1; i <= 5; i++)
-        n += s_tower_has[i] + s_event_has[i];
+    for (int i = 1; i <= TERRA_TOWERS; i++)
+        n += s_tower_has[i];
+    for (int i = 1; i <= TERRA_EVENTS; i++)
+        n += s_event_has[i];
     for (int i = 0; i < 0x100; i++)
         n += s_rock_has[i];
     n += s_shop_count;
+    for (int i = 0; i < kPlaceNames; i++)
+        n -= s_excluded[i] && Has(kPlaceName[i].kind, kPlaceName[i].key);
     return n;
 }
 
@@ -465,6 +535,16 @@ bool TerraSeedSkipCrysta(void)
 bool TerraSeedSkipIntro(void)
 {
     return s_skip_intro;
+}
+
+int TerraSeedTowns(void)
+{
+    return s_towns;
+}
+
+int TerraSeedWorld(void)
+{
+    return s_world;
 }
 
 bool TerraSeedSkipTowers(void)

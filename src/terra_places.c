@@ -2,9 +2,11 @@
 
 #include "terra_places.h"
 
-#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-const TerraPlaceName kPlaceName[] = {
+static TerraPlaceName s_place[] = {
     {'c', 0x1, "Crysta", "Elder's house, upper chest"},
     {'c', 0x2, "Crysta", "Elder's house, lower chest"},
     {'c', 0xF8, "Crysta", "Basement, left chest"},
@@ -202,6 +204,10 @@ const TerraPlaceName kPlaceName[] = {
     {'s', 0xA8, "Loire", "Magic shop, ware 4"},
     {'s', 0xA9, "Loire", "Magic shop, ware 5"},
     {'s', 0xAA, "Loire", "Magic shop, ware 6"},
+    {'g', 0xCADFE7, "Loire", "After the election, winemaker"},
+    {'g', 0xCAE90B, "Loire", "After the election, Marily the tailor"},
+    {'g', 0xCAC9FB, "Loire", "After the election, Matis the painter"},
+    {'g', 0xCAF3D4, "Loire", "After the election, Pierre the tinkerer"},
     {'s', 0x3C, "Loire", "Grown town, shop, ware 1"},
     {'s', 0x3D, "Loire", "Grown town, shop, ware 2"},
     {'s', 0x3E, "Loire", "Grown town, shop, ware 3"},
@@ -279,8 +285,9 @@ const TerraPlaceName kPlaceName[] = {
     {'c', 0xCF, "Great Lakes", "Before the flood room, chest"},
     {'c', 0xDB, "Great Lakes", "Underwater room, chest"},
     {'g', 0xCFA6E8, "Great Lakes", "Hitoderon (boss)"},
-    {'c', 0x10, "Litz", "Old town, chest"},
+    {'c', 0x10, "Litz", "First house, chest; in the grown town an item in the cannery"},
     {'c', 0x12, "Litz", "Ship in the harbour, storage chest"},
+    {'g', 0xCBE27B, "Litz", "Sailor, for the Tin Sheet"},
     {'r', 0x4F, "Litz", "Grown town, item behind the houses"},
     {'r', 0x60, "Litz", "Grown town, item in a house"},
     {'s', 0x69, "Litz", "Weapon shop, ware 1"},
@@ -293,7 +300,10 @@ const TerraPlaceName kPlaceName[] = {
     {'s', 0x70, "Litz", "Grown town, weapon shop, ware 4"},
     {'s', 0x71, "Litz", "Grown town, weapon shop, ware 5"},
     {'r', 0x4A, "Freedom", "House at the harbour, item"},
-    {'r', 0x54, "Freedom", "Old town, Bell's house, item"},
+    {'g', 0xCB8063, "Freedom", "Harbour, the sailor's Royal Letter"},
+    {'r', 0x54, "Freedom", "Bell's house, item"},
+    {'e', 0x7, "Freedom", "Stoma, for the Tasty Meat"},
+    {'e', 0x8, "Freedom", "Stoma, for the Tinned Sardines"},
     {'r', 0x4E, "Freedom", "Grown town, Tom's room, item"},
     {'s', 0x50, "Freedom", "Shop, also in Litz and Nirlake, ware 1"},
     {'s', 0x51, "Freedom", "Shop, also in Litz and Nirlake, ware 2"},
@@ -367,7 +377,9 @@ const TerraPlaceName kPlaceName[] = {
     {'s', 0xFB, "Freedom", "Largest town, magic shop, ware 13"},
     {'s', 0xFC, "Freedom", "Largest town, magic shop, ware 14"},
     {'s', 0xFD, "Freedom", "Largest town, magic shop, ware 15"},
-    {'c', 0x11, "Nirlake", "Old town, storage chest"},
+    {'c', 0x11, "Nirlake", "Storage, chest; in the new town an item"},
+    {'g', 0xCCE030, "Nirlake", "Burnt or new town, man with the letters"},
+    {'g', 0xCCCAFB, "Nirlake", "Will's house in the east, the Airfield Plans"},
     {'r', 0x4B, "Nirlake", "Grown town, item"},
     {'s', 0x7F, "Nirlake", "Grown town, weapon shop, ware 1"},
     {'s', 0x80, "Nirlake", "Grown town, weapon shop, ware 2"},
@@ -427,6 +439,7 @@ const TerraPlaceName kPlaceName[] = {
     {'r', 0x52, "Dragoon Castle", "Dungeon, item"},
     {'c', 0xC4, "Dragoon Castle", "Dungeon, chest"},
     {'r', 0x56, "Suncoast", "House with a bed, item"},
+    {'g', 0xCCF8B0, "Suncoast", "Ranch, rancher"},
     {'s', 0x8E, "Suncoast", "Shop, also in grown towns, ware 1"},
     {'s', 0x8F, "Suncoast", "Shop, also in grown towns, ware 2"},
     {'s', 0x90, "Suncoast", "Shop, also in grown towns, ware 3"},
@@ -514,15 +527,143 @@ const TerraPlaceName kPlaceName[] = {
     {'c', 0xEB, "Wilds: Australia, South Pole", "Mu, lower chest"},
     /* at the end: the settings count the areas */
     {'g', 0xD3D8B6, "Airship", "In place of the Time Bombs"},
+    {'e', 0x6, "Rich's", "Rich, for Matis's Painting"},
+    {'t', 0x6, "Underworld", "Mu's cave"},
+    {'t', 0x7, "Underworld", "Polynesia's temple"},
 };
-const int kPlaceNames = (int)(sizeof kPlaceName / sizeof kPlaceName[0]);
+#define PLACES (int)(sizeof s_place / sizeof s_place[0])
+_Static_assert(sizeof s_place / sizeof s_place[0] <= TERRA_PLACES_MAX, "TERRA_PLACES_MAX is too small");
+const TerraPlaceName *const kPlaceName = s_place;
+const int kPlaceNames = PLACES;
 
 const TerraPlaceName *TerraPlaceNameOf(char kind, int key)
 {
-    for (int i = 0; i < kPlaceNames; i++)
-        if (kPlaceName[i].kind == kind && kPlaceName[i].key == key)
-            return &kPlaceName[i];
+    for (int i = 0; i < PLACES; i++)
+        if (s_place[i].kind == kind && s_place[i].key == key)
+            return &s_place[i];
     return NULL;
+}
+
+/* ---- names of the player ------------------------------------------------- */
+
+static const char *s_built_in[PLACES];      /* of those that have another name now */
+
+static const char *BuiltIn(int i)
+{
+    return s_built_in[i] ? s_built_in[i] : s_place[i].name;
+}
+
+const char *TerraPlaceWare(int i)
+{
+    const char *ware = s_place[i].kind == 's' ? strstr(BuiltIn(i), ", ware ") : NULL;
+    return ware ? ware : "";
+}
+
+int TerraPlaceHead(int i)
+{
+    if (TerraPlaceWare(i)[0])
+        while (i > 0 && strcmp(TerraPlaceWare(i), ", ware 1") != 0)
+            i--;
+    return i;
+}
+
+void TerraPlaceTitle(int i, bool built_in, char *out, size_t size)
+{
+    const char *name = built_in ? BuiltIn(i) : s_place[i].name;
+    snprintf(out, size, "%.*s", (int)(strlen(name) - strlen(TerraPlaceWare(i))), name);
+}
+
+static void RenameOne(int i, const char *title)
+{
+    char old[128];
+    if (s_built_in[i]) {
+        free((char *)s_place[i].name);
+        s_place[i].name = s_built_in[i];
+        s_built_in[i] = NULL;
+    }
+    TerraPlaceTitle(i, true, old, sizeof old);
+    if (!title[0] || strcmp(title, old) == 0)
+        return;
+    const size_t size = strlen(title) + strlen(TerraPlaceWare(i)) + 1;
+    char *name = malloc(size);
+    if (!name)
+        return;
+    snprintf(name, size, "%s%s", title, TerraPlaceWare(i));
+    s_built_in[i] = s_place[i].name;
+    s_place[i].name = name;
+}
+
+/* Without blanks around it, tabs and line ends, and not in the middle of a letter. */
+static void Tidy(char *out, const char *title)
+{
+    size_t n = 0;
+    while (*title == ' ' || *title == '\t')
+        title++;
+    for (; *title && *title != '\n' && *title != '\r' && n < TERRA_PLACE_TITLE - 1; title++)
+        out[n++] = (unsigned char)*title < ' ' ? ' ' : *title;
+    if (((unsigned char)*title & 0xC0) == 0x80) {
+        while (n && ((unsigned char)out[n - 1] & 0xC0) == 0x80)
+            n--;
+        n -= n > 0;
+    }
+    while (n && out[n - 1] == ' ')
+        n--;
+    out[n] = 0;
+}
+
+void TerraPlaceRename(int i, const char *title)
+{
+    char tidy[TERRA_PLACE_TITLE];
+    if (i < 0 || i >= PLACES)
+        return;
+    Tidy(tidy, title);
+    const int head = TerraPlaceHead(i);
+    for (i = head; i < PLACES && TerraPlaceHead(i) == head; i++)
+        RenameOne(i, tidy);
+}
+
+bool TerraPlaceRenamed(int i)
+{
+    return s_built_in[i] != NULL;
+}
+
+void TerraPlaceNamesLoad(const char *path)
+{
+    char line[512], kind;
+    unsigned key;
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return;
+    while (fgets(line, sizeof line, f)) {
+        char *name = strchr(line, '\t');
+        if (line[0] == '#' || !name || sscanf(line, "%c%x", &kind, &key) != 2)
+            continue;
+        name++;
+        name[strcspn(name, "\t\r\n")] = 0;
+        const TerraPlaceName *p = TerraPlaceNameOf(kind, (int)key);
+        if (p)
+            TerraPlaceRename((int)(p - s_place), name);
+    }
+    fclose(f);
+}
+
+bool TerraPlaceNamesSave(const char *path)
+{
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return false;
+    fprintf(f, "# Names of checks that were changed in the game: right click on a check in the\n"
+               "# location tracker. Into the source with tools/rando/names.py.\n"
+               "# <check><TAB><name><TAB><what it was>\n");
+    for (int i = 0; i < PLACES; i++) {
+        char now[128], was[128];
+        if (!s_built_in[i] || TerraPlaceHead(i) != i)
+            continue;
+        TerraPlaceTitle(i, false, now, sizeof now);
+        TerraPlaceTitle(i, true, was, sizeof was);
+        fprintf(f, "%c%X\t%s\t%s - %s\n", s_place[i].kind, (unsigned)s_place[i].key, now, s_place[i].area, was);
+    }
+    return fclose(f) == 0;
 }
 
 /* ---- where a map is ------------------------------------------------------ */
@@ -535,12 +676,12 @@ const TerraPlaceName *TerraPlaceNameOf(char kind, int key)
 
 /* From this map on; the areas of kPlaceName, and some that have no places. */
 static const struct { short map; const char *area; } kArea[] = {
-    {0, ""}, {10, "Crysta"}, {34, ""}, {60, "Crysta"}, {65, ""}, {70, "Ra Tree"}, {73, SOUTH},
+    {0, ""}, {3, "Underworld"}, {4, ""}, {10, "Crysta"}, {34, ""}, {60, "Crysta"}, {65, ""}, {70, "Ra Tree"}, {73, SOUTH},
     {76, "Sanctuar"}, {80, "Windvale"}, {82, "Quintet"}, {83, "Safarium"}, {96, "Louran"}, {113, "Toll"},
     {115, "Molly"}, {117, "Quintet"}, {118, "Chicken"}, {120, "Colorado"}, {121, "Lhasa"},
     {136, "Nomadic people"}, {140, "Quatros"}, {144, "Caravan"}, {148, ""}, {149, "Penginea"},
     {156, "Loire Castle"}, {190, "Loire"}, {256, "Tower 1"}, {262, ""}, {263, "Tower 2"}, {270, "Tower 3"},
-    {277, "Tower 4"}, {284, "Tower 5"}, {292, ""}, {293, "Astarica"}, {294, ""}, {295, "Portal"}, {297, ""},
+    {277, "Tower 4"}, {284, "Tower 5"}, {292, ""}, {293, "Astarica"}, {294, ""}, {295, "Portal"}, {297, ""}, {298, "Underworld"},
     {300, "Ra Tree"}, {325, "Grecliff"}, {350, "Zue"}, {370, "Eklemata"}, {400, "Norfest"}, {420, "Louran"},
     {469, "Sylvain Castle"}, {500, "Norfest"}, {512, ""}, {514, "Norfest"}, {517, "Dryvale"}, {518, "Taklama"},
     {519, "Gobi"}, {520, "Guiana"}, {521, "Airsrock"}, {522, ""}, {530, "Canyon"}, {539, "Great Lakes"},

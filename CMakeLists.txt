@@ -48,21 +48,26 @@ add_executable(Terraformer
     src/terra_ui.cpp
     src/terra_maps.c
     src/terra_state.c
+    src/terra_wide.c
     src/terra_world.c
     src/terra_look.c
     src/terra_speed.c
+    src/terra_music.c
     src/terra_tower.c
     src/terra_story.c
     src/terra_gear.c
     src/terra_msg.c
     src/terra_box.c
     src/terra_cliff.c
+    src/terra_pause.c
     src/terra_skip.c
     src/terra_quest.c
+    src/terra_town.c
     src/terra_icon.c
     src/terra_rock.c
     src/terra_shop.c
     src/terra_scale.c
+    src/terra_enemy.c
     src/terra_revive.c
     src/terra_star.c
     src/terra_editor.cpp
@@ -76,7 +81,13 @@ add_executable(Terraformer
     src/terra_keys.c
     src/terra_bug.cpp
     src/terra_tracker.cpp
+    src/terra_maptracker.cpp
+    src/terra_window.cpp
+    src/terra_room.cpp
+    src/terra_area.cpp
     src/terra_checks.c
+    src/terra_checklist.cpp
+    src/terra_testplan.cpp
     src/gen_stubs.c
 )
 

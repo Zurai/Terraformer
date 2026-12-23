@@ -35,7 +35,9 @@
 /* Our own story flags: gifts taken, in the order of the seed file.
  * (0x3D0-0x3E7: terra_story.c, terra_revive.c, terra_star.c, terra_quest.c) */
 #define FLAG_GIFT         0x3E8
-#define GIFTS             20
+#define FLAG_GIFT_MORE    0x7D0     /* + 0-31: from the 21st on */
+#define GIFTS             40
+#define GiftFlag(i)       ((i) < 20 ? FLAG_GIFT + (i) : FLAG_GIFT_MORE + (i) - 20)
 
 /* Storkolm: the last scene, and that the door there opened. The picture goes dark,
  * then the original writes "THE END" and stays there for ever. */
@@ -47,6 +49,7 @@
 
 static TerraRunStats s_run;
 static bool s_changed;
+static bool s_fresh;                /* what was there a frame ago is another game */
 static int s_shown;                 /* frames the last screen is there */
 
 const TerraRunStats *TerraRunGet(void)
@@ -75,7 +78,7 @@ static bool Path(char *out, size_t size)
 {
     if (!TerraSeedActive() || !TerraSeedId())
         return false;
-    snprintf(out, size, "%s/%08X.run", TERRA_SEED_DIR, (unsigned)TerraSeedId());
+    snprintf(out, size, "%s/%08X.run", TerraSeedRunDir(), (unsigned)TerraSeedId());
     return true;
 }
 
@@ -118,30 +121,33 @@ void TerraRunGift(uint32_t site)
 {
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
         if (TerraSeedGiftSite(i) == site)
-            TerraSetFlag(FLAG_GIFT + i, true);
+            TerraSetFlag(GiftFlag(i), true);
 }
 
-/* Every place of the seed that gave its item adds to found[item]; n: all of them. */
+/* Every place of the seed that gave its item adds to found[item]; n: all of them
+ * but the excluded ones. */
 static int Found(int *found, int count)
 {
     uint16 item;
     int n = 0;
-#define GAVE(has, flag) do { if ((has) && (flag)) { n++; if (item < count) found[item]++; } } while (0)
-    for (int i = 1; i <= 5; i++) {
-        GAVE(TerraSeedTower(i, &item), TerraTowerDone(i));
-        GAVE(TerraSeedEvent(i, &item), TerraReviveDone(i));
+#define GAVE(kind, key, has, flag) do { if ((has) && (flag)) { \
+        n += !TerraSeedExcluded(kind, key); if (item < count) found[item]++; } } while (0)
+    for (int i = 1; i <= TERRA_TOWERS; i++) {
+        GAVE('t', i, TerraSeedTower(i, &item), TerraTowerDone(i));
     }
+    for (int i = 1; i <= TERRA_EVENTS; i++)
+        GAVE('e', i, TerraSeedEvent(i, &item), TerraReviveDone(i));
     for (int i = 0; i < 0x200; i++)
-        GAVE(TerraSeedChest((uint16)i, &item), TerraFlag(i + 0x500));
+        GAVE('c', i, TerraSeedChest((uint16)i, &item), TerraFlag(i + 0x500));
     for (int i = 0; i < 0x100; i++)
-        GAVE(TerraSeedRock(i, &item), TerraRockTaken(i));
+        GAVE('r', i, TerraSeedRock(i, &item), TerraRockTaken(i));
     for (int i = 1; i < TERRA_MAX_SHOPS; i++) {
         const TerraShopPlace *s = TerraSeedShop(i);
         item = s ? s->item : 0;
-        GAVE(s, TerraShopSold(i));
+        GAVE('s', i, s, TerraShopSold(i));
     }
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
-        GAVE(TerraSeedGift(TerraSeedGiftSite(i), &item), TerraFlag(FLAG_GIFT + i));
+        GAVE('g', (int)TerraSeedGiftSite(i), TerraSeedGift(TerraSeedGiftSite(i), &item), TerraFlag(GiftFlag(i)));
 #undef GAVE
     return n;
 }
@@ -157,7 +163,7 @@ bool TerraRunDone(char kind, int key)
     }
     for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
         if (TerraSeedGiftSite(i) == (uint32)key)
-            return TerraFlag(FLAG_GIFT + i);
+            return TerraFlag(GiftFlag(i));
     return false;
 }
 
@@ -345,6 +351,13 @@ void TerraRunInit(void)
     PatchCredits(TerraSeedActive());
     Load();
     s_changed = false;
+    s_fresh = true;
+}
+
+void TerraRunFlush(void)
+{
+    if (s_changed)
+        Save();
 }
 
 void TerraRunReset(void)
@@ -367,7 +380,8 @@ void TerraRunPoll(void)
 
     const int map = Word(MAP_NOW), hp = Word(HP), air = Word(ACTIONS) & JUMPS;
     const uint32_t exp = (uint32_t)Word(EXP) | (uint32_t)g_ram[EXP + 2] << 16;
-    const bool was = playing;
+    const bool was = playing && !s_fresh;
+    s_fresh = false;
     playing = map >= MAP_OVERWORLD && map != MAP_SAVE_SCREEN && map != MAP_ENDING &&
               map != MAP_THE_END && Word(MAX_HP) > 0;
     if (map == MAP_ENDING && last_map != map) {

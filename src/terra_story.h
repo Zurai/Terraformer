@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "cpu_state.h"
+#include "terra_seed.h"
 #include "types.h"
 
 #ifdef __cplusplus
@@ -73,17 +74,19 @@ void TerraStoryInstall(void);
 void TerraStoryChestText(const char *name);
 /* The same for the next Magirock crystal; NULL: "a Magirock". */
 void TerraStoryRockText(const char *name);
-/* Menu: warps, false while there is no game to warp in. */
 /* A text as the "text" lines of a seed have it -> the game's code with its end
  * mark. The length; more than max: no room; -1: a character it has not. */
 int TerraStoryEncode(const char *text, uint8 *out, int max);
+/* false while there is no game to warp in. */
 bool TerraStoryCanWarp(void);
-void TerraStoryWarpToCrysta(void);
 /* A save continues at Crysta's gate. */
 void TerraStoryPlaceCrysta(void);
 /* A save continues there; b490 as a script's COP 14 has it. */
 void TerraStoryPlaceAt(int map, int b490, int x, int y);
-void TerraStoryWarpToStart(void);
+/* Where this game began: the start of the seed, else the door of Ark's room. */
+bool TerraStoryStart(TerraStart *out);
+/* A save continues there. */
+void TerraStoryPlaceStart(const TerraStart *s);
 /* mod_hook at $8D:912E, map load, right before the chest tiles are set. */
 uint32 TerraStoryMapChests(CpuState *cpu, uint32 pc24);
 

@@ -38,12 +38,15 @@
 #include "terra_chest.h"
 #include "terra_cop_trace.h"
 #include "terra_gift.h"
+#include "terra_music.h"
 #include "terra_newgame.h"
+#include "terra_pause.h"
 #include "terra_region.h"
 #include "terra_rock.h"
 #include "terra_run.h"
 #include "terra_shop.h"
 #include "terra_story.h"
+#include "terra_wide.h"
 
 static void GameInitialize(void)
 {
@@ -57,13 +60,16 @@ static void GameInitialize(void)
     TerraStoryInstall();
     TerraRockInstall();
     TerraShopInstall();
+    TerraMusicInstall();
     TerraNewGameInstall();
+    TerraPauseInstall();
 }
 
 static void GameStateLoaded(uint32_t version)
 {
     snes_beam_frame_driver_state_loaded(version);
     TerraNewGameStateLoaded();  /* it may be of a game with another seed */
+    TerraPauseStateLoaded();
 }
 
 void GameRunOneFrame(void)
@@ -73,9 +79,12 @@ void GameRunOneFrame(void)
 
 void GameDrawPpuFrame(void)
 {
-    if (!TerraNewGameDraw())
+    TerraWideBeginDraw();
+    if (!TerraNewGameDraw() && !TerraWideDraw())
         snes_beam_frame_driver_draw_ppu_frame();
     TerraRunDraw();
+    TerraPauseDraw();
+    TerraWideEndDraw();
 }
 
 void GameSessionReset(void)

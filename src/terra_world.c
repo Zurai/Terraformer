@@ -10,6 +10,7 @@
 #include "common_rtl.h"
 #include "snes/ppu.h"
 #include "terra_rando.h"
+#include "terra_seed.h"
 #include "terra_state.h"
 #include "types.h"
 
@@ -41,7 +42,7 @@ static unsigned s_hidden;
 #define CHANGE_MAX    256
 #define CHANGE_NO_MAP 0x7FFE
 
-static struct { uint8 *entry; uint8 map, continent; } s_change[CHANGE_MAX];
+static struct { uint8 *entry; uint8 map, continent, y; } s_change[CHANGE_MAX];
 static int s_changes;
 
 /* Some lie on tiles that are sea until then: up to two off the coast. */
@@ -70,6 +71,7 @@ static void ChangesFind(void)
                 continue;
             s_change[s_changes].entry = e;
             s_change[s_changes].map = e[0];
+            s_change[s_changes].y = (uint8)y;
             s_change[s_changes++].continent = (uint8)ContinentNear(e[8], y, e[6] + 1);
         }
     }
@@ -139,6 +141,61 @@ static void NearestFind(void)
     }
 }
 
+/* A straight coast is drawn on the sea next to the land: $BB has it in the west,
+ * $BA in the east, $B3 in the north, $B2 in the south. */
+static int Beside(int i, int side)      /* 0 west, 1 east, 2 north, 3 south; -1: off the map */
+{
+    const int x = i & 255, y = i >> 8;
+    if (side < 2)
+        return y * 256 + ((x + (side ? 1 : -1)) & 255);
+    const int ny = y + (side == 2 ? -1 : 1);
+    return ny < 0 || ny > 255 ? -1 : ny * 256 + x;
+}
+
+static bool IsLand(uint8 v)
+{
+    return !IsCoast(v) && v != 0xAA && v != 0xAB;
+}
+
+/* Rivers, with a bank on both sides. The Nile runs where Africa is cut off. */
+static bool IsRiver(uint8 v)
+{
+    return v == 0xDA || v == 0xDB || v == 0xE2 || v == 0xE3 || v == 0xEB;
+}
+
+static bool Stands(int i, int side, const uint8 *sunk)
+{
+    /* Slanted tiles have the sea on two sides: $DC west and north, $DD east and north,
+     * $E4 west and south, $E5 east and south. */
+    static const uint8 kSea[4][2] = {{0xDD, 0xE5}, {0xDC, 0xE4}, {0xE4, 0xE5}, {0xDC, 0xDD}};
+    const int at = Beside(i, side);
+    if (at < 0 || sunk[at])
+        return false;
+    const uint8 v = s_original[at];
+    return IsLand(v) && v != kSea[side][0] && v != kSea[side][1];
+}
+
+/* The coast of land that is still there: it stays when an island next to it sinks. */
+static bool KeepsCoast(int i, const uint8 *sunk)
+{
+    static const uint8 kSide[4] = {0xBB, 0xBA, 0xB3, 0xB2};
+    for (int side = 0; side < 4; side++)
+        if (s_original[i] == kSide[side])
+            return Stands(i, side, sunk);
+    return false;
+}
+
+/* Where two continents touch the map has no coast: one for the land that stays,
+ * in a corner the slanted tiles. */
+static uint8 NewCoast(int i, const uint8 *sunk)
+{
+    const bool west = Stands(i, 0, sunk), east = Stands(i, 1, sunk);
+    const bool north = Stands(i, 2, sunk), south = Stands(i, 3, sunk);
+    if (west != east && north != south)
+        return north ? west ? 0xE5 : 0xE4 : west ? 0xDD : 0xDC;
+    return west ? 0xBB : east ? 0xBA : north ? 0xB3 : south ? 0xB2 : SHELF;
+}
+
 static int Apply(unsigned mask)
 {
     for (int i = 0; i < WORLD_TILES; i++)
@@ -158,10 +215,25 @@ static int Apply(unsigned mask)
             changed++;
         }
     }
+    /* Of a river along the cut only the far bank would be left: twice, it runs aslant. */
+    for (int pass = 0; pass < 2; pass++) {
+        memcpy(next, sunk, sizeof next);
+        for (int i = 0; i < WORLD_TILES; i++)
+            for (int side = 0; side < 4 && !next[i] && IsRiver(s_original[i]); side++) {
+                const int at = Beside(i, side);
+                next[i] = at >= 0 && sunk[at];
+            }
+        for (int i = 0; i < WORLD_TILES; i++)
+            if (next[i] && !sunk[i]) {
+                *RomPtr(TileAddr(i)) = SHELF;
+                sunk[i] = 1;
+                changed++;
+            }
+    }
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < WORLD_TILES; i++) {
             next[i] = sunk[i];
-            if (sunk[i] || !IsCoast(s_original[i]))
+            if (sunk[i] || !IsCoast(s_original[i]) || KeepsCoast(i, sunk))
                 continue;
             int x = i & 255, y = i >> 8;
             for (int dy = -1; dy <= 1 && !next[i]; dy++)
@@ -184,10 +256,13 @@ static int Apply(unsigned mask)
         }
     }
     for (int i = 0; i < WORLD_TILES; i++)
-        if (!sunk[i] && IsLeftover(s_original[i]) && (mask >> s_nearest[i] & 1)) {
+        if (!sunk[i] && IsLeftover(s_original[i]) && !KeepsCoast(i, sunk) && (mask >> s_nearest[i] & 1)) {
             *RomPtr(TileAddr(i)) = SHELF;
             changed++;
         }
+    for (int i = 0; i < WORLD_TILES; i++)
+        if (sunk[i])
+            *RomPtr(TileAddr(i)) = NewCoast(i, sunk);
     return changed;
 }
 
@@ -199,14 +274,18 @@ static int Apply(unsigned mask)
 #define AREA_ENTRY 14
 #define AREAS      24
 
+static bool s_areas_known;
+
 static void AreasSink(unsigned mask)
 {
     static uint8 vanilla[AREAS * AREA_ENTRY];
     static uint8 continent[AREAS];
-    static bool known;
+    static bool vanilla_kept;
     uint8 *table = RomPtr(AREA_TABLE);
-    if (!known) {
+    if (!vanilla_kept)
         memcpy(vanilla, table, sizeof vanilla);
+    vanilla_kept = true;
+    if (!s_areas_known) {
         for (int i = 0; i < AREAS; i++) {
             int box[4], count[6] = {0}, most = 0;
             for (int k = 0; k < 4; k++)
@@ -220,7 +299,7 @@ static void AreasSink(unsigned mask)
             continent[i] = (uint8)most;
         }
     }
-    known = true;
+    s_areas_known = true;
     memcpy(table, vanilla, sizeof vanilla);
     for (int i = 0; i < AREAS; i++)
         if (continent[i] && (mask >> continent[i] & 1))
@@ -240,6 +319,7 @@ void TerraWorldInit(void)
     ChangesFind();
     NearestFind();
     s_ready = true;
+    TerraWorldUseSeed();
 
     const char *sink = getenv("TERRA_SINK");
     for (const char *p = sink ? sink : ""; *p; p++)
@@ -255,6 +335,29 @@ void TerraWorldInit(void)
 bool TerraWorldReady(void)
 {
     return s_ready;
+}
+
+void TerraWorldUseSeed(void)
+{
+    static int now = -1;
+    const int world = TerraSeedWorld();
+    if (!s_ready || world == now)
+        return;
+    const bool first = now < 0;
+    now = world;
+    TerraRandoWorld(world);
+    ChangesSink(0);             /* the entries' own maps again, ChangesFind wants them */
+    TerraRandoContinents(s_mask);
+    s_changes = 0;
+    ChangesFind();
+    NearestFind();
+    s_areas_known = false;
+    if (!first) {
+        Apply(s_sunk);
+        AreasSink(s_sunk);
+        fprintf(stderr, "[terra] continents as in world %d\n", world);
+        fflush(stderr);
+    }
 }
 
 bool TerraWorldSunkAt(int x, int y)
@@ -551,4 +654,19 @@ int TerraWorldContinentAt(int x, int y)
 unsigned TerraWorldSunk(void)
 {
     return s_sunk;
+}
+
+const unsigned char *TerraWorldTiles(void)
+{
+    static uint8 now[WORLD_TILES];
+    memcpy(now, s_original, sizeof now);
+    for (int i = 0; i < s_changes; i++) {
+        const uint8 *e = s_change[i].entry;
+        if (s_change[i].map != 2 || !TerraFlag(0x400 + ((e[2] | e[3] << 8) & 0xFFF)))
+            continue;
+        const uint8 *tiles = RomPtr(CHANGE_BANK + (unsigned)(e[4] | e[5] << 8));
+        for (int k = 0; k <= e[6]; k++)
+            now[Tile(e[8] + k, s_change[i].y)] = tiles[k];
+    }
+    return now;
 }

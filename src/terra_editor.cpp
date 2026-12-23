@@ -159,7 +159,7 @@ void ItemRow(int item)
 /* The randomizer's own items; none of them lies in the game's inventory. */
 void RandoItems()
 {
-    static const uint16_t kOurs[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, TERRA_ITEM_PORTAL,
+    static const uint16_t kOurs[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4006, 0x4007, TERRA_ITEM_PORTAL,
         TERRA_ITEM_BOX, TERRA_ITEM_SHIP, TERRA_ITEM_PLANE, TERRA_ITEM_BOMBS,
         0x4031, 0x4032, 0x4033, 0x4034, 0x4035};
     std::vector<uint16_t> items;

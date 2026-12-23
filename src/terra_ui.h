@@ -38,6 +38,9 @@ const char *TerraUiSeedName(void);
  * buffer swap. Does nothing for any other window or while the menu is closed. */
 void TerraUiRenderGl(struct SDL_Window *window);
 
+/* Font and colors of the overlay for the current ImGui context. */
+void TerraUiLook(float scale);
+
 #ifdef __cplusplus
 }
 #endif

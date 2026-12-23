@@ -3,6 +3,7 @@
 #include "terra_checks.h"
 
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 
 #include "terra_gear.h"
@@ -21,6 +22,7 @@
 #define MAX_WARES    64
 #define CRYSPEAR     0x81
 #define ROCSPEAR     0x83
+#define CAPE         0xBF
 
 static TerraCheck s_check[MAX_CHECKS];
 static int s_count;
@@ -37,18 +39,18 @@ static bool Path(char *out, size_t size)
 {
     if (!TerraSeedId())
         return false;
-    snprintf(out, size, "%s/%08X.skip", TERRA_SEED_DIR, (unsigned)TerraSeedId());
+    snprintf(out, size, "%s/%08X.skip", TerraSeedRunDir(), (unsigned)TerraSeedId());
     return true;
 }
 
 static void SkipLoad(void)
 {
-    static bool loaded;
+    static const char *loaded;      /* from this folder */
     char path[64], kind;
     unsigned key;
-    if (loaded && s_skip_of == TerraSeedId())
+    if (loaded == TerraSeedRunDir() && s_skip_of == TerraSeedId())
         return;
-    loaded = true;
+    loaded = TerraSeedRunDir();
     s_skip_of = TerraSeedId();
     memset(s_skip, 0, sizeof s_skip);
     memset(s_skip_ware, 0, sizeof s_skip_ware);
@@ -104,7 +106,8 @@ static bool Has(int item)
     if (TerraSeedHas((uint16)item) || state == 1)
         return true;
     if ((item & ~7) == TERRA_ITEM_CONTINENT)
-        return TerraContinentPresent(item & 7);
+        return TerraContinentPresent(item & 7) ||
+               (item == (TERRA_ITEM_CONTINENT | 6) && state < 0 && Has(CAPE));     /* tower 5 raises it */
     if (item < 0xC0) {
         if (TerraInvCount(item) > 0 || s_found[item])
             return true;
@@ -120,6 +123,17 @@ static bool Has(int item)
     return item == TERRA_ITEM_BOX || item == TERRA_ITEM_SHIP || (item == TERRA_ITEM_PORTAL && TerraFlag(0x074));
 }
 
+/* A seed names its gates; one from before a gate was added keeps its open door. */
+static unsigned Gate(int map)
+{
+    return TerraSeedGateCount() ? TerraSeedGate(map) : ~0u;
+}
+
+static bool Shuffled(int item)
+{
+    return TerraItemCollected((uint16)item) >= 0;
+}
+
 static bool InSeed(const TerraRandoCheck *c)
 {
     uint16 item;
@@ -133,21 +147,32 @@ static bool InSeed(const TerraRandoCheck *c)
     }
 }
 
-/* "Magic shop, ware 3" -> the shop, and how far its name goes. */
-static int ShopName(const TerraPlaceName *p, char *out, size_t size)
-{
-    const char *at = strstr(p->name, ", ware ");
-    const int n = at ? (int)(at - p->name) : (int)strlen(p->name);
-    snprintf(out, size, "%.*s", n, p->name);
-    return at ? n : 0;
-}
-
 static void Price(char *out, size_t size, const char *name, int gems, int rocks)
 {
     if (rocks)
         snprintf(out, size, "%s: %X + %d Magirock%s", name, (unsigned)gems, rocks, rocks > 1 ? "s" : "");
     else
         snprintf(out, size, "%s: %X", name, (unsigned)gems);
+}
+
+/* The shop's name, and the town as it has to be for it: "Shop (Loire after the
+ * election)" in place of "Grown town, shop". */
+static void Group(TerraCheck *c, int shop)
+{
+    char name[sizeof c->group];
+    TerraPlaceTitle(shop, false, name, sizeof name);
+    if (!c->stage) {
+        snprintf(c->group, sizeof c->group, "%s", name);
+        return;
+    }
+    static const char *const kGrown[] = {"Grown town, ", "Largest town, "};
+    char *rest = name;
+    for (int i = 0; i < 2; i++)
+        if (!strncmp(name, kGrown[i], strlen(kGrown[i])))
+            rest = name + strlen(kGrown[i]);
+    if (rest != name)
+        *rest = (char)toupper((unsigned char)*rest);
+    snprintf(c->group, sizeof c->group, "%s (%s)", rest, c->stage);
 }
 
 /* A shop tells what it sells once Ark has looked. */
@@ -158,25 +183,28 @@ static void Label(TerraCheck *c)
         snprintf(c->label, sizeof c->label, "%s", c->name->name);
         return;
     }
-    const int n = ShopName(c->name, c->group, sizeof c->group);
+    Group(c, c->place);
     if (TerraShopSeen(c->name->key))
         Price(c->label, sizeof c->label,
               TERRA_ITEM_IS_OURS(s->item) ? TerraOurItemName(s->item) : TerraItemName(s->item), s->price, s->rocks);
     else
-        snprintf(c->label, sizeof c->label, "Item %s", c->name->name + n + (n ? 7 : 0));
+        snprintf(c->label, sizeof c->label, "Item %s", TerraPlaceWare(c->place) + strlen(", ware "));
 }
 
 /* A ware that is sold only while Ark has none of it. */
-static void AddWare(const TerraShopOnce *w, const TerraRandoCheck *all, int n, const TerraPlaceName *shop)
+static void AddWare(const TerraShopOnce *w, const TerraRandoCheck *all, int n, int shop)
 {
     if (s_count >= MAX_CHECKS)
         return;
-    TerraCheck c = {NULL, shop->area, w->id, TERRA_CHECK_OPEN, "Sold only while you have none of it",
+    TerraCheck c = {NULL, shop, kPlaceName[shop].area, w->id, TERRA_CHECK_OPEN, "Sold only while you have none of it", -1,
                     w->sold, s_skip_ware[w->id], "", ""};
     for (int i = 0; i < n; i++)
-        if (all[i].kind == 's' && all[i].key == w->first)
+        if (all[i].kind == 's' && all[i].key == w->first) {
             c.state = all[i].state;
-    ShopName(shop, c.group, sizeof c.group);
+            c.spot = all[i].spot;
+            c.stage = all[i].stage;
+        }
+    Group(&c, shop);
     Price(c.label, sizeof c.label, TerraItemName(w->item), w->price, w->magirocks);
     s_check[s_count++] = c;
 }
@@ -204,7 +232,8 @@ void TerraChecksUpdate(void)
     const TerraStart *start = TerraSeedStart();
     int x, y;
     bool labtower;
-    TerraRandoNow now = {Has, Flag, -1, -1, TerraSeedSkipTowers(), TerraSeedStars() > 0};
+    TerraRandoNow now = {Has, Flag, -1, -1, TerraSeedSkipTowers(), TerraSeedStars() > 0,
+                         TerraSeedTowns(), Shuffled, false, Gate};
     if (start && start->out_map == 2)
         now.start = (start->out_y / 16) << 8 | (start->out_x / 16);
     if (TerraSeedPortal(&x, &y))
@@ -214,28 +243,28 @@ void TerraChecksUpdate(void)
 
     static TerraShopOnce ware[MAX_WARES];
     const int wares = TerraShopOnceWares(ware, MAX_WARES);
-    int first = 0;              /* of the list whose wares come now */
     /* in the order of the names */
     for (int k = 0; k < kPlaceNames; k++) {
         const TerraPlaceName *p = &kPlaceName[k];
+        if (TerraSeedExcluded(p->kind, p->key))
+            continue;
         for (int i = 0; i < n; i++)
             if (all[i].kind == p->kind && all[i].key == p->key && InSeed(&all[i]) && s_count < MAX_CHECKS) {
-                const TerraCheck c = {p, p->area, 0, all[i].state, all[i].hint,
+                const TerraCheck c = {p, k, p->area, 0, all[i].state, all[i].hint, all[i].spot,
                                       TerraRunDone(all[i].kind, all[i].key), s_skip[k], "", ""};
                 s_check[s_count] = c;
+                s_check[s_count].stage = all[i].stage;
                 Label(&s_check[s_count++]);
                 break;
             }
         if (p->kind != 's')
             continue;
-        const size_t length = strlen(p->name);
-        if (length > 7 && strcmp(p->name + length - 7, " ware 1") == 0)
-            first = p->key;
-        if (k + 1 < kPlaceNames && p[1].kind == 's' && strcmp(p[1].name + strlen(p[1].name) - 7, " ware 1") != 0)
-            continue;
+        const int head = TerraPlaceHead(k);
+        if (k + 1 < kPlaceNames && TerraPlaceHead(k + 1) == head)
+            continue;           /* behind the last of the shop */
         for (int i = 0; i < wares; i++)
-            if (ware[i].first == first)
-                AddWare(&ware[i], all, n, p);
+            if (ware[i].first == kPlaceName[head].key)
+                AddWare(&ware[i], all, n, head);
     }
 }
 
