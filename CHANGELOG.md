@@ -3,6 +3,43 @@
 What is new in each release of Terraformer. The notes of the coming one are in
 [changes/](changes/).
 
+## 0.22.0 (2026-12-24)
+
+Runs from the last version go on: copy `saves\` and `seeds\` into the new folder.
+
+### Seeds
+
+- The randomizer is now at version 22: the same seed name gives another seed than in v0.21.0
+- The boss of the Ra Tree needs the Ra Dewdrops only. New seeds no longer wait for the Giant Leaves there
+
+### Game
+
+- After a boss it goes on after about two seconds. The game used to wait up to 14 seconds for a button
+- The ship in Litz: the door to its hold is no longer locked, and it sets sail only once you have emptied the chest in there
+- When someone gives you an item, Ark holds it up for a second and a half instead of seven
+- The sailor in Litz gives you his item as soon as he has the Tin Sheet, without a second visit
+- Nana and the two mermaids in the Mermaid Tower say only what matters
+- Tower 4: the closing words come right after the last enemy
+
+### Menus and trackers
+
+- **Volume** in the menu, *Settings > Sound*. It is the same setting as in the launcher and on the volume keys. While the menu pauses the game, its last second plays again as you move the slider
+
+### Fixes
+
+- Wares that Freedom shares with other towns are no longer shown as open there while North America is closed
+- The map tracker follows between the 3rd and the 4th floor of tower 1
+- Icons of wares with a shortened name, like the Nirlake Letter and the Sardines, are no longer garbled
+- Widescreen: people at the right edge no longer vanish, and the light cones in Dragoon Castle reach into the margins
+- The location tracker's hint for the family in Yunkou now says where the Pretty Flower comes from and who gets it
+
+### Not tested yet
+
+- The shorter pause after a boss that was really fought. The end of each fight was only simulated
+- The new pace of the item scenes, apart from the ones in the Mermaid Tower, Astarica, Litz and the desert
+- The map tracker between the 3rd and the 4th floor of tower 1: a likely cause is fixed, but the bug could not be reproduced
+- Emptying the chest in the hold of the ship in Litz and then setting sail, played in one go
+
 ## 0.21.0 (2026-12-23)
 
 Runs from the last version go on: copy `saves\` and `seeds\` into the new folder.

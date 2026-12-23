@@ -135,7 +135,7 @@ int TerraStoryEncode(const char *text, uint8 *out, int max)
 #define GIFT_TEXT_MAX 40
 
 static const struct { uint32 site, text; } kGiftText[] = {
-    {0xC98429, 0x8987A6}, {0xCC806F, 0x8C813F},
+    {0xC98429, 0x8987A6},
     {0xCFA6E8, 0x8FA761}, {0xD0A844, 0x90A899}, {0xD0DFC1, 0x90E096},
     {0xD68324, 0x9684D5}, {0xD7C2DD, 0x97C38D}, {0xD894A3, 0x989811},
     {0xD39F8F, 0x93A115},
@@ -148,6 +148,8 @@ static const struct { uint32 site, text; } kGiftText[] = {
 };
 #define GIFT_TEXTS (int)(sizeof kGiftText / sizeof kGiftText[0])
 
+static void GiftTalks(void);
+
 void TerraStoryGiftTexts(void)
 {
     static uint8 saved[GIFT_TEXTS][GIFT_TEXT_MAX];
@@ -156,6 +158,7 @@ void TerraStoryGiftTexts(void)
     static const char *const kForm[] = {
         "{D2 00} obtained/{C6 04}%s{C6 00}!", "{D2 00} got/{C6 04}%s{C6 00}!", "{D2 00} got/%s", "{D2 00} got it!",
     };
+    GiftTalks();
     for (int i = 0; i < GIFT_TEXTS; i++) {
         uint8 *p = RomPtr(kGiftText[i].text);
         uint16 item;
@@ -188,6 +191,47 @@ void TerraStoryGiftTexts(void)
             memcpy(p, code, len);
             break;
         }
+    }
+}
+
+/* What is said before a gift, in fewer words. With a site the text names its item. All
+ * end with $D4: the window stays for what follows. */
+static const struct { uint32 text, site; int room; uint16 item; const char *line; } kGiftTalk[] = {
+    {0x939FDC, 0, 312, 0, "{C4 01 C1 C6 04}Nana{6F C6 00}/Please find Servas/at the Great Lakes.|Take this with you."},
+    {0x8C80B6, 0xCC806F, 164, 0x0F, "{C4 01 DA}Thank you!/Take this.|{D2 00} "},    /* two mermaids */
+};
+#define GIFT_TALKS (int)(sizeof kGiftTalk / sizeof kGiftTalk[0])
+
+static void GiftTalks(void)
+{
+    static uint8 vanilla[GIFT_TALKS][312];
+    for (int i = 0; i < GIFT_TALKS; i++) {
+        uint8 *p = RomPtr(kGiftTalk[i].text), code[TEXT_MAX];
+        if (!vanilla[i][0]) {
+            if (p[0] != 0xC4 || p[kGiftTalk[i].room - 1] != 0xD4) {
+                fprintf(stderr, "[terra] gift talk: unexpected bytes at $%06X, left alone\n", (unsigned)kGiftTalk[i].text);
+                continue;
+            }
+            memcpy(vanilla[i], p, kGiftTalk[i].room);
+        }
+        memcpy(p, vanilla[i], kGiftTalk[i].room);
+        if (!TerraSeedActive())
+            continue;
+        char line[256], end[96] = "";
+        if (kGiftTalk[i].site) {
+            uint16 item = kGiftTalk[i].item;
+            TerraSeedGift(kGiftTalk[i].site, &item);
+            const char *name = TerraItemName(TerraGearNext(item));
+            snprintf(end, sizeof end, name[0] ? "obtained/{C6 04}%s{C6 00}!" : "got it!", name);
+        }
+        snprintf(line, sizeof line, "%s%s", kGiftTalk[i].line, end);
+        const int len = TextEncode(line, code, TEXT_MAX);
+        if (len < 1 || len > kGiftTalk[i].room) {
+            fprintf(stderr, "[terra] gift talk: no room at $%06X\n", (unsigned)kGiftTalk[i].text);
+            continue;
+        }
+        code[len - 1] = 0xD4;
+        memcpy(p, code, len);
     }
 }
 

@@ -262,7 +262,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'c', 0x0D6, kLumina, 0},
     {'c', 0x0EC, kLumina, 0}, {'c', 0x0ED, kLumina, 0},
     {'g', kSpring, kLumina, NEED_LEAVES},
-    {'e', 1, kLumina, NEED_LEAVES | NEED_DEWDROP},
+    {'e', 1, kLumina, NEED_DEWDROP},    /* no way to him leads through water */
     {'c', 0x013, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_ANIMALS},   /* the revived Lumina */
     {'c', 0x09D, kGrecliff, 0}, {'c', 0x0A1, kGrecliff, NEED_ROCSPEAR},
     {'c', 0x09E, kGrecliff, NEED_CLAWS}, {'c', 0x0A0, kGrecliff, NEED_CLAWS},
@@ -348,7 +348,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'r', 0x062, 1036, 0},
     {'g', kWaterPin, kMermaids, 0},     /* the mermaids at the entrance, freed with Nana */
     {'g', kWindPin, 76, NEED_BIRDS | NEED_WIND},        /* King of Birds */
-    {'g', kGrassPin, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_PLANTS},    /* the Ra Tree's spirit */
+    {'g', kGrassPin, kLumina, NEED_DEWDROP | NEED_PLANTS},    /* the Ra Tree's spirit */
     {'g', kBonePin, 121, NEED_HUMANS},  /* Kumari in Lhasa */
     {'g', kHornPin, kLakes, NEED_LAKES | NEED_ANCHOR},  /* on from the last chest, 583 to 588; Hitoderon */
 };
@@ -502,7 +502,8 @@ const struct { char kind; int key, door; Need need; int flag; bool sure; const c
     {'r', 0x05B, kNeotokio, 0, 0x24C, true, "Prize of the noodle contest"},
     {'r', 0x055, 120, NEED_HUMANS, 0x2B1, true,
      "Talk to the men at Freedom Harbour. The bridge needs the logs from Gumin Forest"},
-    {'r', 0x050, 968, 0, 0x201, true, "The family wants the Pretty Flower of the nomads"},
+    {'r', 0x050, 968, 0, 0x201, true,
+     "Buy the Pretty Flower in Loire, give it to the silent girl at the nomads, then talk to the family"},
     {'c', 0x0EA, 730, NEED_MU, 0x11F, true, kOnMu}, {'c', 0x0EB, 730, NEED_MU, 0x11F, true, kOnMu},
     {'c', 0x013, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_ANIMALS, 0x3D8, true,
      "Lumina grows once nothing is left in the Ra Tree"},
@@ -2860,7 +2861,11 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         if (p.kind == kShopWare) {
             const ListFact *list = slots[p.key - 1].list;
             for (const auto &a : kAlso)
-                open |= a.at == list->at && opened(a.door, 0);
+                if (!open && a.at == list->at && opened(a.door, 0)) {
+                    open = true;        /* it is sold there, and shown there */
+                    c.room = a.door;
+                    c.spot = DoorSpot(false, a.door);
+                }
         }
         bool later = false;
         for (const auto &f : kFactFlag) {

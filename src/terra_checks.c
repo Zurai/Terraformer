@@ -202,6 +202,8 @@ static void AddWare(const TerraShopOnce *w, const TerraRandoCheck *all, int n, i
         if (all[i].kind == 's' && all[i].key == w->first) {
             c.state = all[i].state;
             c.spot = all[i].spot;
+            if (all[i].room)
+                c.area = TerraPlaceAreaOf(all[i].room);
             c.stage = all[i].stage;
         }
     Group(&c, shop);
@@ -250,7 +252,7 @@ void TerraChecksUpdate(void)
             continue;
         for (int i = 0; i < n; i++)
             if (all[i].kind == p->kind && all[i].key == p->key && InSeed(&all[i]) && s_count < MAX_CHECKS) {
-                const TerraCheck c = {p, k, p->area, 0, all[i].state, all[i].hint, all[i].spot,
+                const TerraCheck c = {p, k, all[i].room ? TerraPlaceAreaOf(all[i].room) : p->area, 0, all[i].state, all[i].hint, all[i].spot,
                                       TerraRunDone(all[i].kind, all[i].key), s_skip[k], "", ""};
                 s_check[s_count] = c;
                 s_check[s_count].stage = all[i].stage;

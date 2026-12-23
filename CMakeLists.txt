@@ -79,6 +79,7 @@ add_executable(Terraformer
     src/terra_run.c
     src/terra_pad.c
     src/terra_keys.c
+    src/terra_sound.c
     src/terra_bug.cpp
     src/terra_tracker.cpp
     src/terra_maptracker.cpp
@@ -116,13 +117,14 @@ endif()
 
 # GNU ld / lld only; without the wrap the menu reports that it cannot draw.
 # The second wrap gives the game a faster CPU (src/terra_speed.c), the next two
-# are for the controllers (src/terra_pad.c), the last one for the hotkeys
-# (src/terra_keys.c).
+# are for the controllers (src/terra_pad.c), then one for the hotkeys
+# (src/terra_keys.c), the last two are for the volume (src/terra_sound.c).
 if(NOT MSVC)
     target_sources(Terraformer PRIVATE src/terra_gl_swap.c)
     target_link_options(Terraformer PRIVATE "-Wl,--wrap=SDL_GL_SwapWindow" "-Wl,--wrap=cpu_region_speed"
         "-Wl,--wrap=SDL_GetGamepads" "-Wl,--wrap=WriteConfigFile"
-        "-Wl,--wrap=FindCmdForSdlKey")
+        "-Wl,--wrap=FindCmdForSdlKey"
+        "-Wl,--wrap=RtlRenderAudio" "-Wl,--wrap=SDL_MixAudio")
 endif()
 
 # ROM identity. rom_identity.txt is the one place the digests live: the build
