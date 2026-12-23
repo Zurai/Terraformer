@@ -10,6 +10,7 @@
 #include <string>
 
 extern "C" {
+#include "common_rtl.h"
 #include "terra_places.h"
 #include "terra_rando.h"
 #include "terra_state.h"
@@ -195,6 +196,18 @@ std::vector<TerraRandoExit> TerraAreaExits(int map)
     std::vector<TerraRandoExit> out((size_t)TerraRandoExits(map, nullptr, 0));
     if (!out.empty())
         TerraRandoExits(map, out.data(), (int)out.size());
+    /* What the randomizer changed, as the red Lumina that stays while the Ra Tree has
+     * items. A door that leads elsewhere now, the portal, still is that of its area. */
+    const auto word = [](uint32_t at) { return RomPtr(at)[0] | RomPtr(at)[1] << 8; };
+    for (TerraRandoExit &e : out) {
+        const bool plain = e.flag < 0;
+        if (word(e.at + (plain ? 4 : 2)) != e.dest)
+            continue;
+        if (!plain)
+            e.flag = word(e.at);
+        e.ax = word(e.at + (plain ? 8 : 6));
+        e.ay = word(e.at + (plain ? 10 : 8));
+    }
     return out;
 }
 
@@ -209,8 +222,12 @@ int TerraAreaDoor(const std::vector<TerraRandoExit> &exits, size_t *i)
     return exits[*i].dest;
 }
 
-TerraAreaPicture TerraAreaDraw(int first, bool alone)
+TerraAreaPicture TerraAreaDraw(int first, bool alone, int here)
 {
+    if (here && !Dungeon(here)) {
+        TerraAreaPicture there = TerraAreaDraw(here, alone, 0);
+        return there.rooms.empty() ? TerraAreaDraw(first, alone, 0) : there;
+    }
     TerraAreaPicture out;
     std::vector<int> maps = {first};
     std::set<int> known = {first}, bad;
@@ -241,6 +258,8 @@ TerraAreaPicture TerraAreaDraw(int first, bool alone)
             marks[maps[m]].push_back({e.x + (e.w - 1) / 2, e.y + (e.h - 1) / 2});
             marks[to].push_back({e.ax / TILE, e.ay / TILE});
         }
+        if (m + 1 == maps.size() && here && known.insert(here).second)
+            maps.push_back(here);
         /* At the end those with a check that no door leads to, but a scene or a lift. */
         for (int i = 0; m + 1 == maps.size() && Dungeon(first) && i < kPlaceNames; i++) {
             int map, x, y;

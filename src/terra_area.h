@@ -26,9 +26,11 @@ struct TerraAreaPicture {
     std::vector<TerraAreaLine> lines;
 };
 
-/* first: the map one gets to. alone: only this one, and all the ROM has of it. Reads
- * the ROM and the flags, so another thread can do it. */
-TerraAreaPicture TerraAreaDraw(int first, bool alone);
+/* first: the map one gets to. alone: only this one, and all the ROM has of it. here: a
+ * map of the area that has to be on it although no door leads there, as after a scene or
+ * a lift, or 0; in a town, which has other maps when it grows, the picture begins there.
+ * Reads the ROM and the flags, so another thread can do it. */
+TerraAreaPicture TerraAreaDraw(int first, bool alone, int here);
 
 /* Where the door at this exit leads now. */
 struct TerraRandoExit;
