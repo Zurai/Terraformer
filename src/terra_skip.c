@@ -120,6 +120,12 @@ static const Cut kCut[] = {
     /* The ship in Litz: the door to its hold, where the storage chest is, was locked
      * there and open in Freedom only. Nothing stands in the way any more. */
     {0x8BE870, 3, {0x02, 0x3B, 0x02}, {0x02, 0xA7, 0x6B}},
+    /* The pause after a boss, which seven scenes call: two seconds, till Ark is done
+     * with what he does, one second, and up to ten more for a button. The explosion
+     * keeps a second, and Ark still finishes his move. */
+    {0x97BC0C, 4, {0x02, 0xC1, 0x78, 0x00}, {0x02, 0xC1, 0x3C, 0x00}},
+    {0x97BC1B, 8, {0x02, 0xC1, 0x3C, 0x00, 0x02, 0x02, 0x58, 0x02},
+     {0x02, 0xC1, 0x08, 0x00, 0x02, 0x02, 0x02, 0x00}},
     /* Tower 4: the last one is beaten ($97:BC0C waits three seconds and up to ten
      * more for a button). The closing words come at once. */
     {0x9997C2, 9, {0x02, 0x00, 0x0C, 0xBC, 0x97, 0x02, 0xC1, 0x78, 0x00},
