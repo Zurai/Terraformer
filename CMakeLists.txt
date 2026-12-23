@@ -82,6 +82,7 @@ add_executable(Terraformer
     src/terra_bug.cpp
     src/terra_tracker.cpp
     src/terra_maptracker.cpp
+    src/terra_window.cpp
     src/terra_room.cpp
     src/terra_area.cpp
     src/terra_checks.c

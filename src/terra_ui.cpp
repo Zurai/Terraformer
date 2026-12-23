@@ -107,6 +107,7 @@ extern "C" {
 #include "terra_maptracker.h"
 #include "terra_testplan.h"
 #include "terra_tracker.h"
+#include "terra_window.h"
 
 namespace {
 
@@ -145,6 +146,7 @@ bool s_open_on_map;           /* TERRA_UI_OPEN=map: open once a real map is load
 bool s_hit_test_installed;
 bool s_editor_open;           /* Dev Tools > Save editor */
 bool s_warp_open;             /* Dev Tools > List of all maps */
+bool s_arrange;               /* items are put on the picture, in place of the menu */
 bool s_b_busy;                /* B of the controller had something to leave last frame */
 bool s_pad_ready;             /* the controller was let go since the overlay took over */
 char s_seed_name[32];         /* typed in for the next new game, "" = random */
@@ -1199,10 +1201,15 @@ void GraphicsPage()
 void LocationTrackerPage()
 {
     bool changed = Check("Show the location tracker", &g_tracker.checks,
-                         "Beside the picture: every place of the seed that Ark can get to now. "
+                         "Every place of the seed that Ark can get to now. "
                          "A click on a place skips it, a right click renames it, a click on an area folds it.");
+    static const char *const kWhere[] = {"Beside the picture", "A window of its own"};
     const bool columns = BeginColumns(2);
-    changed |= Slide("Width of the list", &g_tracker.checks_width, 70, 200, "%d", nullptr);
+    changed |= Pick("Where the locations are", &g_tracker.checks_place, kWhere, 2,
+                    "Beside the picture the window gets wider. A window of its own can be put anywhere, "
+                    "also on another screen, and comes back there.");
+    if (g_tracker.checks_place == TRACK_BESIDE || !s_query.empty())
+        changed |= Slide("Width of the list", &g_tracker.checks_width, 70, 200, "%d", "Beside the picture.");
     changed |= Check("Places with something to do first", &g_tracker.checks_quest,
                      "Marked with !: minigames and errands. The mouse shows what it takes.");
     changed |= Check("Places that are not sure", &g_tracker.checks_unsure,
@@ -1213,7 +1220,7 @@ void LocationTrackerPage()
     NextColumn(columns);
     if (s_query.empty())
         ImGui::NewLine();
-    changed |= Check("Trackers change sides", &g_tracker.swap, "Locations on the right, items on the left.");
+    changed |= Check("Trackers change sides", &g_tracker.swap, "Beside the picture: locations on the right, items on the left.");
     changed |= Check("Places out of reach", &g_tracker.checks_shut, "Dark red. Gives away nothing but the names.");
     changed |= Check("Skipped places", &g_tracker.checks_skipped, "In gray. Click on a place in the list to skip it.");
     changed |= Check("Places that are done", &g_tracker.checks_done,
@@ -1255,20 +1262,68 @@ void MapTrackerPage()
 
 void ItemTrackerPage()
 {
-    bool changed = Check("Show the item tracker", &g_tracker.items,
-                         "Beside the picture. The window gets wider, in fullscreen it uses the black bar.");
+    static const char *const kWhere[] = {"Beside the picture", "A window of its own", "Over the picture"};
+    static const char *const kOrder[] = {"In one block", "Each where I want it"};
+    const bool all = !s_query.empty();      /* the search finds what does not count now too */
+    const int place = g_tracker.items_place;
+    TrackerLayout &layout = TrackerLayoutNow();
+    const bool wide = TerraWideEnabled();
+    bool changed = Check("Show the item tracker", &g_tracker.items, "What Ark has, with the game's own icons.");
     const bool columns = BeginColumns(2);
-    changed |= Slide("Width of the tracker", &g_tracker.width, 60, 160, "%d", "The icons are as large as they fit.");
+    changed |= Pick("Where the items are", &g_tracker.items_place, kWhere, TRACK_PLACES,
+                    "Beside the picture the window gets wider, in fullscreen the black bar is used. "
+                    "Over the picture nothing is behind them: good for a stream.");
+    if (place == TRACK_BESIDE || all)
+        changed |= Slide("Width of the tracker", &g_tracker.width, 60, 160, "%d", "Beside the picture. The icons are as large as they fit.");
+    /* What changes the look over the picture is shown above the menu. */
+    const auto over = [&](bool slid) {
+        if (ImGui::IsItemActive())
+            TrackerPreview();
+        changed |= slid;
+    };
+    if (place == TRACK_OVER || all) {
+        over(Slide("Size of the icons", &layout.size, 5, 30, "%d", "Over the picture. The wheel of the mouse does the same there."));
+        over(Slide("Dark behind them", &layout.back, 0, 100, "%d%%", "Over the picture. 0: nothing is behind them."));
+    }
     NextColumn(columns);
-    if (s_query.empty())
-        ImGui::NewLine();
+    int own = layout.own;
+    const bool spots = place == TRACK_OVER && layout.own;
+    if ((place == TRACK_OVER || all) &&
+        Pick("Order of the items", &own, kOrder, 2, "Over the picture. Each where I want it: beside the life, the gems, anywhere.")) {
+        layout.own = own != 0;
+        changed = true;
+    }
+    if (spots && Action("Put the items on the picture", "The menu makes room, and you drag every item to its place.")) {
+        s_arrange = true;
+        changed |= !g_tracker.items;
+        g_tracker.items = true;
+    }
+    if ((!spots && place != TRACK_BESIDE) || all)
+        over(Slide("Icons in a row", place == TRACK_OVER ? &layout.columns : &g_tracker.columns, 0, 24,
+                   (place == TRACK_OVER ? layout.columns : g_tracker.columns) ? "%d" : "As they fit",
+                   "In a window of its own and over the picture. As they fit: a square, or as the window is."));
     changed |= Check("Only what is found", &g_tracker.found_only, "Leaves out what Ark never had.");
-    changed |= Check("Only the best weapon and armor", &g_tracker.best_gear,
-                     "Of those in the pack, side by side in one row.");
+    if (!spots || all)
+        changed |= Check("Only the best weapon and armor", &g_tracker.best_gear, "Of those in the pack, side by side.");
     EndColumns(columns);
-    Note("Items that open the way through a seed are always there. Click on others to hide them.");
-    if (s_query.empty())
-        changed |= TrackerPickItems();
+    if (place == TRACK_OVER || all) {
+        if (Action(wide ? "Take the places of the normal picture" : "Take the places of 16:9",
+                   "16:9 and the normal picture each keep their own places, sizes and order of the items over the picture. "
+                   "This makes the present one like the other.", g_tracker.over[!wide].used)) {
+            TrackerLayoutCopy();
+            changed = true;
+        }
+    }
+    if (place == TRACK_OVER)
+        Note(wide ? "These are the places for 16:9. The normal picture has its own, they change with it."
+                  : "These are the places for the normal picture. 16:9 has its own, they change with it.");
+    if (place == TRACK_OVER && !spots)
+        Note("With the menu closed, drag the items to where they shall be. The wheel changes their size.");
+    if (!spots) {
+        Note("Items that open the way through a seed are always there. Click on others to hide them.");
+        if (!all)
+            changed |= TrackerPickItems();
+    }
     if (changed)
         SaveSettings();
 }
@@ -1818,9 +1873,9 @@ void DrawMenu()
 /* Developer switch TERRA_UI_TOUR=<folder>: opens the menu in the first randomizer game
  * (or on map TERRA_UI_TOUR_MAP in any game, 1 is the title), takes a picture of every page, of a
  * search (TERRA_UI_TOUR_SEARCH) and of the game without it, then goes on. TERRA_UI_TOUR_CLICK=x,y
- * clicks there before the last one, x,y,r with the right button; TERRA_UI_TOUR_TYPE then types a
+ * clicks there before the last one, x,y,r with the right button, x,y,l,x2,y2 drags from there; TERRA_UI_TOUR_TYPE then types a
  * text and Enter and takes one more, and another after a second click. With TERRA_UI_TOUR_PAGE=n all that happens in the menu, on
- * that page. */
+ * that page, and with TERRA_UI_TOUR_ARRANGE=1 too where the items are put on the picture. */
 void Tour(int w, int h)
 {
     static const char *const folder = std::getenv("TERRA_UI_TOUR");
@@ -1845,20 +1900,25 @@ void Tour(int w, int h)
         SDL_PushEvent(&e);
     }
     /* The last picture: the menu is closed and the mouse clicks there. */
-    if ((step == IM_ARRAYSIZE(kPages) + 2 || step == IM_ARRAYSIZE(kPages) + 4) && click && frames < 3) {
+    float x = 0.0f, y = 0.0f, to_x = 0.0f, to_y = 0.0f;
+    char button = 'l';
+    const bool drag = click && std::sscanf(click, "%f,%f,%c,%f,%f", &x, &y, &button, &to_x, &to_y) == 5;
+    const int at = !drag ? frames : frames % 3 ? -1 : frames / 3 == 3 ? 2 : frames / 3 == 2 ? 3 : frames / 3;   /* 3: on the way */
+    if ((step == IM_ARRAYSIZE(kPages) + 2 || step == IM_ARRAYSIZE(kPages) + 4) && click && at >= 0 && at < 4 && frames < (drag ? 10 : 3)) {
         SDL_Event e = {};
-        e.type = frames == 0 ? SDL_EVENT_MOUSE_MOTION : frames == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-        float x = 0.0f, y = 0.0f;
-        char button = 'l';
-        std::sscanf(click, "%f,%f,%c", &x, &y, &button);
-        if (frames == 0) {
+        e.type = at == 0 || at == 3 ? SDL_EVENT_MOUSE_MOTION : at == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        if (at >= 2 && drag) {
+            x = to_x;
+            y = to_y;
+        }
+        if (at == 0 || at == 3) {
             e.motion.windowID = SDL_GetWindowID(s_window);
             e.motion.x = x;
             e.motion.y = y;
         } else {
             e.button.windowID = SDL_GetWindowID(s_window);
             e.button.button = button == 'r' ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
-            e.button.down = frames == 1;
+            e.button.down = at == 1;
             e.button.x = x;
             e.button.y = y;
         }
@@ -1884,6 +1944,7 @@ void Tour(int w, int h)
     static const char *const page = std::getenv("TERRA_UI_TOUR_PAGE");
     const bool again = page && step > IM_ARRAYSIZE(kPages);
     SetOpen(again || step <= IM_ARRAYSIZE(kPages));
+    s_arrange = again && std::getenv("TERRA_UI_TOUR_ARRANGE");
     s_search[0] = 0;
     if (again || step < IM_ARRAYSIZE(kPages)) {
         const int at = again ? std::clamp(std::atoi(page), 0, IM_ARRAYSIZE(kPages) - 1) : step;
@@ -2066,7 +2127,7 @@ void SetOpen(bool open)
     }
     s_open = s_focus_bar = open;
     if (!open)
-        s_bug = false;
+        s_bug = s_arrange = false;
     StopWaiting();
     if (s_ctx) {
         ContextScope scope;
@@ -2170,7 +2231,7 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 
     if (TerraKeyIsInjected(&e))
         return 0; /* the save state button of the controller, for the host */
-    if (MapTrackerEvent(&e, s_window))
+    if (TerraWindowEvent(&e, s_window))
         return 1;
 
     /* A check gets another name: everything goes there, the menu may be closed. */
@@ -2366,6 +2427,7 @@ extern "C" void TerraUiShutdown(void)
     /* GL objects go with the host's context; settings are saved on change. */
     s_open = false;
     MapTrackerClose();
+    TrackerWindowsClose();
 }
 
 extern "C" void TerraUiLook(float scale)
@@ -2378,7 +2440,9 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     if (!window || window != s_window)
         return;
     ++s_gl_frames;
-    if (MapTrackerFrame(window, Playing()))
+    TrackerLook(Playing());
+    const bool map_changed = MapTrackerFrame(window, Playing());
+    if (TrackerWindows(window, Playing()) || map_changed)
         SaveSettings();
 
     if (!s_hit_test_installed) {
@@ -2446,6 +2510,9 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
                             (int)(place.w * scale), w, h);
         }
         DrawBugWindow();
+    } else if (s_open && s_arrange && Playing()) {
+        if (TrackerArrange(&s_arrange))
+            SaveSettings();
     } else if (s_open) {
         DrawMenu();
         if (s_editor_open)
@@ -2461,7 +2528,7 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
             }
         }
     }
-    if (TrackerDraw(Playing()))
+    if (TrackerDraw(Playing(), s_open || ChecklistRenaming()))
         SaveSettings();
     if (ChecklistRenaming()) {
         const ImVec4 place = TrackerPicture();

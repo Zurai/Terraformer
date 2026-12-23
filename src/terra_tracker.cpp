@@ -15,6 +15,7 @@
 
 #include "terra_checklist.h"
 #include "terra_tracker.h"
+#include "terra_window.h"
 
 extern "C" {
 #include "common_cpu_infra.h"
@@ -37,10 +38,26 @@ TrackerSettings g_tracker;
 const char *const kTrackerGroup[TRACK_GROUPS] = {"Rings and pins", "Consumables", "Weapons", "Armor",
                                                  "Other things", "Travel, continents and revivals"};
 
+TrackerLayout &TrackerLayoutNow(void)
+{
+    TrackerLayout &now = g_tracker.over[TerraWideEnabled()];
+    if (!now.used)                  /* the first time in this shape */
+        TrackerLayoutCopy();
+    return now;
+}
+
+void TrackerLayoutCopy(void)
+{
+    const bool wide = TerraWideEnabled();
+    g_tracker.over[wide] = g_tracker.over[!wide];
+    g_tracker.over[wide].used = true;
+}
+
 namespace {
 
 const int kLines = 240;             /* of a window at scale 1 (host_main.c) */
 const int kLeast = 60;              /* a panel is at least this wide */
+const int kOverLeast = 5, kOverMost = 30;       /* an icon over the picture, in lines */
 
 enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, ROCSPEAR = 0x83, ELLECAPE = 0xBF, BOMBS = 7 };
 
@@ -81,13 +98,15 @@ const uint8_t kIcon[0xC0] = {
 };
 
 ImVec4 s_panel[2];                  /* left and right, in pixels of the window */
+ImVec4 s_picture;                   /* the game's picture, the same way */
+int s_picture_w = 256;              /* so many of its pixels are in a line */
 
 /* Width of a side in lines, 0: nothing there. */
 int Units(int side)
 {
     if ((side == 0) != g_tracker.swap)
-        return g_tracker.checks ? g_tracker.checks_width : 0;
-    return g_tracker.items ? g_tracker.width : 0;
+        return g_tracker.checks && g_tracker.checks_place == TRACK_BESIDE ? g_tracker.checks_width : 0;
+    return g_tracker.items && g_tracker.items_place == TRACK_BESIDE ? g_tracker.width : 0;
 }
 
 int Units()
@@ -124,16 +143,19 @@ std::vector<int> GroupItems(int group)
 
 enum { ICON = 16, ZOOM = 4, CELL = ICON * ZOOM, ACROSS = 16, DOWN = 0xC0 / ACROSS };
 
-GLuint s_texture;
-SDL_GLContext s_texture_in;
+GLuint s_texture;                   /* that of the window that is drawn now */
+std::vector<std::pair<SDL_GLContext, GLuint>> s_textures;
 
 /* Every item in its colors, below them the same in gray; four times as large,
  * so that the edges stay sharp at any size. */
 void MakeTexture()
 {
     SDL_GLContext now = SDL_GL_GetCurrentContext();
-    if (s_texture && s_texture_in == now)
-        return;
+    for (const auto &made : s_textures)
+        if (made.first == now) {
+            s_texture = made.second;
+            return;
+        }
     const int w = ACROSS * CELL, h = 2 * DOWN * CELL;
     std::vector<uint32_t> px((size_t)w * h);
     for (int item = 1; item < 0xC0; item++) {
@@ -185,7 +207,15 @@ void MakeTexture()
     if (mipmaps)
         mipmaps(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, (GLuint)before);
-    s_texture_in = now;
+    s_textures.emplace_back(now, s_texture);
+}
+
+/* A window closes, and its texture goes with it: the next one may get the same context. */
+void DropTexture()
+{
+    const SDL_GLContext now = SDL_GL_GetCurrentContext();
+    s_textures.erase(std::remove_if(s_textures.begin(), s_textures.end(),
+                                    [&](const auto &made) { return made.first == now; }), s_textures.end());
 }
 
 void Icon(ImDrawList *draw, ImVec2 at, float size, int item, bool lit)
@@ -256,12 +286,23 @@ void Look(bool playing)
     s_ours[MAGIROCK - OURS_FIRST] = !playing || TerraSeedActive();
 }
 
+/* This game has it: else it would stay gray for ever. */
+bool InGame(int item)
+{
+    const int ours = item - OURS_FIRST;
+    if (ours >= 0 && ours < (int)std::size(kOurs))
+        return s_ours[ours];
+    if (item == TIME_BOMB && TerraSeedActive() && !TerraSeedBombs() && !s_have[item].lit)
+        return false;               /* they lie in the airship */
+    return !(item == STARSTONE && TerraSeedActive() && !TerraSeedStars() && !s_have[item].lit);
+}
+
 /* The keys this game needs, then the groups that are on. */
 std::vector<std::vector<int>> Shown()
 {
     std::vector<std::vector<int>> out;
     for (int i : kOrder) {
-        if (!s_ours[i] || !g_tracker.group[TRACK_OURS] || g_tracker.hidden[OURS_FIRST + i])
+        if (!InGame(OURS_FIRST + i) || !g_tracker.group[TRACK_OURS] || g_tracker.hidden[OURS_FIRST + i])
             continue;
         if (out.empty() || kOurs[out.back().back() - OURS_FIRST].row != kOurs[i].row)
             out.emplace_back();
@@ -269,13 +310,9 @@ std::vector<std::vector<int>> Shown()
     }
     out.emplace_back();
     std::vector<int> &keys = out.back();
-    for (int item : kKeys) {
-        if (item == TIME_BOMB && TerraSeedActive() && !TerraSeedBombs() && !s_have[item].lit)
-            continue;               /* they lie in the airship */
-        if (item == STARSTONE && TerraSeedActive() && !TerraSeedStars() && !s_have[item].lit)
-            continue;
-        keys.push_back(item);
-    }
+    for (int item : kKeys)
+        if (InGame(item))
+            keys.push_back(item);
     if (g_tracker.best_gear) {      /* side by side in one row */
         std::vector<int> row;
         for (int armor = 0; armor < 2; armor++)
@@ -311,11 +348,9 @@ void Number(ImDrawList *draw, ImVec2 at, float size, const char *text)
     draw->AddText(font, fs, p, IM_COL32(255, 255, 255, 255), text);
 }
 
-void Cell(int item, float size)
+void Paint(ImDrawList *draw, ImVec2 at, float size, int item)
 {
     const Have &have = s_have[item];
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImDrawList *draw = ImGui::GetWindowDrawList();
     char text[16] = "";
     if (item == STARSTONE && TerraSeedActive())
         std::snprintf(text, sizeof text, "%d/%d", s_stars, TerraSeedStars());
@@ -328,10 +363,182 @@ void Cell(int item, float size)
     Icon(draw, at, size, item, have.lit);
     if (text[0])
         Number(draw, at, size, text);
+}
+
+void Tell(int item)
+{
+    item == MAGIROCK ? ImGui::SetTooltip("Magirocks: %d now, %d found", s_have[item].count, s_rocks)
+                     : ImGui::SetTooltip("%s", NameOf(item));
+}
+
+void Cell(int item, float size)
+{
+    Paint(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), size, item);
     ImGui::Dummy(ImVec2(size, size));
     if (ImGui::IsItemHovered())
-        item == MAGIROCK ? ImGui::SetTooltip("Magirocks: %d now, %d found", have.count, s_rocks)
-                         : ImGui::SetTooltip("%s", NameOf(item));
+        Tell(item);
+}
+
+/* ---- a grid of items ----------------------------------------------------- */
+
+/* Where the player puts the items: whatever is the best of what is in the pack. */
+enum { BEST_WEAPON = 0xC0, BEST_ARMOR = 0xC1 };
+
+struct Grid {
+    int across = 0, down = 0;
+    std::vector<int> items;         /* 0: nothing there */
+};
+
+/* What stands there now for an item that the player put somewhere. */
+int Now(int item)
+{
+    if (item == BEST_WEAPON || item == BEST_ARMOR)
+        return s_best[item == BEST_ARMOR];
+    if (item >= 0xC0 || !item || !InGame(item))
+        return 0;
+    return g_tracker.found_only && !s_have[item].lit && !IsKeyItem(item) ? 0 : item;
+}
+
+int Square(int count)
+{
+    return std::max(1, (int)std::ceil(std::sqrt((float)count)));
+}
+
+/* The items as they are shown, without the room between the groups. across 0: none is asked for. */
+Grid MakeGrid(int across)
+{
+    Grid grid;
+    for (const auto &group : Shown())
+        grid.items.insert(grid.items.end(), group.begin(), group.end());
+    const int count = std::max(1, (int)grid.items.size());
+    grid.across = std::min(across ? across : Square(count), count);
+    grid.down = (count + grid.across - 1) / grid.across;
+    return grid;
+}
+
+float GapOf(float icon)
+{
+    return std::floor(icon * 0.14f);
+}
+
+ImVec2 SizeOf(const Grid &grid, float icon)
+{
+    const float gap = GapOf(icon);
+    return ImVec2(grid.across * (icon + gap) - gap, grid.down * (icon + gap) - gap);
+}
+
+/* How large the icons can be in this room. */
+float FitIcon(const Grid &grid, ImVec2 room)
+{
+    float icon = std::floor(std::min(room.x / grid.across, room.y / grid.down));
+    for (; icon > 8.0f; icon -= 1.0f) {
+        const ImVec2 size = SizeOf(grid, icon);
+        if (size.x <= room.x && size.y <= room.y)
+            break;
+    }
+    return std::max(icon, 8.0f);
+}
+
+/* Draws it, and tells what is under the mouse. */
+void PaintGrid(ImDrawList *draw, const Grid &grid, ImVec2 at, float icon, bool tell = true)
+{
+    const float step = icon + GapOf(icon);
+    for (size_t i = 0; i < grid.items.size(); i++) {
+        if (!grid.items[i])
+            continue;
+        const ImVec2 p(at.x + (float)((int)i % grid.across) * step, at.y + (float)((int)i / grid.across) * step);
+        Paint(draw, p, icon, grid.items[i]);
+        if (tell && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(p, ImVec2(p.x + icon, p.y + icon)))
+            Tell(grid.items[i]);
+    }
+}
+
+/* All of the window that is drawn now, as large as it fits. */
+void FillWith(int columns)
+{
+    const ImVec2 at = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
+    Grid grid = MakeGrid(columns);
+    if (!columns) {       /* the number that makes them largest */
+        float best = 0.0f;
+        const int count = (int)grid.items.size();
+        for (int n = 1; n <= count; n++) {
+            Grid other;
+            other.across = n;
+            other.down = (count + n - 1) / n;
+            const float icon = FitIcon(other, room);
+            if (icon > best) {
+                best = icon;
+                grid.across = other.across;
+                grid.down = other.down;
+            }
+        }
+    }
+    const float icon = FitIcon(grid, room);
+    const ImVec2 size = SizeOf(grid, icon);
+    PaintGrid(ImGui::GetWindowDrawList(), grid,
+              ImVec2(std::floor(at.x + std::max(0.0f, room.x - size.x) * 0.5f),
+                     std::floor(at.y + std::max(0.0f, room.y - size.y) * 0.5f)), icon);
+}
+
+/* ---- over the picture ---------------------------------------------------- */
+
+ImVec4 s_over;                      /* where they are, in ImGui's units; no width: nowhere */
+bool s_drag;                        /* the mouse moves them */
+bool s_preview;
+bool s_arranging;                   /* the player moves them now, that draws them too */
+
+bool Over()
+{
+    return g_tracker.items && g_tracker.items_place == TRACK_OVER;
+}
+
+/* The game keeps so many pixels black on both sides, but for 16:9. */
+int Black()
+{
+    return s_picture_w > 256 ? 0 : 8;
+}
+
+/* What is seen of the game's picture, in ImGui's units. */
+ImVec4 Picture()
+{
+    const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    if (s_picture.w <= 0.0f)
+        return TrackerPicture();
+    const float black = s_picture.z * (float)Black() / (float)s_picture_w;
+    return ImVec4((s_picture.x + black) / scale.x, s_picture.y / scale.y, (s_picture.z - 2.0f * black) / scale.x,
+                  s_picture.w / scale.y);
+}
+
+float IconOver(const ImVec4 &picture, int lines)
+{
+    return std::max(8.0f, std::floor(lines * picture.w / kLines));
+}
+
+/* Where an item stands: x, y, size. In a narrower picture those at the sides move in. */
+ImVec4 SpotAt(const ImVec4 &picture, const TrackerSpot &spot)
+{
+    const float size = IconOver(picture, spot.size ? spot.size : TrackerLayoutNow().size);
+    const float x = picture.x + picture.z * 0.5f + spot.x * picture.w / 1000.0f, y = picture.y + spot.y * picture.w / 1000.0f;
+    return ImVec4(std::floor(std::clamp(x, picture.x, std::max(picture.x, picture.x + picture.z - size))),
+                  std::floor(std::clamp(y, picture.y, std::max(picture.y, picture.y + picture.w - size))), size, size);
+}
+
+void PaintSpots(ImDrawList *draw)
+{
+    const ImVec4 picture = Picture();
+    for (int pass = 0; pass < 2; pass++)        /* the dark behind all of them first */
+        for (const TrackerSpot &spot : TrackerLayoutNow().spots) {
+            const int item = Now(spot.item);
+            const ImVec4 at = SpotAt(picture, spot);
+            const float pad = std::floor(at.z * 0.12f);
+            if (!item)
+                continue;
+            if (pass)
+                Paint(draw, ImVec2(at.x, at.y), at.z, item);
+            else if (TrackerLayoutNow().back)
+                draw->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + at.z + pad, at.y + at.z + pad),
+                                    IM_COL32(0x0C, 0x0C, 0x10, TrackerLayoutNow().back * 255 / 100));
+        }
 }
 
 } // namespace
@@ -365,19 +572,26 @@ extern "C" void TerraTrackerViewport(int frame_w, int frame_h, int w, int h, Sne
                                           g_config.ignore_aspect_ratio, false, viewport);
         viewport->x += (int)left;
     }
+    SnesDisplayViewport shown = *viewport;
+    if (g_config.integer_scaling)       /* as the host does after this */
+        SnesDisplayAspect_ApplyIntegerScaling(frame_w, frame_h, aspect, &shown);
+    s_picture = ImVec4((float)shown.x, (float)shown.y, (float)shown.width, (float)shown.height);
+    s_picture_w = frame_w;
     s_panel[0] = ImVec4(0.0f, 0.0f, left, (float)h);
     s_panel[1] = ImVec4(w - right, 0.0f, right, (float)h);
 }
 
 bool TrackerShown(void)
 {
-    return Units() > 0;
+    return Units() > 0 || Over();
 }
 
 bool TrackerWantsMouse(float x, float y)
 {
     const ImVec4 &p = Panel(true);
     const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    if (Over() && !TrackerLayoutNow().own && (s_drag || (x >= s_over.x && x < s_over.x + s_over.z && y >= s_over.y && y < s_over.y + s_over.w)))
+        return true;
     return g_tracker.checks && x * scale.x >= p.x && x * scale.x < p.x + p.z && y >= 0.0f;
 }
 
@@ -680,11 +894,11 @@ static bool DrawArea(const std::string &area, int count, bool here)
     return changed;
 }
 
-static bool DrawChecks(bool playing)
+static bool DrawChecks(bool playing, const ImVec4 &panel)
 {
     bool changed = false;
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(ImGui::GetFontSize() * 0.5f));
-    if (BeginPanel("##checks", Panel(true), 0)) {
+    if (BeginPanel("##checks", panel, 0)) {
         const int count = playing ? TerraChecksCount() : 0;
         int done = 0, open = 0;
         for (int i = 0; i < count; i++) {
@@ -724,53 +938,545 @@ static bool DrawChecks(bool playing)
     return changed;
 }
 
-bool TrackerDraw(bool playing)
+/* Beside the picture: group by group. */
+static void DrawGroups()
 {
-    static int frame;
-    bool changed = false;
-    if (!Units())
-        return false;
-    if (frame++ % 15 == 0) {
-        Look(playing);
-        if (g_tracker.checks && playing) {
-            TerraChecksUpdate();
-            FindLast(TerraChecksCount());
+    const std::vector<std::vector<int>> groups = Shown();
+    const float width = ImGui::GetContentRegionAvail().x, fs = ImGui::GetFontSize();
+    /* As large as they fit. */
+    const float room = ImGui::GetContentRegionAvail().y, between = fs * 0.55f;
+    float icon = std::floor(fs * 2.2f), gap = 0.0f;
+    int columns = 1;
+    for (;; icon -= 1.0f) {
+        gap = std::floor(icon * 0.14f);
+        columns = std::max(1, (int)((width + gap) / (icon + gap)));
+        float high = 0.0f;
+        for (const auto &group : groups)
+            high += (float)((group.size() + columns - 1) / columns) * (icon + gap) + between;
+        if (high <= room || icon <= fs * 0.8f)
+            break;
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    for (size_t g = 0; g < groups.size(); g++) {
+        if (g)
+            ImGui::Dummy(ImVec2(1.0f, between - gap));
+        for (size_t i = 0; i < groups[g].size(); i++) {
+            if (i % columns)
+                ImGui::SameLine();
+            Cell(groups[g][i], icon);
         }
     }
-    if (g_tracker.checks && Panel(true).z >= 1.0f)
-        changed = DrawChecks(playing);
-    if (!g_tracker.items || Panel(false).z < 1.0f)
-        return changed;
+    ImGui::PopStyleVar();
+}
+
+static void DrawItems(const ImVec4 &panel, bool beside)
+{
     MakeTexture();
-    if (BeginPanel("##items", Panel(false), ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-        const std::vector<std::vector<int>> groups = Shown();
-        const float width = ImGui::GetContentRegionAvail().x, fs = ImGui::GetFontSize();
-        /* As large as they fit. */
-        const float room = ImGui::GetContentRegionAvail().y, between = fs * 0.55f;
-        float icon = std::floor(fs * 2.2f), gap = 0.0f;
-        int columns = 1;
-        for (;; icon -= 1.0f) {
-            gap = std::floor(icon * 0.14f);
-            columns = std::max(1, (int)((width + gap) / (icon + gap)));
-            float high = 0.0f;
-            for (const auto &group : groups)
-                high += (float)((group.size() + columns - 1) / columns) * (icon + gap) + between;
-            if (high <= room || icon <= fs * 0.8f)
-                break;
-        }
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-        for (size_t g = 0; g < groups.size(); g++) {
-            if (g)
-                ImGui::Dummy(ImVec2(1.0f, between - gap));
-            for (size_t i = 0; i < groups[g].size(); i++) {
-                if (i % columns)
-                    ImGui::SameLine();
-                Cell(groups[g][i], icon);
-            }
-        }
-        ImGui::PopStyleVar();
+    if (BeginPanel("##items", panel, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        if (beside)
+            DrawGroups();
+        else
+            FillWith(g_tracker.columns);
     }
     ImGui::End();
+}
+
+/* Over the picture. The mouse moves them, the wheel changes their size. */
+static bool DrawOver(bool menu)
+{
+    const ImVec4 picture = Picture();
+    const float line = picture.w / kLines, icon = IconOver(picture, TrackerLayoutNow().size);
+    const float pad = std::floor(icon * 0.25f), edge = std::floor(line * 3.0f);
+    const Grid grid = MakeGrid(TrackerLayoutNow().columns);
+    const ImVec2 inner = SizeOf(grid, icon), size(inner.x + 2.0f * pad, inner.y + 2.0f * pad);
+    const ImVec2 room(std::max(0.0f, picture.z - size.x - 2.0f * edge), std::max(0.0f, picture.w - size.y - 2.0f * edge));
+    const ImVec2 at(std::floor(picture.x + edge + room.x * TrackerLayoutNow().at[0] / 1000.0f),
+                    std::floor(picture.y + edge + room.y * TrackerLayoutNow().at[1] / 1000.0f));
+    static ImVec2 grip;             /* from their corner to the mouse */
+    bool changed = false;
+    s_over = ImVec4(at.x, at.y, size.x, size.y);
+    MakeTexture();
+    ImGui::SetNextWindowPos(at);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+    if (ImGui::Begin("##over", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                     ImGuiWindowFlags_NoScrollWithMouse | (menu ? ImGuiWindowFlags_NoInputs : 0))) {
+        ImGuiIO &io = ImGui::GetIO();
+        const bool hovered = ImGui::IsWindowHovered();
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            s_drag = true;
+            grip = ImVec2(io.MousePos.x - at.x, io.MousePos.y - at.y);
+        }
+        s_drag &= !menu;
+        if (s_drag) {
+            const float x = io.MousePos.x - grip.x - picture.x - edge, y = io.MousePos.y - grip.y - picture.y - edge;
+            if (ImGui::IsMousePosValid() && room.x > 0.0f)
+                TrackerLayoutNow().at[0] = std::clamp((int)std::lround(x * 1000.0f / room.x), 0, 1000);
+            if (ImGui::IsMousePosValid() && room.y > 0.0f)
+                TrackerLayoutNow().at[1] = std::clamp((int)std::lround(y * 1000.0f / room.y), 0, 1000);
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                s_drag = false;
+                changed = true;
+            }
+        } else if (hovered && io.MouseWheel != 0.0f) {
+            TrackerLayoutNow().size = std::clamp(TrackerLayoutNow().size + (io.MouseWheel > 0.0f ? 1 : -1), kOverLeast, kOverMost);
+            changed = true;
+        }
+        ImDrawList *draw = s_preview ? ImGui::GetForegroundDrawList()
+                         : menu    ? ImGui::GetBackgroundDrawList() : ImGui::GetWindowDrawList();
+        const ImVec2 end(at.x + size.x, at.y + size.y);
+        if (TrackerLayoutNow().back)
+            draw->AddRectFilled(at, end, IM_COL32(0x0C, 0x0C, 0x10, TrackerLayoutNow().back * 255 / 100), pad);
+        if (hovered || s_drag || s_preview)     /* so far does it go */
+            draw->AddRect(at, end, IM_COL32(0xF2, 0x8C, 0x28, 200), pad, 0, std::max(1.0f, std::floor(line * 0.5f)));
+        PaintGrid(draw, grid, ImVec2(at.x + pad, at.y + pad), icon, !s_drag && !s_preview);
+    } else {
+        s_drag = false;
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    s_preview = false;
+    return changed;
+}
+
+void TrackerPreview(void)
+{
+    s_preview = true;
+}
+
+void TrackerLook(bool playing)
+{
+    static int frame;
+    if (!g_tracker.items && !g_tracker.checks) {
+        frame = 0;
+        return;
+    }
+    if (frame++ % 15)
+        return;
+    Look(playing);
+    if (g_tracker.checks && playing) {
+        TerraChecksUpdate();
+        FindLast(TerraChecksCount());
+    }
+}
+
+static void Arrange(const ImVec4 &picture);
+
+bool TrackerDraw(bool playing, bool menu)
+{
+    bool changed = false;
+    if (Units() && Panel(true).z >= 1.0f && g_tracker.checks_place == TRACK_BESIDE && g_tracker.checks)
+        changed = DrawChecks(playing, Panel(true));
+    if (Over() && playing && TrackerLayoutNow().own) {
+        static bool laid[2];        /* the first time: a block, to begin with */
+        bool &done = laid[TerraWideEnabled()];
+        MakeTexture();
+        if (!done && TrackerLayoutNow().spots.empty()) {
+            Arrange(Picture());
+            changed = true;
+        }
+        done = true;
+        if (!s_arranging)
+            PaintSpots(s_preview ? ImGui::GetForegroundDrawList() : ImGui::GetBackgroundDrawList());
+        s_over = ImVec4();
+        s_drag = s_preview = s_arranging = false;
+    } else if (Over() && playing) {
+        changed |= DrawOver(menu);
+    } else {
+        s_over = ImVec4();
+        s_drag = s_preview = false;
+        if (Units() && Panel(false).z >= 1.0f && g_tracker.items_place == TRACK_BESIDE && g_tracker.items)
+            DrawItems(Panel(false), true);
+    }
+    return changed;
+}
+
+/* ---- windows of their own ------------------------------------------------ */
+
+static bool s_changed;              /* a setting, by a click in one of them */
+
+static ImVec4 Whole()
+{
+    const ImGuiIO &io = ImGui::GetIO();
+    return ImVec4(0.0f, 0.0f, io.DisplaySize.x * io.DisplayFramebufferScale.x, io.DisplaySize.y * io.DisplayFramebufferScale.y);
+}
+
+static void ItemsAt(const SDL_Rect &screen, const SDL_Rect &game, SDL_Rect *at)
+{
+    const int side = 340;
+    *at = {std::clamp(game.x + game.w + 12, screen.x, std::max(screen.x, screen.x + screen.w - side - 12)),
+           std::clamp(game.y + game.h - side, screen.y + 32, std::max(screen.y + 32, screen.y + screen.h - side)), side, side};
+}
+
+/* On the left, where they are beside the picture too. */
+static void ChecksAt(const SDL_Rect &screen, const SDL_Rect &game, SDL_Rect *at)
+{
+    const int w = 340, h = std::min(720, screen.h * 9 / 10);
+    *at = {std::max(screen.x + 4, game.x - w - 12),
+           std::clamp(game.y, screen.y + 32, std::max(screen.y + 32, screen.y + screen.h - h)), w, h};
+}
+
+static TerraWindow s_items_window = {"Terraformer - Item tracker", "items", g_tracker.items_window, 80, 80, ItemsAt,
+                                     [](bool) { DrawItems(Whole(), false); }, DropTexture, nullptr};
+static TerraWindow s_checks_window = {"Terraformer - Location tracker", "checks", g_tracker.checks_window, 160, 160, ChecksAt,
+                                      [](bool playing) { s_changed |= DrawChecks(playing, Whole()); }, nullptr, nullptr};
+
+static bool Window(TerraWindow *w, SDL_Window *game, bool *shown, int place, bool playing)
+{
+    bool on = *shown && place == TRACK_WINDOW;
+    const bool was = on, changed = TerraWindowFrame(w, game, &on, playing);
+    if (was && !on)                 /* closed with its X */
+        *shown = false;
+    return changed;
+}
+
+bool TrackerWindows(SDL_Window *game, bool playing)
+{
+    const bool renaming = ChecklistRenaming();
+    bool changed = Window(&s_items_window, game, &g_tracker.items, g_tracker.items_place, playing);
+    changed |= Window(&s_checks_window, game, &g_tracker.checks, g_tracker.checks_place, playing);
+    if (!renaming && ChecklistRenaming())       /* the new name is typed into the game's window */
+        SDL_RaiseWindow(game);
+    changed |= s_changed;
+    s_changed = false;
+    return changed;
+}
+
+void TrackerWindowsClose(void)
+{
+    TerraWindowClose(&s_items_window);
+    TerraWindowClose(&s_checks_window);
+}
+
+/* ---- the player's own arrangement ---------------------------------------- */
+
+static const char *CellName(int item)
+{
+    return item == BEST_WEAPON ? "Best weapon in the pack" : item == BEST_ARMOR ? "Best armor in the pack" : NameOf(item);
+}
+
+/* All that can be put into a cell. */
+static std::vector<int> AllItems()
+{
+    std::vector<int> out = GroupItems(TRACK_OURS);
+    out.insert(out.end(), std::begin(kKeys), std::end(kKeys));
+    out.push_back(BEST_WEAPON);
+    out.push_back(BEST_ARMOR);
+    for (int g = 0; g < TRACK_OURS; g++) {
+        const std::vector<int> items = GroupItems(g);
+        out.insert(out.end(), items.begin(), items.end());
+    }
+    return out;
+}
+
+static TrackerSpot *SpotOf(int item)
+{
+    for (TrackerSpot &spot : TrackerLayoutNow().spots)
+        if (spot.item == item)
+            return &spot;
+    return nullptr;
+}
+
+/* A place of the window as one of a spot. */
+static void SetSpot(TrackerSpot *spot, const ImVec4 &picture, float x, float y)
+{
+    spot->x = std::clamp((int)std::lround((x - picture.x - picture.z * 0.5f) * 1000.0f / picture.w), -1500, 1500);
+    spot->y = std::clamp((int)std::lround((y - picture.y) * 1000.0f / picture.w), 0, 1000);
+}
+
+/* A block on the right: what opens the way, and the best gear. */
+static void Arrange(const ImVec4 &picture)
+{
+    Grid grid;
+    grid.items = GroupItems(TRACK_OURS);
+    grid.items.insert(grid.items.end(), std::begin(kKeys), std::end(kKeys));
+    grid.items.push_back(BEST_WEAPON);
+    grid.items.push_back(BEST_ARMOR);
+    const int count = (int)grid.items.size();
+    grid.across = Square(count);
+    grid.down = (count + grid.across - 1) / grid.across;
+    const float icon = IconOver(picture, TrackerLayoutNow().size), step = icon + GapOf(icon), edge = std::floor(picture.w * 0.0125f);
+    const ImVec2 size = SizeOf(grid, icon);
+    TrackerLayoutNow().spots.clear();
+    for (int i = 0; i < count; i++) {
+        TrackerSpot spot = {grid.items[i], 0, 0, 0};
+        SetSpot(&spot, picture, picture.x + picture.z - edge - size.x + (float)(i % grid.across) * step,
+                picture.y + (picture.w - size.y) * 0.4f + (float)(i / grid.across) * step);
+        TrackerLayoutNow().spots.push_back(spot);
+    }
+}
+
+/* The best gear is a weapon or an armor that says so. */
+static void EditorIcon(ImDrawList *draw, ImVec2 at, float size, int item)
+{
+    Icon(draw, at, size, item == BEST_WEAPON ? 0x80 : item == BEST_ARMOR ? 0xA0 : item, true);
+    if (item == BEST_WEAPON || item == BEST_ARMOR)
+        Number(draw, at, size, "best");
+}
+
+/* Where the game has its own things, for rooms without them: pixels from the middle of
+ * the picture and from its top. */
+static const struct { const char *name; float x0, y0, x1, y1; } kDisplay[] = {
+    {"Level", -97, 6, -78, 32}, {"Item", -74, 6, -54, 32}, {"Life", 47, 6, 105, 32}, {"Gems", 64, 200, 122, 216},
+    {"Text", -118, 149, 120, 218},
+};
+
+static void DrawDisplay(ImDrawList *draw, const ImVec4 &picture)
+{
+    const float sx = picture.z / (float)(s_picture_w - 2 * Black()), sy = picture.w / 224.0f, fs = ImGui::GetFontSize();
+    const ImU32 color = IM_COL32(120, 220, 255, 220);
+    for (const auto &part : kDisplay) {
+        const ImVec2 a(picture.x + picture.z * 0.5f + part.x0 * sx, picture.y + part.y0 * sy);
+        const ImVec2 b(picture.x + picture.z * 0.5f + part.x1 * sx, picture.y + part.y1 * sy);
+        draw->AddRectFilled(a, b, IM_COL32(0x0C, 0x0C, 0x10, 70));
+        draw->AddRect(a, b, color, 0.0f, 0, std::max(1.0f, std::floor(fs * 0.08f)));
+        for (int d = 1; d >= 0; d--)
+            draw->AddText(ImVec2(a.x + fs * 0.2f + d, a.y + d), d ? IM_COL32(0, 0, 0, 255) : color, part.name);
+    }
+}
+
+bool TrackerArrange(bool *open)
+{
+    static std::vector<int> chosen;     /* items */
+    static bool moving, choosing, snap = true, display = true;
+    static int held;                    /* the item that the mouse has */
+    static ImVec2 grip, from;           /* from its corner to the mouse; where the frame began */
+    static bool moved;
+    bool changed = false;
+    const ImVec4 picture = Picture();
+    const ImVec2 low(picture.x, picture.y), high(picture.x + picture.z, picture.y + picture.w);
+    const float fs = ImGui::GetFontSize(), unit = picture.w / 1000.0f;
+    ImGuiIO &io = ImGui::GetIO();
+    std::vector<TrackerSpot> &spots = TrackerLayoutNow().spots;
+    const auto is_chosen = [&](int item) { return std::find(chosen.begin(), chosen.end(), item) != chosen.end(); };
+    const auto take = [&](int item, ImVec2 at) {    /* the mouse has it from now on */
+        moving = true;
+        moved = false;
+        held = item;
+        grip = at;
+    };
+    const auto drop = [&](const std::vector<int> &items) {
+        spots.erase(std::remove_if(spots.begin(), spots.end(), [&](const TrackerSpot &spot) {
+                        return std::find(items.begin(), items.end(), spot.item) != items.end();
+                    }), spots.end());
+        chosen.clear();
+        changed = true;
+    };
+    s_arranging = true;
+    MakeTexture();
+
+    /* The items that are nowhere yet, and what else there is to do. */
+    bool over_list = false;
+    const ImVec4 room = TrackerPicture();
+    ImGui::SetNextWindowPos(ImVec2(room.x + room.z * 0.5f, room.y + room.w * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.35f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(fs * 24.0f, room.z * 0.6f), std::min(fs * 19.0f, room.w * 0.6f)), ImGuiCond_Appearing);
+    if (ImGui::Begin(TerraWideEnabled() ? "Items in 16:9 - drag them onto the picture###list"
+                                       : "Items - drag them onto the picture###list", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Button("Done"))
+            *open = false;
+        ImGui::SameLine();
+        if (ImGui::Button("Start again")) {
+            Arrange(picture);
+            chosen.clear();
+            changed = true;
+        }
+        ImGui::SetItemTooltip("All that opens the way through a seed, in one block.");
+        ImGui::SameLine();
+        if (ImGui::Button("Take all out")) {
+            spots.clear();
+            chosen.clear();
+            changed = true;
+        }
+        ImGui::Checkbox("Snap to others", &snap);
+        ImGui::SetItemTooltip("Items line up with those nearby. Shift: not now.");
+        ImGui::SameLine();
+        ImGui::Checkbox("Show the game's display", &display);
+        ImGui::SetNextItemWidth(fs * 9.0f);
+        ImGui::SliderInt("Size of the icons", &TrackerLayoutNow().size, kOverLeast, kOverMost, "%d", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("Drag on the picture to choose several. The wheel changes the size of one or of those chosen, "
+                            "a right click takes them out.");
+        ImGui::PopTextWrapPos();
+        const float size = std::floor(fs * 1.8f), gap = std::floor(fs * 0.15f), width = ImGui::GetContentRegionAvail().x;
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+        float x = 0.0f;
+        for (int item : AllItems()) {
+            if (SpotOf(item))
+                continue;
+            if (x > 0.0f && x + size <= width)
+                ImGui::SameLine();
+            else
+                x = 0.0f;
+            x += size + gap;
+            ImGui::PushID(item);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            ImGui::InvisibleButton("##item", ImVec2(size, size));
+            if (ImGui::IsItemHovered()) {
+                ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + size, at.y + size), IM_COL32(0xF2, 0x8C, 0x28, 70), 3.0f);
+                ImGui::SetTooltip("%s", CellName(item));
+            }
+            EditorIcon(ImGui::GetWindowDrawList(), at, size, item);
+            if (ImGui::IsItemActivated()) {     /* out of the list, under the mouse */
+                const float half = IconOver(picture, TrackerLayoutNow().size) * 0.5f;
+                spots.push_back({item, 0, 0, 0});
+                SetSpot(&spots.back(), picture, io.MousePos.x - half, io.MousePos.y - half);
+                chosen = {item};
+                take(item, ImVec2(half, half));
+            }
+            ImGui::PopID();
+        }
+        ImGui::PopStyleVar();
+        over_list = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    }
+    ImGui::End();
+
+    /* The picture. */
+    ImGui::SetNextWindowPos(low);
+    ImGui::SetNextWindowSize(ImVec2(picture.z, picture.w));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::Begin("##arrange", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground |
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::PopStyleVar(3);
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    const bool hovered = ImGui::IsWindowHovered();
+    int under = 0;                      /* the item under the mouse, the last drawn is on top */
+    for (const TrackerSpot &spot : spots) {
+        const ImVec4 at = SpotAt(picture, spot);
+        if (hovered && ImGui::IsMouseHoveringRect(ImVec2(at.x, at.y), ImVec2(at.x + at.z, at.y + at.w)))
+            under = spot.item;
+    }
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (under) {
+            if (!is_chosen(under))
+                chosen = {under};
+            const ImVec4 at = SpotAt(picture, *SpotOf(under));
+            take(under, ImVec2(io.MousePos.x - at.x, io.MousePos.y - at.y));
+        } else {
+            chosen.clear();
+            choosing = true;
+            from = io.MousePos;
+        }
+    }
+    if (hovered && under && !moving) {
+        const std::vector<int> these = is_chosen(under) ? chosen : std::vector<int>{under};
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+            drop(these);
+        } else if (io.MouseWheel != 0.0f) {
+            for (int item : these)
+                if (TrackerSpot *spot = SpotOf(item))
+                    spot->size = std::clamp((spot->size ? spot->size : TrackerLayoutNow().size) + (io.MouseWheel > 0.0f ? 1 : -1),
+                                            kOverLeast, kOverMost);
+            changed = true;
+        } else {
+            ImGui::SetTooltip("%s", CellName(under));
+        }
+    }
+    if (moving && !SpotOf(held))
+        moving = false;
+    if (moving) {
+        const ImVec4 at = SpotAt(picture, *SpotOf(held));
+        float x = io.MousePos.x - grip.x, y = io.MousePos.y - grip.y;
+        ImVec2 line(-1.0f, -1.0f);
+        moved |= std::fabs(io.MouseDelta.x) + std::fabs(io.MouseDelta.y) > 0.0f;
+        if (moved && snap && !io.KeyShift) {        /* to the edges of others, and one gap beside them */
+            const float reach = std::max(4.0f, picture.w * 0.012f), gap = GapOf(at.z), x0 = x, y0 = y;
+            float best_x = reach, best_y = reach;
+            const auto try_x = [&](float to, float mark) {
+                if (std::fabs(to - x0) < best_x) {
+                    best_x = std::fabs(to - x0);
+                    x = to;
+                    line.x = mark;
+                }
+            };
+            const auto try_y = [&](float to, float mark) {
+                if (std::fabs(to - y0) < best_y) {
+                    best_y = std::fabs(to - y0);
+                    y = to;
+                    line.y = mark;
+                }
+            };
+            for (const TrackerSpot &spot : spots) {
+                if (spot.item == held || is_chosen(spot.item))
+                    continue;
+                const ImVec4 o = SpotAt(picture, spot);
+                const bool close = std::fabs(o.x - x0) < 3.0f * o.z + at.z && std::fabs(o.y - y0) < 3.0f * o.z + at.z;
+                if (!close)
+                    continue;
+                try_x(o.x, o.x);
+                try_x(o.x + o.z + gap, o.x + o.z);
+                try_x(o.x - at.z - gap, o.x);
+                try_y(o.y, o.y);
+                try_y(o.y + o.z + gap, o.y + o.z);
+                try_y(o.y - at.z - gap, o.y);
+            }
+        }
+        if (moved) {
+            x = std::clamp(x, low.x, high.x - at.z);
+            y = std::clamp(y, low.y, high.y - at.z);
+            const TrackerSpot was = *SpotOf(held);
+            SetSpot(SpotOf(held), picture, x, y);
+            const int by_x = SpotOf(held)->x - was.x, by_y = SpotOf(held)->y - was.y;
+            for (int item : chosen)
+                if (item != held)
+                    if (TrackerSpot *spot = SpotOf(item)) {
+                        spot->x += by_x;
+                        spot->y += by_y;
+                    }
+        }
+        if (line.x >= 0.0f)
+            draw->AddLine(ImVec2(line.x, low.y), ImVec2(line.x, high.y), IM_COL32(0xF2, 0x8C, 0x28, 120));
+        if (line.y >= 0.0f)
+            draw->AddLine(ImVec2(low.x, line.y), ImVec2(high.x, line.y), IM_COL32(0xF2, 0x8C, 0x28, 120));
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            moving = false;
+            changed = true;
+            if (over_list) {                        /* back into the list */
+                drop(is_chosen(held) ? chosen : std::vector<int>{held});
+            } else {
+                for (TrackerSpot &spot : spots) {   /* none stays outside of the picture */
+                    const ImVec4 now = SpotAt(picture, spot);
+                    if (is_chosen(spot.item))
+                        SetSpot(&spot, picture, now.x, now.y);
+                }
+            }
+        }
+    }
+    if (display)
+        DrawDisplay(draw, picture);
+    for (const TrackerSpot &spot : spots) {
+        const ImVec4 at = SpotAt(picture, spot);
+        if (is_chosen(spot.item) || spot.item == under)
+            draw->AddRectFilled(ImVec2(at.x - 1.0f, at.y - 1.0f), ImVec2(at.x + at.z + 1.0f, at.y + at.w + 1.0f),
+                                IM_COL32(0xF2, 0x8C, 0x28, is_chosen(spot.item) ? 130 : 70), 3.0f);
+        if (!(moving && over_list && spot.item == held))
+            EditorIcon(draw, ImVec2(at.x, at.y), at.z, spot.item);
+    }
+    if (moving && over_list && SpotOf(held)) {      /* above the list */
+        const ImVec4 at = SpotAt(picture, *SpotOf(held));
+        EditorIcon(ImGui::GetForegroundDrawList(), ImVec2(at.x, at.y), at.z, held);
+    }
+    if (choosing) {
+        const ImVec2 a(std::min(from.x, io.MousePos.x), std::min(from.y, io.MousePos.y));
+        const ImVec2 b(std::max(from.x, io.MousePos.x), std::max(from.y, io.MousePos.y));
+        draw->AddRectFilled(a, b, IM_COL32(0xF2, 0x8C, 0x28, 40));
+        draw->AddRect(a, b, IM_COL32(0xF2, 0x8C, 0x28, 200));
+        chosen.clear();
+        for (const TrackerSpot &spot : spots) {
+            const ImVec4 at = SpotAt(picture, spot);
+            if (at.x < b.x && at.x + at.z > a.x && at.y < b.y && at.y + at.w > a.y && b.x - a.x + b.y - a.y > unit * 4.0f)
+                chosen.push_back(spot.item);
+        }
+        choosing = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    }
+    ImGui::End();
+    if (!*open)
+        moving = choosing = false;
     return changed;
 }
 
@@ -883,6 +1589,78 @@ static const struct { const char *key; bool *on; } kSwitch[] = {
 static const char *const kGroupKey[TRACK_GROUPS] = {"TrackerRings", "TrackerConsumables", "TrackerWeapons",
                                                     "TrackerArmor", "TrackerOther", "TrackerOurs"};
 
+static const struct { const char *key; int *at; } kWindow[] = {
+    {"MapWindow", g_tracker.map_window}, {"GameWindow", g_tracker.game_window},
+    {"TrackerWindow", g_tracker.items_window}, {"LocationsWindow", g_tracker.checks_window},
+};
+
+static int *WindowOf(const char *key)
+{
+    for (const auto &w : kWindow)
+        if (!std::strcmp(key, w.key))
+            return w.at;
+    return nullptr;
+}
+
+/* Those for 16:9 have "Wide" in front. */
+static bool LayoutSet(const char *key, const char *value)
+{
+    const bool wide = !std::strncmp(key, "Wide", 4);
+    TrackerLayout &to = g_tracker.over[wide];
+    const int n = std::atoi(value);
+    key += wide ? 4 : 0;
+    if (!std::strcmp(key, "OverSize")) {
+        to.size = std::clamp(n, kOverLeast, kOverMost);
+    } else if (!std::strcmp(key, "OverColumns")) {
+        to.columns = std::clamp(n, 0, 24);
+    } else if (!std::strcmp(key, "OverBackground")) {
+        to.back = std::clamp(n, 0, 100);
+    } else if (!std::strcmp(key, "OverOwn")) {
+        to.own = n != 0;
+    } else if (!std::strcmp(key, "OverAt")) {
+        int r[2];
+        if (std::sscanf(value, "%d,%d", &r[0], &r[1]) == 2)
+            for (int i = 0; i < 2; i++)
+                to.at[i] = std::clamp(r[i], 0, 1000);
+    } else if (!std::strcmp(key, "OverSpots")) {
+        to.spots.clear();
+        for (const char *p = value; p && *p; p = std::strchr(p, ';'), p = p ? p + 1 : p) {
+            TrackerSpot spot;
+            unsigned item;
+            if (std::sscanf(p, "%x,%d,%d,%d", &item, &spot.x, &spot.y, &spot.size) != 4)
+                continue;
+            const int ours = (int)item - OURS_FIRST;    /* the ROM and its names are not read yet */
+            const bool known = item == BEST_WEAPON || item == BEST_ARMOR ||
+                               (item > 0 && item < 0xC0 && (kIcon[item] || (ours >= 0 && ours < (int)std::size(kOurs))));
+            spot.item = (int)item;
+            if (!known || std::any_of(to.spots.begin(), to.spots.end(), [&](const TrackerSpot &o) { return o.item == spot.item; }))
+                continue;
+            spot.x = std::clamp(spot.x, -1500, 1500);
+            spot.y = std::clamp(spot.y, 0, 1000);
+            spot.size = spot.size ? std::clamp(spot.size, kOverLeast, kOverMost) : 0;
+            to.spots.push_back(spot);
+        }
+    } else {
+        return false;
+    }
+    to.used = true;
+    return true;
+}
+
+static void LayoutWrite(FILE *f, const TrackerLayout &from, const char *front)
+{
+    if (!from.used)
+        return;
+    std::fprintf(f, "%sOverSize = %d\n%sOverColumns = %d\n%sOverBackground = %d\n%sOverAt = %d,%d\n%sOverOwn = %d\n",
+                 front, from.size, front, from.columns, front, from.back, front, from.at[0], from.at[1], front, from.own);
+    if (from.spots.empty())
+        return;
+    std::fprintf(f, "%sOverSpots = ", front);
+    for (const TrackerSpot &spot : from.spots)
+        std::fprintf(f, "%02X,%d,%d,%d;", (unsigned)spot.item, spot.x, spot.y, spot.size);
+    std::fprintf(f, "\n");
+}
+
 bool TrackerSettingSet(const char *key, const char *value)
 {
     const int n = std::atoi(value);
@@ -891,18 +1669,22 @@ bool TrackerSettingSet(const char *key, const char *value)
             *s.on = n != 0;
             return true;
         }
+    if (LayoutSet(key, value))
+        return true;
     if (!std::strcmp(key, "TrackerWidth"))
         g_tracker.width = std::clamp(n, 60, 160);
     else if (!std::strcmp(key, "LocationsWidth"))
         g_tracker.checks_width = std::clamp(n, 70, 200);
-    else if (!std::strcmp(key, "MapWindow")) {
+    else if (!std::strcmp(key, "TrackerColumns"))
+        g_tracker.columns = std::clamp(n, 0, 24);
+    else if (!std::strcmp(key, "TrackerPlace"))
+        g_tracker.items_place = std::clamp(n, 0, TRACK_PLACES - 1);
+    else if (!std::strcmp(key, "LocationsPlace"))
+        g_tracker.checks_place = std::clamp<int>(n, 0, TRACK_WINDOW);
+    else if (WindowOf(key)) {
         int r[4];
         if (std::sscanf(value, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4)
-            std::copy(r, r + 4, g_tracker.map_window);
-    } else if (!std::strcmp(key, "GameWindow")) {
-        int r[4];
-        if (std::sscanf(value, "%d,%d,%d,%d", &r[0], &r[1], &r[2], &r[3]) == 4)
-            std::copy(r, r + 4, g_tracker.game_window);
+            std::copy(r, r + 4, WindowOf(key));
     } else if (!std::strcmp(key, "TrackerHidden"))
         ReadBits(value, g_tracker.hidden, 0xC0);
     else if (!std::strcmp(key, "LocationsHidden"))
@@ -928,12 +1710,15 @@ void TrackerSettingsWrite(FILE *f)
     std::fprintf(f, "TrackerWidth = %d\nLocationsWidth = %d\n", g_tracker.width, g_tracker.checks_width);
     for (int g = 0; g < TRACK_GROUPS; g++)
         std::fprintf(f, "%s = %d\n", kGroupKey[g], g_tracker.group[g]);
-    const int *map = g_tracker.map_window;
-    if (map[2] > 0)
-        std::fprintf(f, "MapWindow = %d,%d,%d,%d\n", map[0], map[1], map[2], map[3]);
-    const int *game = g_tracker.game_window;
-    if (game[2] > 0)
-        std::fprintf(f, "GameWindow = %d,%d,%d,%d\n", game[0], game[1], game[2], game[3]);
+    for (const auto &w : kWindow)
+        if (w.at[2] > 0)
+            std::fprintf(f, "%s = %d,%d,%d,%d\n", w.key, w.at[0], w.at[1], w.at[2], w.at[3]);
+    std::fprintf(f, "# 0 beside the picture, 1 a window of its own, 2 over the picture\nTrackerPlace = %d\nLocationsPlace = %d\n",
+                 g_tracker.items_place, g_tracker.checks_place);
+    std::fprintf(f, "TrackerColumns = %d\n", g_tracker.columns);
+    std::fprintf(f, "# Over the picture, Wide: in 16:9. Spots: item, from the middle, from the top, size\n");
+    LayoutWrite(f, g_tracker.over[0], "");
+    LayoutWrite(f, g_tracker.over[1], "Wide");
     std::fprintf(f, "# One bit for every item and every area that is hidden\nTrackerHidden = %s\nLocationsHidden = %s\n"
                     "LocationsFolded = %s\n",
                  WriteBits(g_tracker.hidden, 0xC0).c_str(), WriteBits(g_tracker.area_hidden, TRACK_AREAS).c_str(),
