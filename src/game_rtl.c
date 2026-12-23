@@ -46,6 +46,7 @@
 #include "terra_run.h"
 #include "terra_shop.h"
 #include "terra_story.h"
+#include "terra_wide.h"
 
 static void GameInitialize(void)
 {
@@ -78,10 +79,12 @@ void GameRunOneFrame(void)
 
 void GameDrawPpuFrame(void)
 {
-    if (!TerraNewGameDraw())
+    TerraWideBeginDraw();
+    if (!TerraNewGameDraw() && !TerraWideDraw())
         snes_beam_frame_driver_draw_ppu_frame();
     TerraRunDraw();
     TerraPauseDraw();
+    TerraWideEndDraw();
 }
 
 void GameSessionReset(void)

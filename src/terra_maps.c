@@ -275,7 +275,7 @@ static void TourStep(int now, int stable_frames)
         started = true;
         next = getenv("TERRA_WARP_TOUR");
     }
-    if (!next || !*next || s_warp.pending || now <= 1 || stable_frames < 300)
+    if (!next || !*next || s_warp.pending || ReadWord(0x047C) || now <= 1 || stable_frames < 300)
         return;
     static bool flags_set;
     if (!flags_set) {

@@ -82,6 +82,7 @@ extern "C" {
 #include "terra_music.h"
 #include "terra_skip.h"
 #include "terra_speed.h"
+#include "terra_wide.h"
 #include "terra_maps.h"
 #include "terra_newgame.h"
 #include "terra_pause.h"
@@ -125,6 +126,7 @@ struct Settings {
     bool save_and_quit = true; /* terra_pause.h */
     bool quit_to_start = false; /* no title screen then */
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
+    bool widescreen = false; /* 16:9, terra_wide.h */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
 };
@@ -200,6 +202,8 @@ void SaveSettings()
         "SaveAndQuit = %d\n"
         "QuitToStart = %d\n"
         "LessSlowdown = %d\n"
+        "# The picture shows more of a room at the sides, 16:9\n"
+        "Widescreen = %d\n"
         "# Experimental: other enemies, drawn from the number of the seed\n"
         "RandomEnemies = %d\n"
         "\n"
@@ -219,7 +223,7 @@ void SaveSettings()
         kMusicKeys[s_settings.music], (unsigned)s_settings.music_number,
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
         s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0,
-        s_settings.less_slowdown ? 1 : 0, g_terra_enemies ? 1 : 0, s_settings.pause ? 1 : 0,
+        s_settings.less_slowdown ? 1 : 0, s_settings.widescreen ? 1 : 0, g_terra_enemies ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
         PadKeyOrDash(TERRA_PADKEY_MENU), PadKeyOrDash(TERRA_PADKEY_STATES), PadKeyOrDash(TERRA_PADKEY_BUG));
     TerraKeySettingsWrite(f);
@@ -269,6 +273,7 @@ void LoadSettings()
         else if (!std::strcmp(key, "SaveAndQuit"))    s_settings.save_and_quit = value != 0;
         else if (!std::strcmp(key, "QuitToStart"))    s_settings.quit_to_start = value != 0;
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
+        else if (!std::strcmp(key, "Widescreen"))     s_settings.widescreen = value != 0;
         else if (!std::strcmp(key, "RandomEnemies"))  g_terra_enemies = value != 0;
         else if (!std::strcmp(key, "ShowMapNumber"))  s_settings.show_map = value != 0;
         else if (!std::strcmp(key, "Messages")) {
@@ -1173,6 +1178,12 @@ void GraphicsPage()
     bool full = snesrecomp_get_fullscreen() != 0;
     if (Check("Fullscreen", &full, "Alt+Return does the same."))
         snesrecomp_set_fullscreen(full);
+    if (Check("Widescreen (16:9)", &s_settings.widescreen,
+              "Rooms and world maps show more at the left and right, with everything that is there. "
+              "Small rooms, menus and the scenes of the story keep black sides. Seen as soon as the menu is closed. The window grows along.")) {
+        TerraWideSetEnabled(s_settings.widescreen);
+        SaveSettings();
+    }
     int scale = snesrecomp_get_window_scale();
     if (!full && Slide("Window size", &scale, 1, 10, "%dx", "In steps of the console's picture."))
         snesrecomp_set_window_scale(scale);
@@ -2275,8 +2286,10 @@ extern "C" int TerraUiPollPause(int paused)
 extern "C" void TerraUiLoadSettings(void)
 {
     static bool loaded;
-    if (!loaded)
+    if (!loaded) {
         LoadSettings();
+        TerraWideSetEnabled(s_settings.widescreen);
+    }
     loaded = true;
 }
 

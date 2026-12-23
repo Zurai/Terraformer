@@ -51,6 +51,7 @@
 #include "terra_town.h"
 #include "terra_tracker.h"
 #include "terra_ui.h"
+#include "terra_wide.h"
 #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
 
 #ifndef __ANDROID__
@@ -118,6 +119,9 @@ static const SnesDesktopHostGame kGameHost = {
     .on_machine_ready    = TerraUiMachineReady,
     .on_shutdown         = TerraUiShutdown,
     .after_run_frame     = AfterRunFrame,
+    /* 16:9: the PPU draws the wider field itself (src/terra_wide.c). */
+    .native_widescreen   = 1,
+    .prepare_frame       = TerraWidePrepareFrame,
     /* The trackers beside the picture (src/terra_tracker.cpp). */
     .window_base_width   = TerraTrackerBaseWidth,
     .compute_viewport    = TerraTrackerViewport,
