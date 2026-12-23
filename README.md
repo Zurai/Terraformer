@@ -127,6 +127,7 @@ tracker*.
 - In-game menu with search, for mouse, keyboard or controller
 - **Widescreen** (*Settings > Graphics*, off by default): rooms and world maps show
   more at the left and right, from 16:9 to 21:9 as the window has it
+- Volume in the menu (*Settings > Sound*)
 - **Save and quit** in the pause (Start, then Select): saves and goes to the title
   screen, the save continues where the seed began
 - Save states with preview, rewind, fast forward

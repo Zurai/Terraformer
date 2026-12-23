@@ -81,6 +81,7 @@ extern "C" {
 #include "terra_look.h"
 #include "terra_music.h"
 #include "terra_skip.h"
+#include "terra_sound.h"
 #include "terra_speed.h"
 #include "terra_wide.h"
 #include "terra_maps.h"
@@ -1199,6 +1200,20 @@ void GraphicsPage()
         snesrecomp_set_frame_blend(blend);
 }
 
+void SoundPage()
+{
+    int volume = TerraSoundVolume();
+    if (Slide("Volume", &volume, 0, 100, "%d %%",
+              "Of the whole game, music and effects. The keys for it are under Shortcuts,\n"
+              "and the launcher has the same setting.")) {
+        TerraSoundSetVolume(volume);
+        if (s_we_paused)
+            TerraSoundPreview();
+    }
+    if (s_we_paused)
+        Note("The game is paused. While you change the volume, its last second plays again.");
+}
+
 void LocationTrackerPage()
 {
     bool changed = Check("Show the location tracker", &g_tracker.checks,
@@ -1698,6 +1713,7 @@ void TestsPage()
 const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = {
     {"Settings", "General", "Settings > General", GeneralPage},
     {"Settings", "Graphics", "Settings > Graphics", GraphicsPage},
+    {"Settings", "Sound", "Settings > Sound", SoundPage},
     {"Settings", "Controls", "Settings > Controls", ControlsPage},
     {"Settings", "Shortcuts", "Settings > Shortcuts", ShortcutsPage},
     {"Enhancements", "Gameplay", "Enhancements > Gameplay", GameplayPage},
@@ -1717,7 +1733,7 @@ const struct Page { const char *tab, *name, *path; void (*draw)(); } kPages[] = 
 };
 const char *const kTabs[] = {"Settings", "Enhancements", "Randomizer", "Dev Tools"};
 int s_tab = 2;
-int s_page[IM_ARRAYSIZE(kTabs)] = {0, 4, 7, 14};     /* the one last seen of each */
+int s_page[IM_ARRAYSIZE(kTabs)] = {0, 5, 8, 15};     /* the one last seen of each */
 char s_search[48];
 
 void OpenPage(const char *path)
@@ -1876,7 +1892,8 @@ void DrawMenu()
  * search (TERRA_UI_TOUR_SEARCH) and of the game without it, then goes on. TERRA_UI_TOUR_CLICK=x,y
  * clicks there before the last one, x,y,r with the right button, x,y,l,x2,y2 drags from there; TERRA_UI_TOUR_TYPE then types a
  * text and Enter and takes one more, and another after a second click. With TERRA_UI_TOUR_PAGE=n all that happens in the menu, on
- * that page, and with TERRA_UI_TOUR_ARRANGE=1 too where the items are put on the picture. */
+ * that page, and with TERRA_UI_TOUR_ARRANGE=1 too where the items are put on the picture.
+ * TERRA_UI_TOUR_WAIT=n: only n pictures later, when the game has been heard. */
 void Tour(int w, int h)
 {
     static const char *const folder = std::getenv("TERRA_UI_TOUR");
@@ -1926,6 +1943,10 @@ void Tour(int w, int h)
         SDL_PushEvent(&e);
     }
     if (step < 0 && (map ? TerraMapsCurrent() != std::atoi(map) : !Playing() || !TerraSeedActive()))
+        return;
+    static const char *const wait = std::getenv("TERRA_UI_TOUR_WAIT");
+    static int waited;
+    if (step < 0 && wait && ++waited < std::atoi(wait))
         return;
     if (step >= 0 && ++frames == 20) {
         typedef void(APIENTRY * ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
@@ -2127,8 +2148,10 @@ void SetOpen(bool open)
         return;
     }
     s_open = s_focus_bar = open;
-    if (!open)
+    if (!open) {
         s_bug = s_arrange = false;
+        TerraSoundPreviewStop();
+    }
     StopWaiting();
     if (s_ctx) {
         ContextScope scope;
