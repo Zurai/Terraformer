@@ -214,7 +214,7 @@ uint32 TerraPauseFrame(CpuState *cpu, uint32 pc24)
 static void Plot(int x, int y, int color)
 {
     Ppu *ppu = g_ppu;
-    x += ppu->extraFrameLeft;
+    x += ppu->extraLeftRight;       /* the middle of the screen, also where a wide picture slides */
     if (y < 0 || y >= 224 || x < 0 || (size_t)(x + 1) * 4 > ppu->renderPitch)
         return;
     uint8 *p = ppu->renderBuffer + (size_t)y * ppu->renderPitch + (size_t)x * 4;

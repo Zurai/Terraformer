@@ -30,6 +30,7 @@ extern "C" {
 #include "terra_state.h"
 #include "terra_tower.h"
 #include "terra_ui.h"
+#include "terra_wide.h"
 }
 
 TrackerSettings g_tracker;
@@ -340,6 +341,8 @@ void Cell(int item, float size)
 extern "C" int TerraTrackerBaseWidth(int frame_w)
 {
     TerraUiLoadSettings();          /* the window is made before anything else of ours */
+    if (TerraWideEnabled())         /* the host does not know yet */
+        frame_w = std::max(frame_w, (int)TERRA_WIDE_WIDTH);
     return (frame_w * 5 + 2) / 4 + Units();
 }
 
@@ -427,12 +430,17 @@ void TrackerFitWindow(SDL_Window *window)
 {
     static int had[2];
     static SDL_Window *of;
+    static bool was_wide;
+    const bool wide = TerraWideEnabled();
     const int now[2] = {Units(0), Units(1)};
     if (of != window) {                 /* made with TerraTrackerBaseWidth */
         of = window;
         std::copy(now, now + 2, had);
+        was_wide = wide;
     }
-    const int more = now[0] + now[1] - had[0] - had[1], more_left = now[0] - had[0];
+    const int sides = ((TERRA_WIDE_WIDTH - 256) * 5 + 2) / 4 * ((int)wide - (int)was_wide);
+    was_wide = wide;
+    const int more = now[0] + now[1] - had[0] - had[1] + sides, more_left = now[0] - had[0] + sides / 2;
     std::copy(now, now + 2, had);
     if ((!more && !more_left) || (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)))
         return;

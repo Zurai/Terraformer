@@ -48,6 +48,7 @@ add_executable(Terraformer
     src/terra_ui.cpp
     src/terra_maps.c
     src/terra_state.c
+    src/terra_wide.c
     src/terra_world.c
     src/terra_look.c
     src/terra_speed.c
