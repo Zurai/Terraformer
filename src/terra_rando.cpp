@@ -262,7 +262,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'c', 0x0D6, kLumina, 0},
     {'c', 0x0EC, kLumina, 0}, {'c', 0x0ED, kLumina, 0},
     {'g', kSpring, kLumina, NEED_LEAVES},
-    {'e', 1, kLumina, NEED_LEAVES | NEED_DEWDROP},
+    {'e', 1, kLumina, NEED_DEWDROP},    /* no way to him leads through water */
     {'c', 0x013, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_ANIMALS},   /* the revived Lumina */
     {'c', 0x09D, kGrecliff, 0}, {'c', 0x0A1, kGrecliff, NEED_ROCSPEAR},
     {'c', 0x09E, kGrecliff, NEED_CLAWS}, {'c', 0x0A0, kGrecliff, NEED_CLAWS},
@@ -348,7 +348,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'r', 0x062, 1036, 0},
     {'g', kWaterPin, kMermaids, 0},     /* the mermaids at the entrance, freed with Nana */
     {'g', kWindPin, 76, NEED_BIRDS | NEED_WIND},        /* King of Birds */
-    {'g', kGrassPin, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_PLANTS},    /* the Ra Tree's spirit */
+    {'g', kGrassPin, kLumina, NEED_DEWDROP | NEED_PLANTS},    /* the Ra Tree's spirit */
     {'g', kBonePin, 121, NEED_HUMANS},  /* Kumari in Lhasa */
     {'g', kHornPin, kLakes, NEED_LAKES | NEED_ANCHOR},  /* on from the last chest, 583 to 588; Hitoderon */
 };
@@ -2861,7 +2861,11 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         if (p.kind == kShopWare) {
             const ListFact *list = slots[p.key - 1].list;
             for (const auto &a : kAlso)
-                open |= a.at == list->at && opened(a.door, 0);
+                if (!open && a.at == list->at && opened(a.door, 0)) {
+                    open = true;        /* it is sold there, and shown there */
+                    c.room = a.door;
+                    c.spot = DoorSpot(false, a.door);
+                }
         }
         bool later = false;
         for (const auto &f : kFactFlag) {
