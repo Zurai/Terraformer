@@ -1182,6 +1182,7 @@ void GraphicsPage()
         snesrecomp_set_fullscreen(full);
     if (Check("Widescreen (16:9)", &s_settings.widescreen,
               "Rooms and world maps show more at the left and right, with everything that is there. "
+              "In a window wider than 16:9 they fill it, up to 21:9. "
               "Small rooms, menus and the scenes of the story keep black sides. Seen as soon as the menu is closed. The window grows along.")) {
         TerraWideSetEnabled(s_settings.widescreen);
         SaveSettings();

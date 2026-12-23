@@ -8,8 +8,9 @@
 extern "C" {
 #endif
 
-/* The 16:9 picture (Settings > Graphics). See terra_wide.c. */
-enum { TERRA_WIDE_WIDTH = 342 };      /* 256 at 4:3 */
+/* The 16:9 picture (Settings > Graphics). See terra_wide.c. In a window that is wider than
+ * that it has more columns, up to 21:9. */
+enum { TERRA_WIDE_WIDTH = 342, TERRA_WIDE_MOST = 448 };     /* 256 at 4:3 */
 void TerraWideSetEnabled(bool on);
 bool TerraWideEnabled(void);
 

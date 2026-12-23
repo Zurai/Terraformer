@@ -1,6 +1,8 @@
 /* The 16:9 picture (Settings > Graphics), see terra_wide.h.
  *
- * The PPU draws 342 columns instead of 256. What the game itself has for them:
+ * The PPU draws 342 columns instead of 256, or as many as fill the window. A sprite's place
+ * has nine bits: with much more than 448 the two sides could not be told apart.
+ * What the game itself has for them:
  *  - Rooms: the tile maps in the video memory are only 32 columns wide, but the whole room
  *    lies in the RAM ($7E:A000 and $7E:E000, tiles of 16x16, what they look like in
  *    $7E:2000 and $7E:3000). The margins are read from there.
@@ -23,17 +25,21 @@
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
 #include "cpu_state.h"
+#include "desktop/config.h"
+#include "desktop/display_aspect.h"
 #include "mod_hook.h"
 #include "snes/ppu.h"
 #include "snes/snes.h"
 #include "snes/ws_shadow.h"
+#include "terra_tracker.h"
 #include "types.h"
 
-enum { NATIVE = 256, WIDE = TERRA_WIDE_WIDTH, SIDE = (WIDE - NATIVE) / 2, STRIP = 8 };
+enum { NATIVE = 256, STRIP = 8 };
 enum { BLACK_STRIP = 0x2820 };      /* the tile at the sides of the third layer */
 
 static bool s_on;
 static bool s_armed;
+static int s_side = (TERRA_WIDE_WIDTH - NATIVE) / 2;     /* columns at either side of the console's */
 static enum { PLAIN, ROOM, WORLD } s_scene;     /* of the last picture */
 
 static bool On(void)
@@ -51,8 +57,19 @@ bool TerraWideEnabled(void) { return On(); }
 
 void TerraWidePrepareFrame(int drawable_w, int drawable_h, int *frame_w, int *frame_h)
 {
-    (void)drawable_w; (void)drawable_h; (void)frame_h;
-    *frame_w = On() ? WIDE : NATIVE;
+    if (!On()) {
+        *frame_w = NATIVE;
+        return;
+    }
+    int width = TERRA_WIDE_WIDTH;
+    if (drawable_w > 0 && drawable_h > 0 && !g_config.ignore_aspect_ratio)
+        width = SnesDisplayAspect_ComputeAdaptiveFrame(NATIVE, *frame_h, TERRA_WIDE_MOST,
+                    (double)TerraTrackerRoom(drawable_w, drawable_h) / drawable_h,
+                    SnesDisplayAspect_Clamp(g_config.display_aspect)).width;
+    if (width < TERRA_WIDE_WIDTH)
+        width = TERRA_WIDE_WIDTH;
+    s_side = (width - NATIVE) / 2;
+    *frame_w = width;
 }
 
 static int Word(uint32 at)
@@ -151,12 +168,12 @@ static void Sides(int x, int *left, int *right)
     *left = *right = 0;
     if (l < 0 || r < 0)
         return;
-    *left = l < SIDE ? l : SIDE;
-    *right = r < SIDE ? r : SIDE;
-    if (*left < SIDE)
-        *right = r < WIDE - NATIVE - *left ? r : WIDE - NATIVE - *left;
-    else if (*right < SIDE)
-        *left = l < WIDE - NATIVE - *right ? l : WIDE - NATIVE - *right;
+    *left = l < s_side ? l : s_side;
+    *right = r < s_side ? r : s_side;
+    if (*left < s_side)
+        *right = r < 2 * s_side - *left ? r : 2 * s_side - *left;
+    else if (*right < s_side)
+        *left = l < 2 * s_side - *right ? l : 2 * s_side - *right;
 }
 
 /* ---- the picture --------------------------------------------------------- */
@@ -180,7 +197,7 @@ static void ThirdLayer(int shift)
     /* Its last line belongs to one more row, black in rooms with the strips: a line that
      * would end in the middle of the wide picture. */
     if (strips && !(g_ppu->vScroll[2] & 7) && map[28 * 32 + 16] == BLACK_STRIP) {
-        static const PpuWsElasticSeg kNone = {0, 1, WIDE * 2, WIDE * 2 + 1};
+        static const PpuWsElasticSeg kNone = {0, 1, TERRA_WIDE_MOST * 2, TERRA_WIDE_MOST * 2 + 1};
         PpuSetWidescreenLayerElasticBand(g_ppu, 2, 0, NATIVE - 32, &seg, 1);
         PpuSetWidescreenLayerElasticBandSlot(g_ppu, 1, 2, NATIVE - 32, 240, &kNone, 1);
     } else {
@@ -221,7 +238,7 @@ static void Arm(bool on)
 
 void TerraWideBeginDraw(void)
 {
-    const bool on = On() && g_ppu->extraLeftRight >= SIDE;
+    const bool on = On() && g_ppu->extraLeftRight == s_side;
     s_scene = PLAIN;
     if (!on) {
         Arm(false);
@@ -231,7 +248,7 @@ void TerraWideBeginDraw(void)
     bool plane[2] = {false, false};
     if (World()) {
         s_scene = WORLD;
-        left = right = SIDE;
+        left = right = s_side;
     } else if (PPU_mode(g_ppu) == 1) {
         plane[0] = Find(0, &s_plane[0]);
         plane[1] = Find(1, &s_plane[1]);
@@ -251,7 +268,7 @@ void TerraWideBeginDraw(void)
                 WsShadowSetScroll(i, g_ppu->hScroll[i], g_ppu->vScroll[i]);
                 WsShadowSetWorldProvider(i, Source, &s_plane[i], true);
             }
-        ThirdLayer(SIDE - g_ppu->extraFrameLeft);
+        ThirdLayer(s_side - g_ppu->extraFrameLeft);
     }
     WsShadowFrame(g_ppu);
     s_letters = Word(0x10CA0) / 4;      /* the list is of the next picture by now */
@@ -286,7 +303,7 @@ bool TerraWideDraw(void)
 static void Margins(int *left, int *right)
 {
     if (s_scene == WORLD)
-        *left = *right = SIDE;
+        *left = *right = s_side;
     else
         Sides(Word(0x81E), left, right);
 }
