@@ -24,7 +24,7 @@ extern "C" {
 
 /* The number of the build branch (CLAUDE.md), raised when one is opened: in a new
  * release the same seed name may give another result than before. */
-#define TERRA_RANDO_VERSION 22
+#define TERRA_RANDO_VERSION 23
 
 enum { TERRA_PRICES_RANDOM, TERRA_PRICES_FAIR, TERRA_PRICES_ORIGINAL };
 enum { TERRA_BOMBS_OFF, TERRA_BOMBS_TOGETHER, TERRA_BOMBS_SINGLE };
