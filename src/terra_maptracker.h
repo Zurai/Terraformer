@@ -24,8 +24,7 @@
  *   Underworld  64 x 64 tiles at $D8:0000, $F2:E4F4, $E6:E278, $F3:ED26
  * Land that is still under water is shown pale.
  *
- * The window has its own GL and ImGui contexts. Nothing here touches those of the
- * game: what was current before a call is so again after it.
+ * The window: terra_window.h.
  */
 
 #ifdef __cplusplus
@@ -33,9 +32,6 @@
 /* Before each swap of the game's window. Opens, draws and closes the window as
  * g_tracker.map says. True if a setting was changed: it was moved or closed. */
 bool MapTrackerFrame(SDL_Window *game, bool playing);
-/* True: the event was for this window. Keys pressed there are the game's, they get
- * the number of its window. */
-bool MapTrackerEvent(SDL_Event *event, SDL_Window *game);
 void MapTrackerClose(void);
 
 #endif

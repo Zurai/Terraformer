@@ -104,14 +104,17 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 
 ### Trackers
 
-- **Location tracker** beside the picture: what can be reached right now, by
-  area. Click a place to skip it, right click to rename it. The names are the
-  same under *Exclude checks* and are kept in `check_names.txt`.
+- **Location tracker** beside the picture or in a window of its own: what can be
+  reached right now, by area. Click a place to skip it, right click to rename it.
+  The names are the same under *Exclude checks* and are kept in `check_names.txt`.
 - **Map tracker** in a window of its own: the overworld and the Underworld with
   a box on every place with checks, green if all of it is in reach, yellow for
   some of it, red for nothing. The mouse over a box lists its checks. Red boxes
   can be hidden.
-- **Item tracker** with the game's own icons
+- **Item tracker** with the game's own icons: beside the picture, in a window of
+  its own, or over the picture with nothing behind it, for streams. Size and
+  shape can be set, or drag every item to its own place on the picture, beside the
+  life or the gems. 16:9 and the normal picture each keep their own places.
 
 Switch them on under *Randomizer > Location tracker*, *Map tracker* and *Item
 tracker*.

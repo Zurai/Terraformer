@@ -21,6 +21,7 @@
 #include "terra_maptracker.h"
 #include "terra_area.h"
 #include "terra_tracker.h"
+#include "terra_window.h"
 
 extern "C" {
 #include "common_cpu_infra.h"
@@ -82,27 +83,6 @@ const float kNear = 2.0f;           /* tiles from its entrance */
 const ImU32 kGreen = IM_COL32(56, 190, 70, 255), kYellow = IM_COL32(245, 205, 40, 255),
             kRed = IM_COL32(214, 48, 44, 255), kGray = IM_COL32(110, 110, 118, 255),
             kOrange = IM_COL32(0xF2, 0x8C, 0x28, 255);
-
-SDL_Window *s_window;
-SDL_GLContext s_gl;
-ImGuiContext *s_ctx;
-bool s_changed;                     /* a setting, to be saved */
-Uint64 s_moved;                     /* when the window last was, 0: saved */
-float s_scale;                      /* of the font, 0: none yet */
-
-/* The contexts of this window, and those from before when it is done. */
-struct Scope {
-    SDL_Window *window = SDL_GL_GetCurrentWindow();
-    SDL_GLContext gl = SDL_GL_GetCurrentContext();
-    ImGuiContext *ctx = ImGui::GetCurrentContext();
-    const bool ok = SDL_GL_MakeCurrent(s_window, s_gl);
-    Scope() { ImGui::SetCurrentContext(s_ctx); }
-    ~Scope()
-    {
-        ImGui::SetCurrentContext(ctx);
-        SDL_GL_MakeCurrent(window, gl);
-    }
-};
 
 /* ---- the maps ------------------------------------------------------------ */
 
@@ -1131,65 +1111,15 @@ void Draw(bool playing)
     ImGui::End();
 }
 
-/* ---- opening and closing ------------------------------------------------- */
+/* ---- the window ----------------------------------------------------------- */
 
-/* Where it was, if there still is a screen; else beside the game. */
-void Place(SDL_Window *game)
+/* Beside the game. */
+void First(const SDL_Rect &screen, const SDL_Rect &game, SDL_Rect *at)
 {
-    const int *r = g_tracker.map_window;
-    const SDL_Rect want = {r[0], r[1], std::clamp(r[2], 200, 8000), std::clamp(r[3], 200, 8000)};
-    SDL_Rect screen, both;
-    const SDL_DisplayID display = r[2] > 0 ? SDL_GetDisplayForRect(&want) : 0;
-    if (display && SDL_GetDisplayUsableBounds(display, &screen) && SDL_GetRectIntersection(&want, &screen, &both) &&
-        both.w > 80 && both.h > 40 && want.y >= screen.y) {
-        SDL_SetWindowSize(s_window, want.w, want.h);
-        SDL_SetWindowPosition(s_window, want.x, want.y);
-        return;
-    }
-    int x, y, w, h;
-    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(game), &screen) || !SDL_GetWindowPosition(game, &x, &y) ||
-        !SDL_GetWindowSize(game, &w, &h))
-        return;
     const int most = std::max(480, std::min(900, screen.h * 9 / 10));
-    const int side = std::clamp(screen.x + screen.w - (x + w) - 24, 480, most);
-    SDL_SetWindowSize(s_window, side, side);
-    SDL_SetWindowPosition(s_window, std::min(x + w + 12, screen.x + screen.w - side - 12),
-                          std::clamp(y, screen.y + 32, std::max(screen.y + 32, screen.y + screen.h - side)));
-}
-
-bool Open(SDL_Window *game)
-{
-    SDL_Window *window = SDL_GL_GetCurrentWindow();
-    SDL_GLContext gl = SDL_GL_GetCurrentContext();
-    ImGuiContext *ctx = ImGui::GetCurrentContext();
-    s_window = SDL_CreateWindow("Terraformer - Map tracker", 800, 800,
-                                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
-    s_gl = s_window ? SDL_GL_CreateContext(s_window) : nullptr;
-    if (s_gl) {
-        SDL_GL_SetSwapInterval(0);              /* the game waits for the screen, not this */
-        SDL_SetWindowMinimumSize(s_window, 240, 240);
-        Place(game);
-        s_ctx = ImGui::CreateContext();
-        ImGui::SetCurrentContext(s_ctx);
-        ImGuiIO &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-        ImGui_ImplSDL3_InitForOpenGL(s_window, s_gl);
-        ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
-        ImGui_ImplOpenGL3_Init("#version 150");
-        s_scale = 0.0f;
-        if (!(SDL_GetWindowFlags(game) & SDL_WINDOW_HIDDEN)) {
-            SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");      /* the game stays in front */
-            SDL_ShowWindow(s_window);
-            SDL_ResetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN);
-        }
-    }
-    ImGui::SetCurrentContext(ctx);
-    SDL_GL_MakeCurrent(window, gl);
-    if (!s_gl)
-        MapTrackerClose();
-    return s_gl != nullptr;
+    const int side = std::clamp(screen.x + screen.w - (game.x + game.w) - 24, 480, most);
+    *at = {std::min(game.x + game.w + 12, screen.x + screen.w - side - 12),
+           std::clamp(game.y, screen.y + 32, std::max(screen.y + 32, screen.y + screen.h - side)), side, side};
 }
 
 /* Developer switch TERRA_MAP_TOUR=<file>: what the mouse does in this window, one
@@ -1268,140 +1198,29 @@ void Tour(int w, int h)
 
 } // namespace
 
+static TerraWindow s_map = {"Terraformer - Map tracker", "map", g_tracker.map_window, 240, 240, First, Draw, DropRoom, Tour};
+
 /* ---- interface ----------------------------------------------------------- */
 
-void MapTrackerClose(void)
+/* The textures went with the window. */
+static void Forget(void)
 {
-    if (s_gl) {
-        Scope scope;
-        DropRoom();
-    }
-    if (s_ctx) {
-        Scope scope;
-        ImGui_ImplOpenGL3_Shutdown();
-        ImGui_ImplSDL3_Shutdown();
-        ImGui::DestroyContext(s_ctx);
-        s_ctx = nullptr;
-    }
-    if (s_gl)                       /* and with it the textures */
-        SDL_GL_DestroyContext(s_gl);
-    if (s_window)
-        SDL_DestroyWindow(s_window);
-    s_gl = nullptr;
-    s_window = nullptr;
-    s_moved = 0;
     for (Texture &texture : s_texture)
         texture.id = 0;
     Switch(-1, 0);
 }
 
-bool MapTrackerFrame(SDL_Window *game, bool playing)
+void MapTrackerClose(void)
 {
-    if (!g_tracker.map) {
-        if (s_window)
-            MapTrackerClose();
-    } else if (!s_window && !Open(game)) {
-        std::fprintf(stderr, "[terra] map tracker: no window: %s\n", SDL_GetError());
-        g_tracker.map = false;
-        return true;
-    }
-    const Uint64 now = SDL_GetTicks();
-    if (s_window && s_moved && now - s_moved > 1000) {
-        s_moved = 0;
-        int x, y, w, h;
-        if (!(SDL_GetWindowFlags(s_window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_MAXIMIZED)) &&
-            SDL_GetWindowPosition(s_window, &x, &y) && SDL_GetWindowSize(s_window, &w, &h)) {
-            const int r[4] = {x, y, w, h};
-            s_changed |= !std::equal(r, r + 4, g_tracker.map_window);
-            std::copy(r, r + 4, g_tracker.map_window);
-        }
-    }
-    const bool changed = s_changed;
-    s_changed = false;
-
-    static Uint64 last;
-    if (!s_window || now - last < 30 || (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MINIMIZED))
-        return changed;
-    last = now;
-    Scope scope;
-    int w = 0, h = 0;
-    SDL_GetWindowSizeInPixels(s_window, &w, &h);
-    if (!scope.ok || w <= 0 || h <= 0)
-        return changed;
-    const float scale = std::clamp(SDL_GetWindowDisplayScale(s_window), 1.0f, 3.0f) * 0.9f;
-    if (std::fabs(scale - s_scale) > 0.01f) {
-        TerraUiLook(scale);
-        if (s_scale > 0.0f)
-            ImGui_ImplOpenGL3_DestroyFontsTexture();
-        s_scale = scale;
-    }
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
-    ImGui::NewFrame();
-    Draw(playing);
-    ImGui::Render();
-#define GL(name) const auto name = (decltype(&::name))SDL_GL_GetProcAddress(#name)
-    GL(glViewport); GL(glClearColor); GL(glClear);
-#undef GL
-    glViewport(0, 0, w, h);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    Tour(w, h);
-    SDL_GL_SwapWindow(s_window);
-    return changed;
+    TerraWindowClose(&s_map);
+    Forget();
 }
 
-bool MapTrackerEvent(SDL_Event *e, SDL_Window *game)
+bool MapTrackerFrame(SDL_Window *game, bool playing)
 {
-    if (!s_window)
-        return false;
-    const SDL_WindowID ours = SDL_GetWindowID(s_window), games = game ? SDL_GetWindowID(game) : 0;
-    switch (e->type) {
-    case SDL_EVENT_KEY_DOWN:
-    case SDL_EVENT_KEY_UP:
-        if (e->key.windowID == ours)
-            e->key.windowID = games;
-        return false;
-    case SDL_EVENT_TEXT_INPUT:
-        if (e->text.windowID == ours)
-            e->text.windowID = games;
-        return false;
-    case SDL_EVENT_MOUSE_MOTION:
-        if (e->motion.windowID != ours)
-            return false;
-        break;
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (e->button.windowID != ours)
-            return false;
-        break;
-    case SDL_EVENT_MOUSE_WHEEL:
-        if (e->wheel.windowID != ours)
-            return false;
-        break;
-    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        if (e->window.windowID == ours) {
-            g_tracker.map = false;
-            s_changed = true;
-            return true;
-        }
-        if (e->window.windowID == games) {      /* SDL ends the program only with its last window */
-            SDL_Event quit = {};
-            quit.type = SDL_EVENT_QUIT;
-            SDL_PushEvent(&quit);
-        }
-        return false;
-    default:
-        if (e->type < SDL_EVENT_WINDOW_FIRST || e->type > SDL_EVENT_WINDOW_LAST || e->window.windowID != ours)
-            return false;
-        if (e->type == SDL_EVENT_WINDOW_MOVED || e->type == SDL_EVENT_WINDOW_RESIZED)
-            s_moved = SDL_GetTicks();
-        break;
-    }
-    ImGuiContext *ctx = ImGui::GetCurrentContext();
-    ImGui::SetCurrentContext(s_ctx);
-    ImGui_ImplSDL3_ProcessEvent(e);
-    ImGui::SetCurrentContext(ctx);
-    return true;
+    const bool was = s_map.window != nullptr;
+    const bool changed = TerraWindowFrame(&s_map, game, &g_tracker.map, playing);
+    if (was && !s_map.window)
+        Forget();
+    return changed;
 }
