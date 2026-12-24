@@ -30,6 +30,9 @@ void TerraUiShutdown(void);
  * game with it (src/terra_newgame.h). False, with a message on the screen, if
  * there is none with these settings. */
 bool TerraUiStartRandomizer(void);
+/* Opens the window for the code of a seed. Its settings count for that game
+ * only, those of the menu stay. */
+void TerraUiEnterSeed(void);
 /* The seed typed in for the next new game, "" = random. */
 const char *TerraUiSeedName(void);
 

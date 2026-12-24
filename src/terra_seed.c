@@ -64,6 +64,7 @@ static bool s_excluded[TERRA_PLACES_MAX];   /* by the line in kPlaceName */
 static FILE *s_log;
 static char s_path[260];
 static char s_name[64];
+static char s_code[256];                    /* TERRA_CODE_SIZE */
 
 static bool Keyword(char **p, const char *kw)
 {
@@ -96,7 +97,7 @@ static void ReadSeedFile(void)
     s_dock_count = 0;
     s_text_count = 0;
     memset(s_excluded, 0, sizeof s_excluded);
-    s_name[0] = 0;
+    s_name[0] = s_code[0] = 0;
 
     const char *path = s_path;
     s_active = false;
@@ -113,6 +114,10 @@ static void ReadSeedFile(void)
         if (strncmp(line, "# seed ", 7) == 0 && !s_name[0]) {
             snprintf(s_name, sizeof s_name, "%s", line + 7);
             s_name[strcspn(s_name, "\r\n")] = 0;
+        }
+        if (strncmp(line, "# code ", 7) == 0 && !s_code[0]) {
+            snprintf(s_code, sizeof s_code, "%s", line + 7);
+            s_code[strcspn(s_code, "\r\n")] = 0;
         }
         char *p = line;
         while (isspace((unsigned char)*p))
@@ -358,6 +363,11 @@ bool TerraSeedActive(void)
 const char *TerraSeedPath(void)
 {
     return s_path;
+}
+
+const char *TerraSeedCode(void)
+{
+    return s_code;
 }
 
 const char *TerraSeedName(void)

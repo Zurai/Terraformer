@@ -155,6 +155,12 @@ bool s_bug;                   /* the bug report is being written */
 bool s_bug_new;               /* its picture is still to be taken */
 bool s_bug_submit;            /* OK: write it */
 char s_bug_text[2000];
+bool s_code;                  /* the code of a seed is being entered */
+bool s_code_new;              /* the window has just opened */
+bool s_code_submit;           /* Start: once the keys are let go */
+char s_code_text[TERRA_CODE_SIZE];
+char s_made[TERRA_CODE_SIZE]; /* what "Generate seed" gave */
+char s_made_error[160];
 unsigned long s_gl_frames;     /* swaps of the game window seen so far */
 float s_font_scale;            /* scale the font atlas was built for, 0 = none */
 
@@ -568,6 +574,7 @@ void Note(const char *format, ...)
 }
 
 void SetOpen(bool open);
+bool PadDown();
 void StartBugReport();
 
 /* ── Randomizer: settings ──────────────────────────────────────────────── */
@@ -617,22 +624,74 @@ bool StartCombo(TerraRandoSettings *r)
     return changed;
 }
 
+std::string Trimmed(std::string name)
+{
+    while (!name.empty() && name.back() == ' ')
+        name.pop_back();
+    name.erase(0, std::min(name.find_first_not_of(' '), name.size()));
+    return name;
+}
+
+/* The number of the next new seed: of the name typed in, or a random one. */
+std::string NewNumber(const std::string &typed)
+{
+    std::string name = Trimmed(typed);
+    if (name.empty()) {
+        std::random_device random;
+        name = std::to_string(((uint64_t)random() << 32 | random()) & 0xFFFFFFFFFull);     /* 36 bits */
+    }
+    char number[TERRA_NUMBER_SIZE];
+    TerraRandoNumber(name.c_str(), number);
+    return number;
+}
+
+/* Goes through the whole making of a seed and keeps only its code: no file and
+ * no spoiler log, whoever makes the seed for a race wants to play it, too. */
+void GenerateCode()
+{
+    const std::string number = NewNumber(s_seed_name);
+    char error[128] = "";
+    s_made[0] = s_made_error[0] = 0;
+    if (!TerraRandoGenerate(&s_settings.rando, number.c_str(), nullptr, nullptr, error, sizeof error))
+        std::snprintf(s_made_error, sizeof s_made_error, "No seed: %s", error);
+    else if (!TerraRandoCode(&s_settings.rando, number.c_str(), s_made))
+        std::snprintf(s_made_error, sizeof s_made_error, "This seed has no code");
+}
+
+/* A code and the button that puts it into the clipboard. */
+void CodeLine(const char *code)
+{
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(code);
+    ImGui::PopTextWrapPos();
+    if (Action("Copy seed", "Puts the code into the clipboard. It holds the seed and all its settings;\n"
+                            "it gives nothing away about where the items are."))
+        snes_osd_push(SDL_SetClipboardText(code) ? "Seed copied" : "The clipboard is not free, try again", 2500);
+}
+
 void NewGamePage()
 {
     TerraRandoSettings *r = &s_settings.rando;
     bool changed = false;
     static const char kSeedTip[] =
-        "For the next new game. The same seed and settings give the same game, e.g. for a race.\n"
-        "Empty: a new one every time.";
-    Note("For the next new game; a running one keeps its own. \"New Game\" on the save screen asks: "
-         "normal or randomizer.");
+        "For the next new seed: a number or any word. Empty: a new one every time.";
+    Note("For new seeds; a running game keeps its own settings, and a seed that is entered as a code "
+         "brings its own along.");
     const bool columns = BeginColumns(2);
     Group("Seed");
     if (Shown("Seed", kSeedTip)) {
         Above("Seed", kSeedTip);
-        ImGui::InputTextWithHint("##seed", "random", s_seed_name, sizeof s_seed_name);
+        changed |= ImGui::InputTextWithHint("##seed", "random", s_seed_name, sizeof s_seed_name);
         Tip(kSeedTip);
     }
+    if (Action("Generate seed", "Makes a seed with these settings now and gives its code, e.g. for a race:\n"
+                                "everybody takes \"New Game\", \"Enter Seed\". Nothing starts, and no spoiler\n"
+                                "log is written."))
+        GenerateCode();
+    if (s_query.empty() && s_made[0])
+        CodeLine(s_made);
+    if (s_query.empty() && s_made_error[0])
+        ImGui::TextColored(Rgb(0xFF, 0x60, 0x50), "%s", s_made_error);
     if (Action("Set all to the defaults", "The excluded checks stay as they are.")) {
         const TerraRandoSettings old = *r;
         TerraRandoDefaults(r);
@@ -802,8 +861,10 @@ void NewGamePage()
     }
     ImGui::EndDisabled();
     EndColumns(columns);
-    if (changed)
+    if (changed) {
+        s_made[0] = s_made_error[0] = 0;    /* it was made with other settings */
         SaveSettings();
+    }
 }
 
 void OpenPage(const char *path);
@@ -815,8 +876,10 @@ void ExcludePage()
             OpenPage("Randomizer > Exclude checks");
         return;
     }
-    if (ChecklistPage(&s_settings.rando))
+    if (ChecklistPage(&s_settings.rando)) {
+        s_made[0] = s_made_error[0] = 0;
         SaveSettings();
+    }
 }
 
 /* ── Randomizer: new game ──────────────────────────────────────────────── */
@@ -827,20 +890,15 @@ void SpoilerPath(uint32_t id, char *out, size_t size)
 }
 
 /* Makes the seed and lets the save screen go on with it. */
-bool StartRandomizer(std::string name)
+bool StartSeed(const TerraRandoSettings &settings, const std::string &number)
 {
-    while (!name.empty() && name.back() == ' ')
-        name.pop_back();
-    name.erase(0, std::min(name.find_first_not_of(' '), name.size()));
-    if (name.empty())
-        name = std::to_string(std::random_device{}() & 0x7FFFFFFF);
-    const uint32_t id = TerraRandoSeedId(&s_settings.rando, name.c_str());
+    const uint32_t id = TerraRandoSeedId(&settings, number.c_str());
     char seed[64], spoiler[64];
     TerraSeedPathOf(id, seed, sizeof seed);
     SpoilerPath(id, spoiler, sizeof spoiler);
     SDL_CreateDirectory(TERRA_SEED_DIR);
     char error[128] = "";
-    if (!TerraRandoGenerate(&s_settings.rando, name.c_str(), seed, spoiler, error, sizeof error)) {
+    if (!TerraRandoGenerate(&settings, number.c_str(), seed, spoiler, error, sizeof error)) {
         std::fprintf(stderr, "[terra] no seed: %s\n", error);
         std::fflush(stderr);
         char msg[160];
@@ -848,9 +906,25 @@ bool StartRandomizer(std::string name)
         snes_osd_push(msg, 8000);
         return false;
     }
-    s_seed_name[0] = 0;
     TerraNewGameStart(id);
     return true;
+}
+
+bool StartRandomizer(const char *name)
+{
+    if (!StartSeed(s_settings.rando, NewNumber(name)))
+        return false;
+    s_seed_name[0] = 0;
+    return true;
+}
+
+/* False if it is no code of this version. */
+bool StartCode(const char *code)
+{
+    TerraRandoSettings settings;
+    char number[TERRA_NUMBER_SIZE];
+    int version;
+    return TerraRandoCodeRead(code, &settings, number, &version) == TERRA_CODE_OK && StartSeed(settings, number);
 }
 
 /* TERRA_NEW_GAME: answers by itself. */
@@ -859,7 +933,7 @@ void AutoAnswer()
     static const char *const answer = std::getenv("TERRA_NEW_GAME");
     if (!answer || !answer[0] || !TerraNewGameWaiting())
         return;
-    if (std::strcmp(answer, "normal") == 0 || !StartRandomizer(answer))
+    if (std::strcmp(answer, "normal") == 0 || (!StartCode(answer) && !StartRandomizer(answer)))
         TerraNewGameStart(0);
 }
 
@@ -909,8 +983,12 @@ void ThisGamePage()
             ImGui::Text("Every game uses %s", TerraSeedPath());
         else if (!playing)
             ImGui::TextDisabled("No game running");
-        else if (seed)
+        else if (seed && TerraSeedCode()[0])
+            CodeLine(TerraSeedCode());
+        else if (seed) {
             ImGui::Text("%s", TerraSeedName());
+            Note("Made by an older version, it has no code.");
+        }
         else if (TerraSeedId())
             ImGui::TextColored(Rgb(0xFF, 0x60, 0x50), "%s is missing", TerraSeedPath());
         else
@@ -1887,13 +1965,38 @@ void DrawMenu()
     ImGui::End();
 }
 
+void TourEnter(bool down)
+{
+    SDL_Event e = {};
+    e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    e.key.windowID = SDL_GetWindowID(s_window);
+    e.key.scancode = SDL_SCANCODE_RETURN;
+    e.key.key = SDLK_RETURN;
+    e.key.down = down;
+    SDL_PushEvent(&e);
+}
+
+void TourPicture(const char *folder, const std::string &name, int w, int h)
+{
+    typedef void(APIENTRY * ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
+    const ReadPixels read = (ReadPixels)SDL_GL_GetProcAddress("glReadPixels");
+    SDL_Surface *shot = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
+    if (read && shot) {
+        read(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, shot->pixels);
+        SDL_FlipSurface(shot, SDL_FLIP_VERTICAL);
+        SDL_SaveBMP(shot, (std::string(folder) + "/" + name + ".bmp").c_str());
+    }
+    SDL_DestroySurface(shot);
+}
+
 /* Developer switch TERRA_UI_TOUR=<folder>: opens the menu in the first randomizer game
  * (or on map TERRA_UI_TOUR_MAP in any game, 1 is the title), takes a picture of every page, of a
  * search (TERRA_UI_TOUR_SEARCH) and of the game without it, then goes on. TERRA_UI_TOUR_CLICK=x,y
  * clicks there before the last one, x,y,r with the right button, x,y,l,x2,y2 drags from there; TERRA_UI_TOUR_TYPE then types a
  * text and Enter and takes one more, and another after a second click. With TERRA_UI_TOUR_PAGE=n all that happens in the menu, on
  * that page, and with TERRA_UI_TOUR_ARRANGE=1 too where the items are put on the picture.
- * TERRA_UI_TOUR_WAIT=n: only n pictures later, when the game has been heard. */
+ * TERRA_UI_TOUR_WAIT=n: only n pictures later, when the game has been heard.
+ * The window for the code of a seed gives code.bmp whenever it is open, then Enter. */
 void Tour(int w, int h)
 {
     static const char *const folder = std::getenv("TERRA_UI_TOUR");
@@ -1901,21 +2004,24 @@ void Tour(int w, int h)
     static const char *const map = std::getenv("TERRA_UI_TOUR_MAP");
     static const char *const click = std::getenv("TERRA_UI_TOUR_CLICK");
     static const char *const type = std::getenv("TERRA_UI_TOUR_TYPE");
+    static int code_frames;
+    code_frames = s_code ? code_frames + 1 : 0;
+    if (folder && code_frames == 20)
+        TourPicture(folder, "code", w, h);
+    if (folder && (code_frames == 25 || code_frames == 30))
+        TourEnter(code_frames == 25);
     if (!folder || step > IM_ARRAYSIZE(kPages) + (type ? 4 : 2))
         return;
     if (step == IM_ARRAYSIZE(kPages) + 3 && (frames == 0 || frames == 5 || frames == 8)) {
-        SDL_Event e = {};
-        e.type = frames == 0 ? SDL_EVENT_TEXT_INPUT : frames == 5 ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
         if (frames == 0) {
+            SDL_Event e = {};
+            e.type = SDL_EVENT_TEXT_INPUT;
             e.text.windowID = SDL_GetWindowID(s_window);
             e.text.text = type;
+            SDL_PushEvent(&e);
         } else {
-            e.key.windowID = SDL_GetWindowID(s_window);
-            e.key.scancode = SDL_SCANCODE_RETURN;
-            e.key.key = SDLK_RETURN;
-            e.key.down = frames == 5;
+            TourEnter(frames == 5);
         }
-        SDL_PushEvent(&e);
     }
     /* The last picture: the menu is closed and the mouse clicks there. */
     float x = 0.0f, y = 0.0f, to_x = 0.0f, to_y = 0.0f;
@@ -1949,15 +2055,7 @@ void Tour(int w, int h)
     if (step < 0 && wait && ++waited < std::atoi(wait))
         return;
     if (step >= 0 && ++frames == 20) {
-        typedef void(APIENTRY * ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
-        const ReadPixels read = (ReadPixels)SDL_GL_GetProcAddress("glReadPixels");
-        SDL_Surface *shot = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ABGR8888);
-        if (read && shot) {
-            read(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, shot->pixels);
-            SDL_FlipSurface(shot, SDL_FLIP_VERTICAL);
-            SDL_SaveBMP(shot, (std::string(folder) + "/page" + std::to_string(step) + ".bmp").c_str());
-        }
-        SDL_DestroySurface(shot);
+        TourPicture(folder, "page" + std::to_string(step), w, h);
     }
     if (step >= 0 && frames < 21)
         return;
@@ -2137,6 +2235,153 @@ void DrawBugWindow()
     ImGui::End();
 }
 
+/* ── The code of a seed ────────────────────────────────────────────────── */
+
+/* The names of the settings in this window, in their order there. */
+const struct { const char *name, *label; } kCodeLabel[] = {
+    {"random_start", "Where it begins"}, {"start_with_spear", "Start with the CrySpear"},
+    {"start_with_box", "Start with the box"}, {"start_with_portal", "Start with the portal"},
+    {"portal_near_start", "Portal near the start"}, {"start_continents", "Continents"}, {"start_gems", "Gems"},
+    {"open_towers", "All towers open"}, {"skip_scenes", "Skip scenes"}, {"scale_enemies", "Strength of enemies"},
+    {"starstones", "Starstones"}, {"time_bombs", "Time Bombs"}, {"skip_dryvale", "Skip holding them up in Dryvale"},
+    {"shuffle_world", "Towers, continents, portal and box"},
+    {"shuffle_revivals", "Plants, birds, wind, animals and humans"}, {"shuffle_key_items", "Key items"},
+    {"shuffle_quest_items", "Quest items"}, {"shuffle_gifts", "Gifts"}, {"shuffle_magirocks", "Magirocks"},
+    {"progressive_weapons", "Progressive weapons"}, {"progressive_armor", "Progressive armor"},
+    {"strong_weapons", "Strong weapons break rocks"}, {"growth_checks", "Checks of grown towns"},
+    {"town_quest_items", "Quest items of towns"}, {"towns_fully_grown", "Towns are fully grown"},
+    {"loire_needs_vote", "Loire only needs a vote"}, {"shopsanity", "Weapons and armor in shops"},
+    {"shop_rings", "Rings in shops"}, {"ring_magirocks", "Rings cost Magirocks"}, {"shop_prices", "Prices"},
+    {"excluded_checks", "Excluded checks"},
+};
+
+void CodeSettings(const TerraRandoSettings &settings)
+{
+    if (!ImGui::BeginTable("settings", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
+        return;
+    for (const auto &line : kCodeLabel) {
+        static char value[TERRA_RANDO_VALUE];
+        value[0] = 0;
+        for (int i = 0; i < TerraRandoSettingCount(); i++)
+            if (std::strcmp(TerraRandoSettingName(i), line.name) == 0)
+                TerraRandoSettingGet(&settings, i, value, sizeof value);
+        std::string shown = value;
+        if (std::strcmp(line.name, "random_start") == 0) {
+            shown = shown == "all" ? "Random: anywhere" : shown == "underworld" ? "Random: Underworld" : shown;
+            for (int i = 0; i < TerraRandoStartCount(); i++)
+                if (shown == TerraRandoStartId(i))
+                    shown = TerraRandoStartLabel(i);
+        } else if (std::strcmp(line.name, "excluded_checks") == 0 && shown != "none") {
+            shown = std::to_string(1 + std::count(shown.begin(), shown.end(), ','));
+        }
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("%s", line.label);
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(shown.c_str());
+    }
+    ImGui::EndTable();
+}
+
+int ReadCode(const char *text, TerraRandoSettings *settings, int *version)
+{
+    char number[TERRA_NUMBER_SIZE];
+    return TerraRandoCodeRead(text, settings, number, version);
+}
+
+/* What is in the clipboard, if it is a code; also one of another version. */
+bool PasteCode(bool any)
+{
+    char *text = SDL_GetClipboardText();
+    TerraRandoSettings settings;
+    int version;
+    const std::string code = Trimmed(text ? text : "");
+    SDL_free(text);
+    const bool take = !code.empty() && code.size() < sizeof s_code_text &&
+                      (any || ReadCode(code.c_str(), &settings, &version) != TERRA_CODE_BAD);
+    if (take)
+        std::snprintf(s_code_text, sizeof s_code_text, "%s", code.c_str());
+    return take;
+}
+
+/* Between two frames of the game, once the keys are let go: it would take
+ * them for START or A. */
+void CodePoll()
+{
+    if (!s_code)
+        return;
+    if (!TerraNewGameWaiting()) {
+        SetOpen(false);
+        return;
+    }
+    const bool *keys = SDL_GetKeyboardState(nullptr);
+    if (!s_code_submit || keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] || PadDown())
+        return;
+    s_code_submit = false;
+    if (StartCode(s_code_text))     /* else it has said why */
+        SetOpen(false);
+}
+
+void DrawCodeWindow()
+{
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float fs = ImGui::GetFontSize();
+    const ImVec4 place = TrackerPicture();
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + place.x + place.z * 0.5f, vp->Pos.y + place.y + place.w * 0.5f),
+                            ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(fs * 32.0f, place.z * 0.95f), 0.0f));
+    if (ImGui::Begin("Enter seed", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings)) {
+        TerraRandoSettings settings;
+        int version = 0;
+        const bool empty = Trimmed(s_code_text).empty();
+        int got = ReadCode(s_code_text, &settings, &version);
+        if (s_code_new && got != TERRA_CODE_OK)
+            ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const bool enter = ImGui::InputTextWithHint("##code", "TF-XXXXX-XXXXX-XXXXX-XXXXX", s_code_text, sizeof s_code_text,
+                                                    ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ImGui::Button("Paste"))
+            PasteCode(true);
+        ImGui::SameLine();
+        got = ReadCode(s_code_text, &settings, &version);
+        if (s_code_new && got == TERRA_CODE_OK) {   /* it was in the clipboard: A starts it */
+            ImGui::SetKeyboardFocusHere();
+            ImGui::SetNavCursorVisible(true);       /* A does nothing before */
+        }
+        s_code_new = false;
+        ImGui::BeginDisabled(got != TERRA_CODE_OK || s_code_submit);
+        if (ImGui::Button("Start") || (enter && got == TERRA_CODE_OK))
+            s_code_submit = true;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+            SetOpen(false);
+        ImGui::PushTextWrapPos(0.0f);
+        if (got == TERRA_CODE_VERSION)
+            ImGui::TextColored(Rgb(0xFF, 0x60, 0x50), "This seed was made by version 0.%d, this is 0.%d. "
+                               "Another version would put the items elsewhere.", version, TERRA_RANDO_VERSION);
+        else if (got == TERRA_CODE_BAD && !empty)
+            ImGui::TextColored(Rgb(0xFF, 0x60, 0x50), "This is no complete seed code.");
+        else if (empty)
+            ImGui::TextDisabled("The code holds the seed and its settings. Your own settings stay as they are.");
+        if (got == TERRA_CODE_OK && g_terra_enemies)
+            ImGui::TextColored(Rgb(0xFF, 0xC0, 0x50), "\"Random enemies\" is on here. That is not part of the code: "
+                               "in a race everybody needs the same.");
+        ImGui::PopTextWrapPos();
+        if (got == TERRA_CODE_OK) {
+            ImGui::SeparatorText("Settings of this seed");
+            ImGui::BeginChild("##settings", ImVec2(0.0f, place.w * 0.45f), ImGuiChildFlags_NavFlattened);
+            CodeSettings(settings);
+            ImGui::EndChild();
+        }
+        /* B closes, when it has nothing else to leave. */
+        if (s_pad_ready && !ImGui::IsAnyItemActive() && ImGui::IsKeyReleased(ImGuiKey_GamepadFaceDown) && !s_b_busy)
+            SetOpen(false);
+        s_b_busy = ImGui::IsAnyItemActive();
+    }
+    ImGui::End();
+}
+
 /* ── Open / close ──────────────────────────────────────────────────────── */
 
 void SetOpen(bool open)
@@ -2149,7 +2394,7 @@ void SetOpen(bool open)
     }
     s_open = s_focus_bar = open;
     if (!open) {
-        s_bug = s_arrange = false;
+        s_bug = s_code = s_code_submit = s_arrange = false;
         TerraSoundPreviewStop();
     }
     StopWaiting();
@@ -2340,7 +2585,7 @@ extern "C" int TerraUiHandleEvent(const SDL_Event *event)
     if (IsMouse(e))
         return 1; /* the host's double-click and Ctrl+wheel stay out of the menu */
     if (IsKey(e) || e.type == SDL_EVENT_TEXT_INPUT)
-        return s_settings.pause || wants_keyboard || s_bug;
+        return s_settings.pause || wants_keyboard || s_bug || s_code;
     return 0; /* window, device and quit events are the host's */
 }
 
@@ -2349,6 +2594,7 @@ extern "C" int TerraUiPollPause(int paused)
     AutoAnswer();
     TerraPadPoll();
     BugPoll();
+    CodePoll();
     if (TestPlanPoll())
         SetOpen(false);
     const bool menu = TerraPadKeyPressed(TERRA_PADKEY_MENU), states = TerraPadKeyPressed(TERRA_PADKEY_STATES),
@@ -2360,7 +2606,7 @@ extern "C" int TerraUiPollPause(int paused)
         StartBugReport();
     if (states && !s_open && !renaming && s_window)
         TerraKeyOpenStates(SDL_GetWindowID(s_window));
-    const bool want = (s_open && (s_settings.pause || s_bug)) || renaming;
+    const bool want = (s_open && (s_settings.pause || s_bug || s_code)) || renaming;
     if (want && !paused) {
         s_we_paused = true;
         return 1;
@@ -2441,6 +2687,21 @@ extern "C" bool TerraUiStartRandomizer(void)
     return StartRandomizer(s_seed_name);
 }
 
+extern "C" void TerraUiEnterSeed(void)
+{
+    SetOpen(true);
+    if (!s_open)
+        return;
+    s_code = s_code_new = true;
+    s_code_submit = false;
+    s_code_text[0] = 0;
+    /* Developer switch TERRA_ENTER_SEED=<text>: stands in for the clipboard. */
+    if (const char *text = std::getenv("TERRA_ENTER_SEED"))
+        std::snprintf(s_code_text, sizeof s_code_text, "%s", text);
+    else
+        PasteCode(false);
+}
+
 extern "C" const char *TerraUiSeedName(void)
 {
     return s_seed_name;
@@ -2511,7 +2772,7 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
     /* The controller counts while the game does not read it, and only after
      * the button that brought the player here was let go. */
     ImGuiIO &io = ImGui::GetIO();
-    s_pad_ready = s_open && s_settings.pause && !s_wait && (s_pad_ready || !PadDown());
+    s_pad_ready = s_open && (s_settings.pause || s_code) && !s_wait && (s_pad_ready || !PadDown());
     /* The host keeps the device events to itself. */
     static unsigned changes;
     if (changes != TerraPadChanges()) {
@@ -2534,6 +2795,8 @@ extern "C" void TerraUiRenderGl(SDL_Window *window)
                             (int)(place.w * scale), w, h);
         }
         DrawBugWindow();
+    } else if (s_open && s_code) {
+        DrawCodeWindow();
     } else if (s_open && s_arrange && Playing()) {
         if (TrackerArrange(&s_arrange))
             SaveSettings();

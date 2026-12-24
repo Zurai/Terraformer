@@ -227,15 +227,18 @@ static void Compose(const TerraSelectView *view)
     Arrow(34 - swing, LOGO_Y + 24, -1);
     Arrow(212 + swing, LOGO_Y + 24, 1);
 
-    if (view->randomizer) {
+    if (view->choice == TERRA_SELECT_NEW) {
         char line[64];
-        Centered(140, "Randomizer", INK_YELLOW, INK_DARK);
+        Centered(140, "New Seed", INK_YELLOW, INK_DARK);
         snprintf(line, sizeof line, "Seed %.20s", view->seed[0] ? view->seed : "random");
         Centered(158, line, INK_LIGHT, INK_DARK);
+    } else if (view->choice == TERRA_SELECT_CODE) {
+        Centered(140, "Enter Seed", INK_YELLOW, INK_DARK);
+        Centered(158, "with a code", INK_LIGHT, INK_DARK);
     } else {
         Centered(140, "Normal Game", INK_WHITE, INK_DARK);
     }
-    Centered(182, "A Start      B Back", INK_LIGHT, INK_DARK);
+    Centered(182, view->choice == TERRA_SELECT_CODE ? "A Enter      B Back" : "A Start      B Back", INK_LIGHT, INK_DARK);
 }
 
 /* ── Picture ───────────────────────────────────────────────────────────── */
