@@ -105,6 +105,8 @@ bool TerraSeedActive(void);
 const char *TerraSeedPath(void);
 /* Name from the "# seed <name>" header line, "" if there is none. */
 const char *TerraSeedName(void);
+/* Its code (terra_rando.h), "" for seeds from before there were any. */
+const char *TerraSeedCode(void);
 
 #define TERRA_ITEM_CONTINENT 0x4000u   /* | 1-5, 6 Mu, 7 Polynesia */
 #define TERRA_ITEM_PORTAL    0x4010u

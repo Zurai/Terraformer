@@ -100,7 +100,8 @@ def starts(rom_path):
             region = region_at(continent, leave["ax"] // 16, leave["ay"] // 16)
         place = (world, leave["ax"], leave["ay"])
         if m not in SKIP_INSIDE:
-            out.append(Start(name, True, m, m, enter["ax"], enter["ay"], enter["dir"],
+            # 118: not on the post of the pen, see kChicken in terra_rando.cpp
+            out.append(Start(name, True, m, m, 0xA0 if m == 118 else enter["ax"], enter["ay"], enter["dir"],
                              enter["b490"], *place, region))
         if m != RA_TREE and m not in SKIP_OUTSIDE:
             out.append(Start(name, False, m, world, leave["ax"], leave["ay"], leave["dir"],

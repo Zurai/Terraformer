@@ -40,7 +40,7 @@ static enum { IDLE, WAITING, CHOSEN } s_state;
 static uint32 s_choice;
 
 /* The "Select Game" screen. The line under the cursor is kept for next time. */
-static bool s_normal;
+static int s_pick;             /* TERRA_SELECT_... */
 static int s_slide;
 static unsigned s_frame;
 
@@ -137,7 +137,7 @@ bool TerraNewGameDraw(void)
     if (s_state != WAITING)
         return false;
     const TerraSelectView view = {
-        .randomizer = !s_normal, .slide = s_slide, .frame = s_frame, .seed = TerraUiSeedName(),
+        .choice = s_pick, .slide = s_slide, .frame = s_frame, .seed = TerraUiSeedName(),
     };
     TerraSelectDraw(&view);
     return true;
@@ -159,7 +159,7 @@ uint32 TerraNewGameIdle(CpuState *cpu, uint32 pc24)
     s_slide = s_slide * 3 / 4;
     if (s_state == WAITING) {
         if (pad & (PAD_LEFT | PAD_RIGHT)) {
-            s_normal = !s_normal;
+            s_pick = (s_pick + (pad & PAD_LEFT ? TERRA_SELECTS - 1 : 1)) % TERRA_SELECTS;
             s_slide = pad & PAD_LEFT ? -80 : 80;
             cpu->A = SOUND_CURSOR;
             return bank | PC_SOUND;
@@ -170,8 +170,10 @@ uint32 TerraNewGameIdle(CpuState *cpu, uint32 pc24)
             return bank | PC_SOUND;
         }
         if (pad & (PAD_A | PAD_START)) {
-            if (s_normal)
+            if (s_pick == TERRA_SELECT_NORMAL)
                 TerraNewGameStart(0);
+            else if (s_pick == TERRA_SELECT_CODE)
+                TerraUiEnterSeed();
             else
                 TerraUiStartRandomizer();   /* says so itself if it fails */
         }

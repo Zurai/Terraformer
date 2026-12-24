@@ -170,9 +170,9 @@ AREAS = [
 ROCK_NEEDS = {0x1F: {SEAL}, 0x0D: {LEAVES}}
 # Gifts on ways without story.
 GIFT_NEEDS = {0xCFA6E8: (539, {RING, LEAVES, HERB, ANCHOR}), 0xCC806F: (540, set()), 0xD894A3: (76, {BIRDS, WIND}), 0xC98429: (121, {HUMANS}),
-              0xD68324: (70, {LEAVES, DEWDROP, PLANTS})}
+              0xD68324: (70, {DEWDROP, PLANTS})}
 # The five deeds: entrance, needs. The wind room is reached from Sanctuar.
-DEEDS = {1: (70, {LEAVES, DEWDROP}), 2: (327, {CLAWS}), 3: (76, {BIRDS}),
+DEEDS = {1: (70, {DEWDROP}), 2: (327, {CLAWS}), 3: (76, {BIRDS}),
          4: (350, {CLAWS, LEAVES}), 5: (370, {SNOWGRASS})}
 
 # Shops by the first address of their list -> entrance (None: Crysta), needs.

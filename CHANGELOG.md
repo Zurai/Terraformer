@@ -3,6 +3,32 @@
 What is new in each release of Terraformer. The notes of the coming one are in
 [changes/](changes/).
 
+## 0.23.0 (2026-12-24)
+
+Runs from the last version go on: copy `saves\` and `seeds\` into the new folder.
+
+### Seeds
+
+- The randomizer is now at version 23: the same seed name gives another seed than in v0.22.0
+- The start with the chickens no longer puts Ark on a post of their pen, where one step up locked him in
+- Every new seed has a code such as `TF-2W0A0-XS700-P0Y53-S3MZ6`. It holds the seed and all its settings: whoever enters it gets the same game, whatever is set in their own menu
+- "New Game" now asks for *New Seed*, *Enter Seed* or *Normal Game*. *Enter Seed* takes a code from the clipboard, shows its settings and starts it; your own settings stay as they are
+- *Generate seed* in *Randomizer > New games* makes a seed without starting it or writing a spoiler log, e.g. to hand out its code before a race
+- A code with a typo is refused, and so is one of another version
+
+### Game
+
+- Randomizer: no fanfare when somebody hands over an item, the music simply goes on as with a chest
+
+### Menus and trackers
+
+- *Copy seed* in *Randomizer > This game* puts the code of the running game into the clipboard. Games from before this version have no code
+
+### Not tested yet
+
+- The three jewels in Sylvain Castle without their fanfare
+- A race with codes on several computers
+
 ## 0.22.0 (2026-12-24)
 
 Runs from the last version go on: copy `saves\` and `seeds\` into the new folder.

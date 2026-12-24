@@ -23,12 +23,13 @@ extern "C" {
  *
  * On the save screen every new game comes through $87:822F ("New Game" and
  * empty slots). There the game goes on showing the save screen, drawn as
- * "Select Game" (terra_select.h): left and right choose between the normal
- * game and the randomizer, A starts it, B goes back to the list. The seed is
- * made when the randomizer is started.
+ * "Select Game" (terra_select.h): left and right choose between a new seed
+ * with the settings of the menu, the code of a seed that somebody else made
+ * (terra_rando.h) and the normal game. A starts it or asks for the code, B
+ * goes back to the list. The seed is made when the game is started.
  *
  * Dev switches: with TERRA_SEED set that file counts for every game and
- * nothing is asked. TERRA_NEW_GAME=normal or =<seed name> answers the
+ * nothing is asked. TERRA_NEW_GAME=normal, =<seed name> or =<code> answers the
  * question by itself (automation; see terra_ui.cpp).
  */
 
