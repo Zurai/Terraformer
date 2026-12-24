@@ -79,6 +79,25 @@ bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, const char *v
 /* Settings that exclude each other: what the generator will really use. */
 void TerraRandoNormalize(TerraRandoSettings *s);
 
+/*
+ * The code of a seed: "TF-" and groups of five of 0-9 A-Z without I L O U. It holds
+ * TERRA_RANDO_VERSION, the number of the seed and all the settings, so it alone gives
+ * the same game on every computer. Every excluded check makes it longer. The
+ * last two characters are a check of the others.
+ */
+#define TERRA_CODE_SIZE   256       /* room for every code */
+#define TERRA_NUMBER_SIZE 16
+enum { TERRA_CODE_OK, TERRA_CODE_BAD, TERRA_CODE_VERSION };
+
+/* The number behind the name of a seed; a number stays what it is. Seeds that are to have
+ * a code are generated with this as their name. */
+void TerraRandoNumber(const char *name, char out[TERRA_NUMBER_SIZE]);
+/* False (and "") if seed is no such number. */
+bool TerraRandoCode(const TerraRandoSettings *s, const char *seed, char out[TERRA_CODE_SIZE]);
+/* TERRA_CODE_VERSION: a good code of another version, only *version is set. Case, blanks
+ * and dashes do not matter. */
+int TerraRandoCodeRead(const char *code, TerraRandoSettings *s, char seed[TERRA_NUMBER_SIZE], int *version);
+
 /* Which lines of kPlaceName can be checks with these settings. */
 void TerraRandoInGame(const TerraRandoSettings *s, bool in[TERRA_PLACES_MAX]);
 
@@ -159,7 +178,7 @@ void TerraRandoWorld(int version);
 
 /* The number a seed is known by: seeds/<id>.txt, and in the save. Never 0. */
 uint32_t TerraRandoSeedId(const TerraRandoSettings *s, const char *seed);
-/* Writes both files. False: error holds why. */
+/* Writes both files; a path that is NULL leaves its file out. False: error holds why. */
 bool TerraRandoGenerate(const TerraRandoSettings *s, const char *seed, const char *seed_path,
                         const char *spoiler_path, char *error, size_t error_size);
 

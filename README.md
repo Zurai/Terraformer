@@ -37,15 +37,17 @@ Built on [snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp).
 3. In the launcher, click **Browse For ROM**, pick your ROM and click **Play**.
    The ROM is remembered for the next start.
 4. In the game, press Start at the title and choose an empty save slot. The
-   **Select Game** screen appears: pick **Randomizer** (or Normal for the
-   unchanged game) and press A.
+   **Select Game** screen appears: pick **New Seed** (**Enter Seed** for a code
+   you were given, **Normal Game** for the unchanged game) and press A.
 5. Enter a name and play.
 
 To change the randomizer settings, do it **before** step 4: open the menu
 (**Insert**, the key left of `1`, or the right stick button) and go to
 *Randomizer > New games*. Every save keeps its own seed and settings. To play
-the same game as someone else (e.g. for a race), use the same version, seed
-name and settings.
+the same game as someone else (e.g. for a race), use the same version and the
+same code: *Generate seed* there makes one, *Copy seed* in *Randomizer > This
+game* gives the one of the running game, and *Enter Seed* starts it. The code
+holds the settings, too.
 
 ## The goal
 

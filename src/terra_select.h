@@ -19,8 +19,10 @@ extern "C" {
  * Logo, its colours and the letters are read from the player's ROM.
  */
 
+enum { TERRA_SELECT_NEW, TERRA_SELECT_CODE, TERRA_SELECT_NORMAL, TERRA_SELECTS };
+
 typedef struct TerraSelectView {
-    bool randomizer;        /* the line under the cursor */
+    int choice;             /* TERRA_SELECT_...: the line under the cursor */
     int slide;              /* pixels the logo is off its place, + = right */
     unsigned frame;         /* moves the arrows */
     const char *seed;       /* typed in for the next game, "" = random */
