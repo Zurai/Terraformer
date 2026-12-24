@@ -35,7 +35,7 @@ FOOTER = """
 1. Download the zip below and unpack it into a new folder
 2. Start `Terraformer.exe` (SmartScreen: *More info*, then *Run anyway*)
 3. **Browse For ROM**, then **Play**
-4. New save slot, **Randomizer**
+4. New save slot, **New Seed**, or **Enter Seed** for a code you were given
 
 To keep your settings, copy `rom.cfg`, `config.ini`, `keybinds.ini` and `randomizer.ini` into the new folder.
 """
