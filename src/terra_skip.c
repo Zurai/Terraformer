@@ -120,6 +120,9 @@ static const Cut kCut[] = {
     /* The ship in Litz: the door to its hold, where the storage chest is, was locked
      * there and open in Freedom only. Nothing stands in the way any more. */
     {0x8BE870, 3, {0x02, 0x3B, 0x02}, {0x02, 0xA7, 0x6B}},
+    /* The way from the overworld to the chickens (map 118) ends on a post of their
+     * pen, and one step up Ark is locked in: two tiles to the right. */
+    {0x81EF70, 1, {0x80}, {0xA0}},
     /* The pause after a boss, which seven scenes call: two seconds, till Ark is done
      * with what he does, one second, and up to ten more for a button. The explosion
      * keeps a second, and Ark still finishes his move. */
@@ -168,6 +171,47 @@ static void Gifts(bool on)
     }
 }
 
+/* No fanfare for them either: the music of the map goes on, as with a chest. COP 60
+ * ends within COP 30 and so plays the song behind its item, always $34; it steps
+ * over that now. The pose ($84:BEA2) then has the song of the map again, which would
+ * begin anew: only if another one was playing (a boss, a scene), by $044E. */
+#define MAP_MUSIC 0x97FF80u     /* unused bytes at the end of the bank */
+static const Cut kFanfare[] = {
+    {0x809A58, 6, {0xA3, 0x01, 0xAA, 0x4C, 0xD6, 0x90}, {0xFA, 0xE6, 0x36, 0x4C, 0x6F, 0x9A}},
+    {0x84BF07, 6, {0x9C, 0xC7, 0x09, 0x02, 0x32, 0xFF}, {0x22, 0x80, 0xFF, 0x97, 0xEA, 0xEA}},
+    /* The three jewels in Sylvain Castle, which are no COP 60. */
+    {0x91A66C, 9, {0x02, 0x30, 0x34, 0x02, 0x33, 0x02, 0xC1, 0xA4, 0x01},
+     {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0x02, 0xC1, 0x5A, 0x00}},
+    {0x91A682, 5, {0x02, 0x32, 0xFF, 0x02, 0x33}, {0x22, 0x80, 0xFF, 0x97, 0xEA}},
+};
+static const uint8 kMapMusic[] = {
+    0x9C, 0xC7, 0x09,               /* STZ $09C7 */
+    0xDA, 0xAD, 0xB2, 0x04,         /* PHX : LDA $04B2, the song of the map less 1 */
+    0x1A, 0x0A, 0x0A, 0xAA,         /* INC : ASL : ASL : TAX */
+    0xBF, 0xEA, 0xF9, 0x99,         /* LDA $99F9EA,X */
+    0xCD, 0x4E, 0x04, 0xD0, 0x09,   /* CMP $044E : BNE play */
+    0xBF, 0xEB, 0xF9, 0x99,         /* LDA $99F9EB,X */
+    0xCD, 0x4F, 0x04, 0xF0, 0x05,   /* CMP $044F : BEQ done */
+    0xFA, 0x02, 0x32, 0xFF, 0x6B,   /* play: PLX : COP 32 FF : RTL */
+    0xFA, 0x6B,                     /* done: PLX : RTL */
+};
+
+static void Fanfare(bool on)
+{
+    enum { N = sizeof kFanfare / sizeof kFanfare[0] };
+    for (int i = 0; i < N; i++) {
+        const Cut *c = &kFanfare[i];
+        const uint8 *at = RomPtr(c->at);
+        if (memcmp(at, c->vanilla, c->len) != 0 && memcmp(at, c->ours, c->len) != 0) {
+            fprintf(stderr, "[terra] fanfare: unexpected bytes at $%06X, left alone\n", (unsigned)c->at);
+            return;
+        }
+    }
+    memcpy(RomPtr(MAP_MUSIC), kMapMusic, sizeof kMapMusic);
+    for (int i = 0; i < N; i++)
+        memcpy(RomPtr(kFanfare[i].at), on ? kFanfare[i].ours : kFanfare[i].vanilla, kFanfare[i].len);
+}
+
 static void Cuts(bool on)
 {
     for (unsigned i = 0; i < sizeof kCut / sizeof kCut[0]; i++) {
@@ -186,6 +230,7 @@ void TerraSkipInit(void)
 {
     Cuts(TerraSeedActive());
     Gifts(TerraSeedActive());
+    Fanfare(TerraSeedActive());
     if (!memcmp(RomPtr(YOMI), kYomiVanilla, sizeof kYomiVanilla) ||
         !memcmp(RomPtr(YOMI), kYomiOurs, sizeof kYomiOurs))
         memcpy(RomPtr(YOMI), TerraSeedActive() ? kYomiOurs : kYomiVanilla, sizeof kYomiOurs);

@@ -150,7 +150,7 @@ bool s_warp_open;             /* Dev Tools > List of all maps */
 bool s_arrange;               /* items are put on the picture, in place of the menu */
 bool s_b_busy;                /* B of the controller had something to leave last frame */
 bool s_pad_ready;             /* the controller was let go since the overlay took over */
-char s_seed_name[32];         /* typed in for the next new game, "" = random */
+char s_seed_name[TERRA_CODE_SIZE];         /* typed in for the next new game, "" = random */
 bool s_bug;                   /* the bug report is being written */
 bool s_bug_new;               /* its picture is still to be taken */
 bool s_bug_submit;            /* OK: write it */
@@ -632,6 +632,14 @@ std::string Trimmed(std::string name)
     return name;
 }
 
+bool IsCode(const char *text)
+{
+    TerraRandoSettings settings;
+    char number[TERRA_NUMBER_SIZE];
+    int version;
+    return TerraRandoCodeRead(text, &settings, number, &version) != TERRA_CODE_BAD;
+}
+
 /* The number of the next new seed: of the name typed in, or a random one. */
 std::string NewNumber(const std::string &typed)
 {
@@ -649,7 +657,7 @@ std::string NewNumber(const std::string &typed)
  * no spoiler log, whoever makes the seed for a race wants to play it, too. */
 void GenerateCode()
 {
-    const std::string number = NewNumber(s_seed_name);
+    const std::string number = NewNumber(TerraUiSeedName());
     char error[128] = "";
     s_made[0] = s_made_error[0] = 0;
     if (!TerraRandoGenerate(&s_settings.rando, number.c_str(), nullptr, nullptr, error, sizeof error))
@@ -664,9 +672,18 @@ void CodeLine(const char *code)
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(code);
     ImGui::PopTextWrapPos();
+    static std::string copied;      /* the code the answer is about */
+    static double until;
+    static bool good;
     if (Action("Copy seed", "Puts the code into the clipboard. It holds the seed and all its settings;\n"
-                            "it gives nothing away about where the items are."))
-        snes_osd_push(SDL_SetClipboardText(code) ? "Seed copied" : "The clipboard is not free, try again", 2500);
+                            "it gives nothing away about where the items are.")) {
+        good = SDL_SetClipboardText(code);
+        copied = code;
+        until = ImGui::GetTime() + 3.0;
+    }
+    if (copied == code && ImGui::GetTime() < until)
+        ImGui::TextColored(good ? Rgb(0x70, 0xE0, 0x70) : Rgb(0xFF, 0x60, 0x50), "%s",
+                           good ? "Seed copied" : "The clipboard is not free, try again");
 }
 
 void NewGamePage()
@@ -683,6 +700,8 @@ void NewGamePage()
         Above("Seed", kSeedTip);
         changed |= ImGui::InputTextWithHint("##seed", "random", s_seed_name, sizeof s_seed_name);
         Tip(kSeedTip);
+        if (IsCode(s_seed_name))
+            ImGui::TextColored(Rgb(0xFF, 0xC0, 0x50), "This is a seed code: start it with \"Enter Seed\"");
     }
     if (Action("Generate seed", "Makes a seed with these settings now and gives its code, e.g. for a race:\n"
                                 "everybody takes \"New Game\", \"Enter Seed\". Nothing starts, and no spoiler\n"
@@ -2317,8 +2336,11 @@ void CodePoll()
     if (!s_code_submit || keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] || PadDown())
         return;
     s_code_submit = false;
-    if (StartCode(s_code_text))     /* else it has said why */
-        SetOpen(false);
+    if (!StartCode(s_code_text))    /* it has said why */
+        return;
+    if (IsCode(s_seed_name))
+        s_seed_name[0] = 0;
+    SetOpen(false);
 }
 
 void DrawCodeWindow()
@@ -2684,7 +2706,7 @@ extern "C" void TerraUiMachineReady(void)
 
 extern "C" bool TerraUiStartRandomizer(void)
 {
-    return StartRandomizer(s_seed_name);
+    return StartRandomizer(TerraUiSeedName());
 }
 
 extern "C" void TerraUiEnterSeed(void)
@@ -2699,12 +2721,13 @@ extern "C" void TerraUiEnterSeed(void)
     if (const char *text = std::getenv("TERRA_ENTER_SEED"))
         std::snprintf(s_code_text, sizeof s_code_text, "%s", text);
     else
-        PasteCode(false);
+        if (!PasteCode(false) && IsCode(s_seed_name))       /* typed in at the wrong place */
+            std::snprintf(s_code_text, sizeof s_code_text, "%s", s_seed_name);
 }
 
 extern "C" const char *TerraUiSeedName(void)
 {
-    return s_seed_name;
+    return IsCode(s_seed_name) ? "" : s_seed_name;     /* a code is for "Enter Seed" */
 }
 
 extern "C" void TerraUiShutdown(void)
