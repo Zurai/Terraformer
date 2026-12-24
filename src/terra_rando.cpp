@@ -563,6 +563,9 @@ const std::set<int> kSkipInside = {
     83,         /* Safarium: begins in the middle of a scene */
     156,        /* Loire Castle: Ark stands on the guard, who blocks the way out */
 };
+/* The game puts Ark on a post of the chickens' pen: one step up and he is locked in.
+ * Two tiles to the right the way is open (the entrance: terra_skip.c). */
+const int kChicken = 118, kChickenX = 0xA0;
 const std::set<int> kSkipOutside = {938, 939};   /* Ark walks straight into the town */
 /* Mu, which only the story raises: a start by chance may be there, never one
  * that is chosen. Such a seed has Mu from the beginning, and the ship lies in
@@ -1275,7 +1278,7 @@ void FindStarts()
         owners[name].insert(m);
         const int region = world == kOverworld ? RegionAt(leave.ax / 16, leave.ay / 16) : 0;
         if (!kSkipInside.count(m))
-            s_starts.push_back({Format("%d", m), name, true, m, m, enter.ax, enter.ay, enter.dir,
+            s_starts.push_back({Format("%d", m), name, true, m, m, m == kChicken ? kChickenX : enter.ax, enter.ay, enter.dir,
                                 enter.b490, world, leave.ax, leave.ay, region});
         if (m != kRaTree && !kSkipOutside.count(m))
             s_starts.push_back({Format("o%d", m), name, false, m, world, leave.ax, leave.ay,
