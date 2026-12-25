@@ -18,10 +18,14 @@
  * sits at $38:$36 - 3. That ROM address is the key in the seed file
  * ("gift <site> <item>"), in $C0-$FF bank form.
  *
- * Only inventory items are handed over: a seed value with bit 15 (money) or
- * bit 14 (randomizer-only item) is ignored here, because these commands
- * always add to the inventory. The next better weapon or armor (terra_gear.h)
- * is an inventory item by then.
+ * An item of our own (bit 14, terra_seed.h) is not for the inventory: Ark holds
+ * up its picture, and it goes past JSL $8D9653. That he has it is told by the
+ * flag of the gift (terra_run.c). Money (bit 15) is ignored, no seed has it here.
+ * The next better weapon or armor (terra_gear.h) is an inventory item by then.
+ *
+ *   COP $56 <item> <jump>   room for the item? no -> script jumps
+ *     80:9A84  AND #$00FF
+ *     80:9A87  JSL $8D96ED       <- mod_hook TerraGiftAsks: 0 always has room
  *
  *   TERRA_GIFT_ITEM=<hex>   test override: every gift gives this item
  *   TERRA_CHEST_LOG=1       gifts are logged to chest_log.txt as well
@@ -38,10 +42,18 @@
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
+#include "terra_shop.h"
+#include "terra_state.h"
+#include "terra_tower.h"
 #include "terra_town.h"
 
 #define TERRA_GIFT_SILENT_PC  0x8099F3u
 #define TERRA_GIFT_TEXT_PC    0x809A0Cu
+#define HELD_UP               0x09C7      /* the item whose picture Ark holds up */
+#define TERRA_GIFT_ASKS_PC    0x809A87u
+#define SILENT_GIVEN          0x8099FCu   /* behind the inventory */
+#define TEXT_GIVEN            0x809A13u
+#define ASKS_ROOM             0x809A8Du
 
 static int s_override = -1;
 
@@ -56,7 +68,18 @@ static uint32 GiftSite(const CpuState *cpu)
     return 0xC00000u | ((uint32)(bank & 0x3F) << 16) | site;
 }
 
-static uint32 GiftHook(CpuState *cpu, const char *kind)
+const char *TerraGiftName(uint16 item)
+{
+    return TERRA_ITEM_IS_OURS(item) ? TerraOurItemTextName(item) : TerraItemName(item);
+}
+
+uint8 TerraGiftRoom(uint16 item)
+{
+    return TERRA_ITEM_IS_OURS(item) ? 0 : (uint8)item;
+}
+
+/* past: where the handler goes on if nothing is for the inventory. */
+static uint32 GiftHook(CpuState *cpu, const char *kind, uint32 past)
 {
     uint16 original = cpu->A;
     uint32 site = TerraTownGiftSite(GiftSite(cpu));
@@ -67,15 +90,12 @@ static uint32 GiftHook(CpuState *cpu, const char *kind)
     if (s_override >= 0) {
         given = (uint16)s_override;
         source = "override";
-    } else if (TerraSeedGift(site, &seeded) && !((seeded = TerraGearNext(seeded)) & 0xC000)) {
-        given = (uint16)(seeded & 0xFF);
+    } else if (TerraSeedGift(site, &seeded) && !((seeded = TerraGearNext(seeded)) & TERRA_ITEM_GEMS)) {
+        given = seeded;
         source = "seed";
     }
     TerraReviveGift(site);
     TerraRunGift(site);
-    cpu->A = given;
-    cpu->_flag_N = 0;
-    cpu->_flag_Z = (given == 0) ? 1 : 0;
 
     FILE *log = TerraItemLog();
     if (log) {
@@ -84,28 +104,45 @@ static uint32 GiftHook(CpuState *cpu, const char *kind)
                 original, given, source);
         fflush(log);
     }
+    if (TERRA_ITEM_IS_OURS(given)) {
+        const int picture = TerraShopPicture(given);
+        TerraOurItemFromChest(given);
+        cpu->ram[HELD_UP] = (uint8)picture;
+        cpu->ram[HELD_UP + 1] = (uint8)(picture >> 8);
+        return past;
+    }
+    cpu->A = given;
+    cpu->_flag_N = 0;
+    cpu->_flag_Z = (given == 0) ? 1 : 0;
     return 0; /* run STA $09C7 with the (possibly replaced) A */
 }
 
 uint32 TerraGiftSilent(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
-    return GiftHook(cpu, "cop54");
+    return GiftHook(cpu, "cop54", SILENT_GIVEN);
 }
 
 uint32 TerraGiftText(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
-    return GiftHook(cpu, "cop60");
+    return GiftHook(cpu, "cop60", TEXT_GIVEN);
+}
+
+uint32 TerraGiftAsks(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    return cpu->A ? 0 : ASKS_ROOM;
 }
 
 void TerraGiftInstall(void)
 {
     const char *item = getenv("TERRA_GIFT_ITEM");
     if (item && item[0])
-        s_override = (int)(strtol(item, NULL, 16) & 0xFF);
+        s_override = (int)(strtol(item, NULL, 16) & 0x7FFF);
     TerraSeedLoad();
     /* Always armed, like the chest hook. */
     snes_mod_hook_arm(TERRA_GIFT_SILENT_PC, true);
     snes_mod_hook_arm(TERRA_GIFT_TEXT_PC, true);
+    snes_mod_hook_arm(TERRA_GIFT_ASKS_PC, true);
 }

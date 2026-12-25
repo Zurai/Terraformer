@@ -9,6 +9,7 @@
 #include "common_rtl.h"
 #include "terra_box.h"
 #include "terra_gear.h"
+#include "terra_gift.h"
 #include "terra_maps.h"
 #include "terra_msg.h"
 #include "terra_places.h"
@@ -197,7 +198,7 @@ static void EmitJump(uint32 to) { EMIT(0x5C, LONG(to)); }
 
 static void EmitMarily(void)
 {
-    EMIT(0x02, 0x56, (uint8)ItemAt(CLOTHES_SITE, ITEM_CLOTHES), 0, 0);
+    EMIT(0x02, 0x56, TerraGiftRoom(ItemAt(CLOTHES_SITE, ITEM_CLOTHES)), 0, 0);
     const int full = s_size - 2;
     EMIT(0x02, 0x21, 0, 0,  0xA9, 0x00, 0x01, 0x0C, 0x8A, 0x04,
          0x02, 0x1B, (uint8)TEXT_CLOTHES, (uint8)(TEXT_CLOTHES >> 8), 0x02, 0x1F,  0x02, 0x2A, 0x50, 0xFF);
@@ -514,10 +515,10 @@ static bool PatchIn(void)
     for (int at = 0; at < s_size; at += 128)
         Put(CODE + (unsigned)at, s_code + at, s_size - at > 128 ? 128 : s_size - at);
     PutText(TEXT_CLOTHES, "{C4 01 DA}/I made these, but/nobody knows me.|Would you take them/along?|"
-            "{ark} obtained/{C6 04}%s{C6 00}!", TerraItemName(ItemAt(CLOTHES_SITE, ITEM_CLOTHES)));
+            "{ark} obtained/{C6 04}%s{C6 00}!", TerraGiftName(ItemAt(CLOTHES_SITE, ITEM_CLOTHES)));
     PutText(TEXT_FULL, "{C4 01 DA}/I have something for/you, but your pack/is full.", NULL);
     for (unsigned i = 0; i < sizeof kRoom / sizeof kRoom[0]; i++) {
-        const uint8 id = (uint8)ItemAt(kRoom[i].site, kRoom[i].item);
+        const uint8 id = TerraGiftRoom(ItemAt(kRoom[i].site, kRoom[i].item));
         Put(kRoom[i].room, &id, 1);
     }
     static const uint8 kNops[11] = {NOP5, NOP5, NOP};

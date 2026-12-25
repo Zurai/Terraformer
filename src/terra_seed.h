@@ -77,7 +77,7 @@
  * game's menu on SELECT (terra_story.h); $4012 is the ship (terra_tower.h);
  * $4014 are seven Time Bombs (terra_star.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
  * humans (terra_revive.h); $4021 and $4022 are the next better weapon and armor
- * (terra_gear.h). Gifts cannot hold money or randomizer-only items but these two.
+ * (terra_gear.h). Gifts cannot hold money.
  *
  * The files are made by src/terra_rando.cpp and lie in seeds/, named after the
  * seed's number; each save knows its own (src/terra_newgame.h). Without a
@@ -153,10 +153,10 @@ uint32 TerraSeedGiftSite(int n);
 
 typedef enum TerraPlaceKind {
     TERRA_PLACE_NONE, TERRA_PLACE_CHEST, TERRA_PLACE_TOWER, TERRA_PLACE_ROCK, TERRA_PLACE_EVENT,
-    TERRA_PLACE_SHOP
+    TERRA_PLACE_SHOP, TERRA_PLACE_GIFT
 } TerraPlaceKind;
-/* Where the seed puts item; *key is the chest flag, tower, crystal, event
- * or shop. */
+/* Where the seed puts item; *key is the chest flag, tower, crystal, event,
+ * shop or gift. */
 TerraPlaceKind TerraSeedPlacedAt(uint16 item, int *key);
 bool TerraSeedSkipCrysta(void);
 bool TerraSeedSkipIntro(void);
@@ -212,7 +212,6 @@ int TerraSeedTextCount(void);
 const char *TerraSeedText(int i, uint32_t *addr);
 bool TerraSeedGift(uint32 site, uint16 *item);
 /* Some script gives item. */
-bool TerraSeedGiftHas(uint16 item);
 int TerraSeedChestCount(void);
 int TerraSeedGiftCount(void);
 

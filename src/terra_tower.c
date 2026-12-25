@@ -12,6 +12,7 @@
 #include "terra_msg.h"
 #include "terra_revive.h"
 #include "terra_rock.h"
+#include "terra_run.h"
 #include "terra_seed.h"
 #include "terra_shop.h"
 #include "terra_state.h"
@@ -111,6 +112,8 @@ static int Placed(uint16 item)
         return TerraShopSold(key);
     case TERRA_PLACE_CHEST:
         return TerraFlag(key + 0x500);   /* chest opened flag */
+    case TERRA_PLACE_GIFT:
+        return TerraRunDone('g', key);
     default:
         return -1;
     }
@@ -153,7 +156,7 @@ TerraDevState TerraDevItemState(uint16_t item)
     if (n)
         return TerraFlag(flag[0]) && TerraFlag(flag[n - 1]) ? TERRA_DEV_FOUND : TERRA_DEV_OFF;
     /* Continents, portal and bombs exist only where the seed places them. */
-    if (TerraSeedPlacedAt(item, &key) == TERRA_PLACE_NONE && !TerraSeedGiftHas(item))
+    if (TerraSeedPlacedAt(item, &key) == TERRA_PLACE_NONE)
         return TERRA_DEV_NONE;
     if ((item & 0xFFF8u) == TERRA_ITEM_CONTINENT && !s_patched)
         return TERRA_DEV_NONE;

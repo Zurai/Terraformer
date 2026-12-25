@@ -44,8 +44,7 @@ void TerraTowerPoll(void);
 /* Its end was reached and gave its item. */
 bool TerraTowerDone(int n);
 
-/* 1: Ark has found this item, 0: not yet, -1: the seed does not place it. For
- * items with a place that the game remembers (not for script gifts). */
+/* 1: Ark has found this item, 0: not yet, -1: the seed does not place it. */
 int TerraItemCollected(uint16_t item);
 
 /* Continent n (1-5, 6 Mu, 7 Polynesia) is on the map. */

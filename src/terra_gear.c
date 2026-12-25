@@ -242,8 +242,8 @@ static int s_next[2];
 void TerraGearInit(void)
 {
     int key;
-    s_weapons = TerraSeedPlacedAt(TERRA_ITEM_WEAPON, &key) != TERRA_PLACE_NONE || TerraSeedGiftHas(TERRA_ITEM_WEAPON);
-    s_armor = TerraSeedPlacedAt(TERRA_ITEM_ARMOR, &key) != TERRA_PLACE_NONE || TerraSeedGiftHas(TERRA_ITEM_ARMOR);
+    s_weapons = TerraSeedPlacedAt(TERRA_ITEM_WEAPON, &key) != TERRA_PLACE_NONE;
+    s_armor = TerraSeedPlacedAt(TERRA_ITEM_ARMOR, &key) != TERRA_PLACE_NONE;
     s_next[0] = s_next[1] = 0;
     Rocks(TerraSeedStrongRocks());
     fflush(stderr);

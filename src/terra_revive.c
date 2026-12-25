@@ -7,6 +7,7 @@
 
 #include "common_rtl.h"
 #include "terra_gear.h"
+#include "terra_gift.h"
 #include "terra_maps.h"
 #include "terra_msg.h"
 #include "terra_rock.h"
@@ -232,7 +233,7 @@ static void OnceInit(void)
         }
         s_once[i] = s_on && TerraSeedGift(o->site, &item) && memcmp(p, o->code, sizeof o->code) == 0;
         if (s_once[i] && o->room)
-            RomPtr(o->room)[2] = (uint8)TerraGearNext(item);
+            RomPtr(o->room)[2] = TerraGiftRoom(TerraGearNext(item));
     }
 }
 

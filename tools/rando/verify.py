@@ -670,9 +670,8 @@ def check_settings(seed, far, all_starts):
 # ---- logic ------------------------------------------------------------------
 
 def fits(place, item):
-    """Gifts always add to the inventory: no money, no item of our own. The
-    next weapon or armor is a real one by then."""
-    return place.kind != "gift" or item in (ANY_WEAPON, ANY_ARMOR) or not item & 0xC000
+    """Whoever gives something hands over an item, no money."""
+    return place.kind != "gift" or not item & GEMS
 
 
 def filler(item):
@@ -835,7 +834,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
     result = {p: seed.items.get((p.kind, p.key)) for p in all_places}
     assert None not in result.values(), "a place is empty"
     assert len(result) == len(seed.items), "a place that does not exist"
-    assert all(fits(p, i) for p, i in result.items()), "gift with money or own item"
+    assert all(fits(p, i) for p, i in result.items()), "gift with money"
     assert seed.items.get(SHOE_ROCK) != SPEED_SHOES, "the Speed Shoes lie behind the door they open"
     out = {p for p in result if (p.kind, p.key) in seed.excluded}
     assert all(small(result[p]) for p in out), "an excluded place holds " + \
@@ -868,7 +867,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
     rounds = spheres(overworld, result, seed, far)
     if seed.gates and far and seed.settings["random_start"] == "all":
         first = in_reach(overworld, seed, far, {*seed.have, *seed.up, *({SHIP} if on_mu(seed) else ())})
-        free = [p for p in result if first(p) and p not in out and p.kind != "gift" and (p.kind != "shop" or not seed.prices[p.key][1])]
+        free = [p for p in result if first(p) and p not in out and (p.kind != "shop" or not seed.prices[p.key][1])]
         assert len(free) >= 3, f"only {len(free)} places at the start"
     got = {p for r in rounds for p in r}
     stars = {STARSTONE} if seed.stars else set()
