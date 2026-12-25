@@ -18,12 +18,14 @@ extern "C" {
 void TerraBoxSay(const char *text);
 
 /* Text for the script at the end of a tower, see terra_tower.c: writes it and
- * says where the code of ours is that shows it and then does the ten bytes of
- * "jump" (a COP 14). */
+ * says where the code of ours is in which Ark holds the item up for a second and a
+ * half, that shows the text and then does the ten bytes of "jump" (a COP 14). */
 void TerraBoxTowerCode(int tower, const unsigned char *jump, unsigned char *out_jml);
 /* Where that text is. */
-#define TERRA_BOX_TOWER_TEXT 0x97F5B0u
+#define TERRA_BOX_TOWER_TEXT 0x97F5F0u
 void TerraBoxTowerText(const char *text);
+/* What he holds up there: an item of the game, an id of TerraShopPicture() or gems. */
+void TerraBoxTowerPicture(int item);
 
 void TerraBoxPoll(void);
 /* How many frames Ark has been free to walk: no text, no scene, no map change. */
