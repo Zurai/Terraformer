@@ -2042,6 +2042,18 @@ bool FreeGear(const Setup &su)
     return su.Above() && su.settings.shuffle_revivals;
 }
 
+/* Without "shuffle_key_items" they are in their own places, with nothing but the
+ * gate and k.home before them: those that Ark gets to with this. */
+Need KeysAtHome(const TerraRandoSettings &s, const Bag &bag, const Seen &seen)
+{
+    Need out = 0;
+    if (!s.shuffle_key_items && bag.box && bag.spear)
+        for (const auto &k : kKeyItem)
+            if ((k.door ? seen.doors.count(k.door) != 0 : seen.below) && !((k.home | GateOf(k.door)) & ~bag.have))
+                out |= k.need;
+    return out;
+}
+
 /* Everything that opens something: the continents, the portal, ship and
  * airplane, what brings life back, the key items, and what the goal asks for.
  * Each goes where Ark gets without it, when he has everything else that is
@@ -2067,19 +2079,15 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
     left.insert(left.end(), bombs.begin(), bombs.end());
     const std::vector<int> town = TownItems(su.settings);
     left.insert(left.end(), town.begin(), town.end());
-    /* Else they are in their own places, with nothing but the gate before. And
-     * what Ark can do for the towns. */
+    /* What needs no item of the seed: key items in their own places, and what
+     * Ark can do for the towns. */
     auto own = [&](const Bag &bag, const Seen &seen) {
         Need more = 0;
         if (!(bag.box && bag.spear))
             return more;
         more = Facts(bag.have, Towns(su.settings), [&](int door) { return seen.doors.count(door) != 0; },
                      [&](int item) { return Shuffled(su.settings, item); }, GateOf);
-        if (!su.settings.shuffle_key_items)
-            for (const auto &k : kKeyItem)
-                if ((k.door ? seen.doors.count(k.door) != 0 : seen.below) && !((k.home | GateOf(k.door)) & ~bag.have))
-                    more |= k.need;
-        return more;
+        return more | KeysAtHome(su.settings, bag, seen);
     };
     rng->Shuffle(left);
     /* What is placed late ends up near the start, and without the ship Ark gets so
@@ -2464,7 +2472,7 @@ std::set<int> s_found;
  * as bought once nothing else is open and there are enough for all of them that
  * Ark could buy instead. Before that, more of them could still open up. A
  * Magirock where the generator does not know the way (Place.door) is a spare. */
-bool Winnable(const std::vector<Place> &places, const Setup &su)
+bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
 {
     static std::vector<TerraRandoCheck> checks(800);
     std::map<std::pair<char, int>, const Place *> left;
@@ -2480,9 +2488,6 @@ bool Winnable(const std::vector<Place> &places, const Setup &su)
                          Towns(su.settings), shuffled, true};
     s_found = std::set<int>(su.have.begin(), su.have.end());
     s_found.insert(su.up.begin(), su.up.end());
-    if (!su.settings.shuffle_key_items)
-        for (const auto &k : kKeyItem)
-            s_found.insert(k.item);
     for (int item : {kPortal, kBox, kShip, kPlane, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
         if (std::none_of(places.begin(), places.end(), [&](const Place &p) { return p.item == item; }))
             s_found.insert(item);
@@ -2490,6 +2495,17 @@ bool Winnable(const std::vector<Place> &places, const Setup &su)
     int rocks = 0, weapons = 0;
     for (bool more = true; more;) {
         more = false;
+        /* Not all from the start: what is behind them may pay for a ware. */
+        for (bool keys = !su.settings.shuffle_key_items; keys;) {
+            keys = false;
+            Bag bag;
+            for (int item : s_found)
+                bag.Add(item);
+            const Need home = KeysAtHome(su.settings, bag, map->With(bag.Moves()));
+            for (const auto &k : kKeyItem)
+                if (home & k.need)
+                    keys |= s_found.insert(k.item).second;
+        }
         bool labtower;
         const int n = TerraRandoChecks(&now, checks.data(), (int)checks.size(), &labtower);
         std::vector<const Place *> found, wares;
@@ -3408,7 +3424,7 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
                         su.up.push_back(kOurs | c);
             }
             filled = Fill(&places, &su, &map, n ? key + Format("|%d", n) : key) &&
-                     ((!s.ring_magirocks && !s.shuffle_revivals) || Winnable(places, su));
+                     ((!s.ring_magirocks && !s.shuffle_revivals) || Winnable(places, su, &map));
         }
     if (!filled) {
         std::snprintf(error, error_size, su.Above() && s.shuffle_revivals && !HasCoast(*su.start, true)
