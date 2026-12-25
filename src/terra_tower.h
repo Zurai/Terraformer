@@ -46,6 +46,8 @@ bool TerraTowerDone(int n);
 
 /* 1: Ark has found this item, 0: not yet, -1: the seed does not place it. */
 int TerraItemCollected(uint16_t item);
+/* What the script of a tower top or of the wind room shows while Ark holds this up. */
+void TerraTowerShow(const char *from, uint16_t item);
 
 /* Continent n (1-5, 6 Mu, 7 Polynesia) is on the map. */
 bool TerraContinentPresent(int n);

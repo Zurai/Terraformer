@@ -32,7 +32,7 @@ static int s_gate_map[TERRA_MAX_GATES], s_gate_event[TERRA_MAX_GATES];
 static int s_gate_count;
 static int s_stars, s_bombs;
 
-static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_strong_rocks;
+static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_strong_rocks, s_airfields_wait;
 static int s_scale;
 
 static TerraStart s_start;
@@ -88,7 +88,7 @@ static void ReadSeedFile(void)
     s_world = 0;
     s_gate_count = 0;
     s_stars = s_bombs = 0;
-    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_strong_rocks = false;
+    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_strong_rocks = s_airfields_wait = false;
     s_scale = 0;
     s_has_start = false;
     s_have_count = 0;
@@ -191,6 +191,8 @@ static void ReadSeedFile(void)
                 fprintf(stderr, "terra: %s:%d: bad gate line\n", path, lineno);
                 continue;
             }
+            if (a == 83)        /* Safarium in older seeds: its shops are there without the animals */
+                continue;
             s_gate_map[s_gate_count] = (int)a;
             s_gate_event[s_gate_count++] = (int)b;
         } else if (Keyword(&p, "town")) {
@@ -227,6 +229,8 @@ static void ReadSeedFile(void)
                 s_skip_towers = true;
             else if (strcmp(what, "dryvale") == 0)
                 s_skip_dryvale = true;
+            else if (strcmp(what, "airfields") == 0)
+                s_airfields_wait = true;
             else
                 fprintf(stderr, "terra: %s:%d: unknown skip\n", path, lineno);
         } else if (Keyword(&p, "start")) {
@@ -497,6 +501,11 @@ bool TerraSeedGift(uint32 site, uint16 *item)
 int TerraSeedBombs(void)
 {
     return s_bombs;
+}
+
+bool TerraSeedAirfieldsWait(void)
+{
+    return s_airfields_wait;
 }
 
 bool TerraSeedSkipDryvale(void)

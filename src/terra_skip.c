@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_maps.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "types.h"
@@ -127,6 +128,15 @@ static const Cut kCut[] = {
     /* Norfest, the entrance: nobody stands there who warns Ark of the forest, with
      * the Protect Bell or without. He opens nothing. */
     {0x89DFC2, 6, {0x02, 0x47, 0x61, 0x10, 0x99, 0x82}, {0x02, 0xA7, 0x6B, 0xEA, 0xEA, 0xEA}},
+    /* Freedom, the children's house: no guest, no names, the boy goes at once. */
+    {0x8B9C1F, 2, {0x02, 0xC1}, {0x80, 0x55}},
+    /* Freedom, Eddy: his machine waits for a push as soon as Ark comes in, and he says so. */
+    {0x8B9EA0, 11, {0x02, 0x2A, 0x50, 0xFF, 0x02, 0x07, 0x14, 0x80, 0x02, 0xC1, 0x28}, {0x02, 0x07, 0x14, 0x80, 0x02, 0x21, 0x13, 0x9F, 0x4C, 0xC9, 0x9E}},
+    {0x8B9EDA, 4, {0x02, 0xC1, 0xB4, 0x00}, {0x02, 0xC1, 0x10, 0x00}},
+    /* ... in the grown town: at once what he wants, no countdown, no wait for the music. */
+    {0x8BA20F, 3, {0x02, 0x1B, 0xAF}, {0x4C, 0x5F, 0xA2}},
+    {0x8BA1A6, 6, {0x02, 0x1B, 0x79, 0xA4, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    {0x8BA1DE, 2, {0x02, 0x33}, {0xEA, 0xEA}},
     /* The pause after a boss, which seven scenes call: two seconds, till Ark is done
      * with what he does, one second, and up to ten more for a button. The explosion
      * keeps a second, and Ark still finishes his move. */
@@ -256,6 +266,19 @@ static const struct { uint32 at; uint8 vanilla[4]; } kPlank[] = {
     {0x89D7E8, {0x10, 0x09, 0x12, 0x0B}}, {0x89D805, {0x11, 0x08, 0x13, 0x0A}},
 };
 
+/* Grecliff: the ledge of room 330 is that of room 331 in the background, with its chest, but
+ * the game opens it only in its own room. */
+#define MAP_LEDGE   330
+#define CHEST_LEDGE 0x0A3
+static void Ledge(void)
+{
+    if (TerraMapsCurrent() != MAP_LEDGE || !TerraFlag(0x500 + CHEST_LEDGE))
+        return;
+    const uint32 at = (uint32)(g_ram[0x832] | g_ram[0x833] << 8) + 2u * (37u * ((g_ram[0x826] | g_ram[0x827] << 8) / 16u) + 10u);
+    if (at < 0x10000 && g_ram[at] == 0xF0 && !(g_ram[at + 1] & 1))
+        g_ram[at] = 0xF1;
+}
+
 static void Plank(void)
 {
     static const uint8 kNowhere[4] = {0xFE, 0xFE, 0xFF, 0xFF};
@@ -272,6 +295,8 @@ static void Plank(void)
 void TerraSkipPoll(void)
 {
     Plank();
+    if (TerraSeedActive())
+        Ledge();
     if (TerraSeedActive() && TerraInvCount(ITEM_LEAVES) > 0 && !TerraFlag(FLAG_YOMI))
         TerraSetFlag(FLAG_YOMI, true);
     /* Storkolm: with the Portrait Meilin says goodbye at the end of the village,

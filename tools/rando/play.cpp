@@ -93,6 +93,7 @@ int main(int argc, char **argv)
             } else if (word == "skip") {
                 in >> word;
                 now.open_towers |= word == "towers";
+                now.airfields_wait |= word == "airfields";
             } else if (word == "portal") {
                 in >> a >> b;
                 now.portal = b << 8 | a;

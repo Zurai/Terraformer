@@ -265,7 +265,9 @@ void TerraWideBeginDraw(void)
         plane[1] = Find(1, &s_plane[1]);
         const int main = plane[0] && s_plane[0].map == (uint32)Word(0x832) ? 0 : 1;
         const Plane *p = &s_plane[main];
-        if (plane[main] && p->map == (uint32)Word(0x832) && p->x >= 0 && p->y >= 0) {
+        /* The records and other screens of their own draw over the room, whose maps are still
+         * in the RAM: then hardly a tile is as there. */
+        if (plane[main] && p->map == (uint32)Word(0x832) && p->x >= 0 && p->y >= 0 && p->same * 4 >= p->seen) {
             s_scene = ROOM;
             Sides(p->x, &left, &right);
         }

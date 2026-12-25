@@ -47,6 +47,7 @@ typedef struct TerraRandoSettings {
     bool shuffle_gifts, shuffle_magirocks;
     bool growth_checks;     /* places that only a grown town has; off: they are none of the seed */
     bool town_quest_items;  /* what people in towns hand out and want (terra_town.h) */
+    bool airfields_need_plans;  /* no airfield before the Airfield Plans are found */
     bool towns_fully_grown; /* they are as soon as the humans are back */
     bool loire_needs_vote;  /* Loire is at its largest right after the election */
     bool shopsanity;        /* every weapon and armor for sale is a place of the seed */
@@ -130,6 +131,7 @@ typedef struct TerraRandoNow {
     bool (*shuffled)(int item);     /* quest items: one of the seed, not where the game has it */
     bool diligent;          /* for tests: what Ark can do for the towns he has done */
     unsigned (*gate)(int map);      /* the seed's gates, bit n for revival n; ~0u or NULL: the generator's */
+    bool airfields_wait;    /* they are there only with the Airfield Plans */
 } TerraRandoNow;
 
 typedef struct TerraRandoCheck {

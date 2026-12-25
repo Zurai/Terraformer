@@ -18,6 +18,8 @@
 #define SHELF 0xAA   /* shallow sea around the continents (light) */
 #define CAVE  0x65   /* cave mouth, the tile of the portal in South America */
 #define JETTY 0x89   /* the ship only halts in front of $88-$8F ($80:C495) */
+#define JETTY_SNOW 0x8A   /* one of these that no map has: ours, SnowJetty() */
+#define SNOW  0x02
 #define SHORE 0xBB   /* coast the ship can lie at; it sails on $A0-$BF */
 
 static uint8 s_mask[WORLD_TILES];      /* continent 0-5 per tile */
@@ -404,6 +406,15 @@ static bool TownHidden(int i)
     return (s_hidden & TerraSeedGate(kTown[i].map)) != 0;
 }
 
+/* $2800: the four 8x8 pictures of each tile of the world. The game's jetty has grass around
+ * it; ours for Greenland is snow and the half of the jetty that has no grass, twice. */
+static void SnowJetty(void)
+{
+    static const uint8 kJetty[4] = {0x03, 0x03, 0x68, 0x69}, kSnow[4] = {4, 4, 4, 4}, kOurs[4] = {4, 4, 0x69, 0x69};
+    if (!memcmp(g_ram + 0x2800 + JETTY * 4, kJetty, 4) && !memcmp(g_ram + 0x2800 + JETTY_SNOW * 4, kSnow, 4))
+        memcpy(g_ram + 0x2800 + JETTY_SNOW * 4, kOurs, 4);
+}
+
 static void Rebuild(void)
 {
     if (!s_ready)
@@ -416,7 +427,7 @@ static void Rebuild(void)
     for (int i = 0; i < s_dock_count; i++) {
         const TerraDock *d = &s_dock[i];
         uint8 *sea = &s_original[Tile(d->x, d->north ? d->y - 1 : d->y + 1)];
-        s_original[Tile(d->x, d->y)] = JETTY;
+        s_original[Tile(d->x, d->y)] = s_rom[Tile(d->x, d->y)] == SNOW ? JETTY_SNOW : JETTY;
         if (*sea < 0xA0 || *sea > 0xBF)
             *sea = SHORE;
     }
@@ -625,8 +636,10 @@ static void MinimapPoll(void)
 
 void TerraWorldPoll(int map)
 {
-    if ((map == 2 || map == 5) && s_ready)
+    if ((map == 2 || map == 5) && s_ready) {
+        SnowJetty();
         MinimapPoll();
+    }
     static int at = -1;
     static unsigned sunk;
     int near = -1;

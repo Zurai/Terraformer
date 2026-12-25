@@ -59,6 +59,7 @@
  *
  *   skip dryvale            enough Starstones in the pack open the airship,
  *                           nobody holds them up
+ *   skip airfields          none is there before the Airfield Plans are found
  *   skip intro              no chapter card and no talk with Elle at the start
  *   skip towers             every tower is open, not one after the other
  *   skip crysta             open the start of the game, and no remarks on rooms
@@ -144,6 +145,7 @@ int TerraSeedTowns(void);
 /* How the land is split into continents (TerraRandoWorld); 0: as before the "world" line. */
 int TerraSeedWorld(void);
 bool TerraSeedSkipDryvale(void);
+bool TerraSeedAirfieldsWait(void);
 bool TerraSeedStrongRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives
  * (its address, 0 past the end). */

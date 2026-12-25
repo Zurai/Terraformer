@@ -72,6 +72,8 @@ void TerraStoryInstall(void);
 /* Text box of the next chest that gives gems: "Ark obtained <name>!".
  * NULL: the vanilla text with the number of gems. */
 void TerraStoryChestText(const char *name);
+/* Ark has as many of it as he can carry: the chest gives 0 gems and stays open. */
+void TerraStoryChestFull(const char *name);
 /* The same for the next Magirock crystal; NULL: "a Magirock". */
 void TerraStoryRockText(const char *name);
 /* A text as the "text" lines of a seed have it -> the game's code with its end

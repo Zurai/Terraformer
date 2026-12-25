@@ -439,13 +439,18 @@ static void GrowPoll(void)
 
 /* Nirlake burns to the ground, but not before Ark has what is in it. The game
  * raises these flags again at every change of maps. */
+static bool NirlakeHolds(void)
+{
+    uint16 item;
+    return TerraSeedTowns() != TERRA_TOWNS_FULL && TerraSeedChest(0x011, &item) && !TerraFlag(0x500 + 0x011) &&
+           !TerraSeedExcluded('c', 0x011);
+}
+
 static void NirlakeWaits(void)
 {
     static const int kBurns[] = {0x0EB, 0x3B6, 0x413, 0x0EC, 0x414};
     static bool told;
-    uint16 item;
-    if (TerraSeedTowns() == TERRA_TOWNS_FULL || !TerraSeedChest(0x011, &item) || TerraFlag(0x500 + 0x011) ||
-        TerraSeedExcluded('c', 0x011))
+    if (!NirlakeHolds())
         return;
     for (int i = 0; i < 5; i++)
         if (TerraFlag(kBurns[i])) {
@@ -575,14 +580,15 @@ uint32_t TerraTownGiftSite(uint32_t site)
  * for the world map, a good way off. Ours lets it grow at once: away from the
  * town right away, in it once Ark may walk again, and then he comes into the
  * grown town again from the world map. Nirlake waits until Ark is outside, as in
- * the game: he has just handed over a letter and stands among the people. The
- * fire of Nirlake keeps its own way. */
+ * the game: he has just handed over a letter and stands among the people. So does its
+ * fire: the game also wants the last save to be anywhere but in its inn. */
 static const struct { const char *town; int need[10], sets[3]; bool outside; } kStage[] = {
     {"Loire", {0x081}, {0x406, 0x078}},
     {"Loire", {0x20F, 0x0D9, 0x0DC, 0x0E3, 0x2A5}, {0x407, 0x2BD, 0x079}},
     {"Litz", {0x20E, 0x0B6, 0x09D}, {0x415}},
     {"Freedom", {0x09B, 0x209, 0x09C}, {0x404}},
     {"Freedom", {0x20F, 0x22A, 0x0B5}, {0x405}},
+    {"Nirlake", {0x0EA, 0x207}, {0x0EB, 0x3B6, 0x413}, true},
     {"Nirlake", {0x20F, 0x210, 0x211, 0x212, 0x213, 0x214, 0x215, 0x216, 0x217, 0x218}, {0x0EC, 0x414}, true},
     {"Suncoast", {0x20F, 0x20D, 0x20B, 0x250, 0x251, 0x252}, {0x416}},
 };
@@ -653,6 +659,8 @@ static void GrowNow(void)
         for (int k = 0; k < 10 && kStage[i].need[k] && due; k++)
             due = TerraFlag(kStage[i].need[k]);
         if (!due)
+            continue;
+        if (sets[0] == 0x0EB && NirlakeHolds())
             continue;
         const bool here = !strcmp(TerraPlaceAreaOf(map), kStage[i].town);
         if (here && (kStage[i].outside || TerraBoxFreeFrames() < FREE_FRAMES))
