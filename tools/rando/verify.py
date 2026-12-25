@@ -794,7 +794,8 @@ def in_reach(overworld, seed, far, have):
             return below and needs(SURFACE, above) <= have
         if not any(map(door, (p.door, *p.also))) or not p.need <= have | keys:
             return False
-        return rich if p.kind == "shop" else armed or p.door in PEACE or (p.kind, p.key) in SHORE
+        return rich if p.kind == "shop" else armed or p.door in PEACE or (p.kind, p.key) in SHORE or \
+            (p.kind, p.key) == ("gift", GOBLET)
     return inside
 
 
