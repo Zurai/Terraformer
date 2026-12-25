@@ -81,6 +81,16 @@ static const struct { uint8 item; const char *name; } kShort[] = {
 _Static_assert(FIRST_ID + OURS <= 0x30, "item $30 exists");
 _Static_assert(MORE_FIRST + SHORT <= MORE_LAST + 1, "unused items for the short names");
 
+/* "Sorry, I have nothing here" ($92:A438) opens a box of its own. A shop that has
+ * just sold its last ware still has one open, and the game does not get rid of
+ * both again: then the words go into the open box, like all others of the shop. */
+#define SOLD_OUT       0x92A438u
+#define BOX_CORNER     0x1D502u     /* the text layer where the shop's box begins */
+static const uint8 kSoldOut[2][7] = {
+    {0xC4, 0x01, 0xC2, 0x02, 0x17, 0x1C, 0x04},     /* open a box */
+    {0xC0, 0xC8, 0x00, 0xC8, 0x00, 0xC8, 0x00},     /* clear the open one */
+};
+
 /* The game has room for eight: 16 tiles each from tile $C0 on. Behind that
  * come pictures that some maps need, but the last three places are free in
  * every map with a shop. */
@@ -391,6 +401,7 @@ void TerraShopInit(void)
     }
     memcpy(s_wares, rom, sizeof s_wares);
     *RomPtr(MAGE_TALKS) = TerraSeedShopCount() ? 0x80 : 0xD0;       /* BRA, BNE */
+    memcpy(RomPtr(SOLD_OUT), kSoldOut[0], sizeof kSoldOut[0]);
     *RomPtr(LETTERS) = TerraSeedShopCount() ? LETTERS_OURS : 8;
     if (TerraSeedShopCount())
         NameOurs();
@@ -491,6 +502,8 @@ uint32 TerraShopCursor(CpuState *cpu, uint32 pc24)
 uint32 TerraShopFirst(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
+    const bool open = TerraSeedShopCount() && g_ram[BOX_CORNER] == 0x10 && g_ram[BOX_CORNER + 1] == 0x20;
+    memcpy(RomPtr(SOLD_OUT), kSoldOut[open], sizeof kSoldOut[0]);
     return ForSale(cpu, 0x92E738u, 0x92E72Fu);
 }
 

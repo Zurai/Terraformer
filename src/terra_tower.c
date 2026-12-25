@@ -574,6 +574,13 @@ void TerraGiveItemSilent(const char *from, uint16_t item)
     s_silent = false;
 }
 
+void TerraDevItemGive(uint16_t item)
+{
+    s_silent = true;
+    TerraDevItemSet(item, true);
+    s_silent = false;
+}
+
 void TerraGiveItem(const char *from, uint16_t item)
 {
     char msg[96];

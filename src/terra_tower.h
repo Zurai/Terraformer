@@ -74,6 +74,8 @@ typedef enum TerraDevState {
 TerraDevState TerraDevItemState(uint16_t item);
 /* Ticks or unticks one of those. */
 void TerraDevItemSet(uint16_t item, bool on);
+/* The same without a word on the screen. */
+void TerraDevItemGive(uint16_t item);
 
 /* The seed changes the tower ends. */
 bool TerraTowerActive(void);
