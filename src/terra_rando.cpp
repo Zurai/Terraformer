@@ -222,6 +222,9 @@ const struct { int item; Need need; int site, door; const char *name; Need home;
     {kSpeedShoes, NEED_SHOES, 0, 708, "", 0},
 };
 
+/* The goblet stands in the temple; the enemies are in the dungeon behind it. */
+const int kGoblet = 0xD7CB16;
+
 /* "starstones": the COP 60 that gives one, and what it takes to get there. The
  * goblet's is one of ours (terra_star.c), the game has a vision there. */
 const struct { int site, door; const char *name; Need need; bool ours; } kStar[] = {
@@ -229,7 +232,7 @@ const struct { int site, door; const char *name; Need need; bool ours; } kStar[]
     {0xD3AB78, kNeotokio, "Neotokio Sewers - girl with the lion", NEED_SEWERKEY, false},
     {0xD78045, 634, "Desert - skeleton", 0, false},
     {0xD78B7B, 521, "Airsrock - man at the top", NEED_CLAWS, false},
-    {0xD7CB16, kAstarica, "Astarica - goblet", 0, true},
+    {kGoblet, kAstarica, "Astarica - goblet", 0, true},
 };
 
 /* "time_bombs": where the game hands out the seven in the airship. Nothing
@@ -1784,7 +1787,7 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
                     if (p.key == t.key && p.kind == (t.kind == 'e' ? kEvent : kGift))
                         know(&p, t.door, t.need);
             /* Somebody may want to see an item in Ark's hand, and that takes the box. */
-            p.calm = p.kind != kShopWare && (p.shore || kPeaceful.count(p.door)) && !(p.need & ~kAlive);
+            p.calm = p.kind != kShopWare && (p.shore || kPeaceful.count(p.door) || (p.kind == kGift && p.key == kGoblet)) && !(p.need & ~kAlive);
             if (kGate.count(p.shore))
                 p.shore = 0;
         }
@@ -3301,7 +3304,7 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
                 c.state = TERRA_CHECK_SHUT;
                 c.hint = "Behind a fight, and Ark has no weapon";
             } else if (c.state == TERRA_CHECK_OPEN &&
-                       (p.region == kRegionUnder || (p.region == kRegionSurface && kEnemies.count(p.door)))) {
+                       (p.region == kRegionUnder || (p.region == kRegionSurface && kEnemies.count(p.door) && !(p.kind == kGift && p.key == kGoblet)))) {
                 c.state = TERRA_CHECK_RISKY;
                 c.hint = "Check might need a weapon, but is reachable (Not considered in logic yet)";
             }
