@@ -1,7 +1,7 @@
 runs: continue
 
 ## Game
-- Setting foot in Storkolm is enough for the King in Loire Castle, the upper house there is no longer part of it
+- Setting foot in Storkolm with the Dog Whistle in the pack is enough for the King in Loire Castle, the upper house there is no longer part of it
 
 ## Menus and trackers
 - Location tracker and map: places that might need a weapon are violet while Ark has none, and always in the list. They are reachable, but at your own risk

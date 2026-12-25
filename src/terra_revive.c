@@ -50,6 +50,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define FLAG_FEAST        0x3E0   /* and to the eating contest in Loire Castle */
 #define FLAG_STORKOLM     0x3E1   /* Ark was in Storkolm */
 #define ITEM_PORTRAIT     0x3B
+#define ITEM_DOG_WHISTLE  0x43
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
 /* 0x3E3, 0x3E5, 0x3E6: terra_star.c; 0x3E7: terra_quest.c; from 0x3E8 on: terra_run.c */
@@ -137,13 +138,13 @@ static const ScriptPatch kPatch[] = {
     {0x948005, 6, {0x02, 0x47, 0x5F, 0x10, 0x72, 0x00}, {0x02, 0x48, FLAG_WORD(FLAG_ALWAYS, 1), 0xEA, 0xEA}},
     {0x94843E, 6, {0x02, 0x47, 0x65, 0x10, 0x48, 0x01}, {0x02, 0x48, FLAG_WORD(FLAG_ALWAYS, 1), 0xEA, 0xEA}},
     {0x94845C, 6, {0x02, 0x47, 0x65, 0x10, 0x48, 0x81}, {0x02, 0x48, FLAG_WORD(FLAG_ALWAYS, 1), 0xEA, 0xEA}},
-    /* Storkolm, upper house: being there is enough, the Portrait is for the King
-     * alone. Our flag in place of $148 (CastlePoll), and no words of Meilin, who
-     * is not there. */
+    /* Storkolm, upper house: the Portrait is for the King alone, and CastlePoll says
+     * when Storkolm counts. So nothing happens here, and no words of Meilin, who is
+     * not there. */
     {0x9185D9, 24, {0x02, 0x48, 0x48, 0x81, 0x02, 0xBC, 0x02, 0x57, 0x3B, 0xE5, 0x85, 0x6B,
                     0x02, 0x07, 0x48, 0x81, 0x02, 0x1B, 0xF2, 0x85, 0x02, 0x1F, 0x02, 0xA7},
      {0x02, 0x48, FLAG_WORD(FLAG_STORKOLM, 1), 0x02, 0xBC, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,
-      0x02, 0x07, FLAG_WORD(FLAG_STORKOLM, 1), 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0x02, 0xA7}},
+      0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0x02, 0xA7}},
     /* Mermaid Tower: the ship is Ark's own and waits, so nothing holds him
      * back, and the way is always to the sea and not into the captain's story. The
      * captain in Liotto's harbour has no ship to give; he looks at the monster. */
@@ -461,15 +462,16 @@ static void LouranPoll(int map, int prev)
         SetIf(0x132, true);     /* as after the inn; no scene in its room */
 }
 
-/* The King hears Ark out ($148) once he set foot in Storkolm and has the Portrait, in
- * whichever order. Later the castle is one hall with an eating contest; that
- * waits until nothing is left to find there. */
+/* The King hears Ark out ($148) once he was in Storkolm with the Dog Whistle and has the
+ * Portrait, in whichever order: only with the whistle can Storkolm be searched. Later the
+ * castle is one hall with an eating contest; that waits until nothing is left to find there. */
 static void CastlePoll(void)
 {
     const bool empty = ChestDone(0x0B) && RockDone(0x59) && RockDone(0x5A);
     const int map = TerraMapsCurrent();
     const bool was_there = TerraFlag(FLAG_STORKOLM);
-    const bool there = was_there || (map >= MAP_STORKOLM && map <= MAP_STORKOLM_LAST), portrait = TerraInvCount(ITEM_PORTRAIT) > 0;
+    const bool there = was_there || (map >= MAP_STORKOLM && map <= MAP_STORKOLM_LAST && TerraInvCount(ITEM_DOG_WHISTLE) > 0);
+    const bool portrait = TerraInvCount(ITEM_PORTRAIT) > 0;
     SetIf(FLAG_STORKOLM, there);
     if (there && !was_there && !portrait)
         TerraMsgHint("The King in Loire Castle still wants the Portrait", 6000);
