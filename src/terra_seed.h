@@ -35,6 +35,8 @@
  *                           what a shop sells (terra_shop.h)
  *   shop  <n> <item> <gems> <Magirocks>
  *                           the nth ware of all lists is a place, sold once
+ *   gone  <n>               it is not for sale
+ *   rings free              rings and pins that are no places cost no Magirocks
  *   portal <x> <y>          where the portal comes out on the overworld
  *                           (tile); default: the cave in South America
  *   dock <x> <y> <north>    a jetty for the ship at this overworld tile; the
@@ -203,6 +205,8 @@ typedef struct TerraShopPlace {
 /* NULL: that ware is no place of the seed. */
 const TerraShopPlace *TerraSeedShop(int n);
 int TerraSeedShopCount(void);
+bool TerraSeedWareGone(int n);
+bool TerraSeedRingsFree(void);
 #define TERRA_MAX_TEXTS 64
 int TerraSeedTextCount(void);
 const char *TerraSeedText(int i, uint32_t *addr);

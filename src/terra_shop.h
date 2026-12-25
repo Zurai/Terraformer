@@ -22,6 +22,8 @@ extern "C" {
  * list, and in those that stand there once the town has grown. So the lists are
  * written when Ark is in the shop's map.
  *
+ * "gone <n>" takes a ware out of its list for good.
+ *
  * What is no item of the game (a continent, the ship) or has too long a name is shown as one of the
  * ids $1B-$2E, which the game has no use for; we give them name and
  * icon (terra_icon.h).

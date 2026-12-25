@@ -46,6 +46,8 @@ static TerraWare s_ware[TERRA_MAX_WARES];
 static int s_ware_count;
 static TerraShopPlace s_shop[TERRA_MAX_SHOPS];
 static uint8 s_shop_has[TERRA_MAX_SHOPS];
+static uint8 s_gone[TERRA_MAX_SHOPS];
+static bool s_rings_free;
 static int s_shop_count;
 static int s_portal_x, s_portal_y;
 static bool s_has_portal;
@@ -93,6 +95,8 @@ static void ReadSeedFile(void)
     memset(s_rock_has, 0, sizeof s_rock_has);
     s_ware_count = s_shop_count = 0;
     memset(s_shop_has, 0, sizeof s_shop_has);
+    memset(s_gone, 0, sizeof s_gone);
+    s_rings_free = false;
     s_has_portal = false;
     s_dock_count = 0;
     s_text_count = 0;
@@ -276,6 +280,16 @@ static void ReadSeedFile(void)
             s_shop_count += !s_shop_has[a];
             s_shop_has[a] = 1;
             s_shop[a] = (TerraShopPlace){(uint16)b, (int)price, (int)rocks};
+        } else if (Keyword(&p, "gone")) {
+            if (sscanf(p, "%x", &a) != 1 || !a || a >= TERRA_MAX_SHOPS) {
+                fprintf(stderr, "terra: %s:%d: bad gone line\n", path, lineno);
+                continue;
+            }
+            s_gone[a] = 1;
+        } else if (Keyword(&p, "rings")) {
+            char what[8] = "";
+            sscanf(p, "%7s", what);
+            s_rings_free = strcmp(what, "free") == 0;
         } else if (Keyword(&p, "portal")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF || b > 0xFE) {
                 fprintf(stderr, "terra: %s:%d: bad portal line\n", path, lineno);
@@ -633,6 +647,16 @@ const TerraShopPlace *TerraSeedShop(int n)
 int TerraSeedShopCount(void)
 {
     return s_shop_count;
+}
+
+bool TerraSeedWareGone(int n)
+{
+    return n >= 1 && n < TERRA_MAX_SHOPS && s_gone[n];
+}
+
+bool TerraSeedRingsFree(void)
+{
+    return s_rings_free;
 }
 
 int TerraSeedTextCount(void)
