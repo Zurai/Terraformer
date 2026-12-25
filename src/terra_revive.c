@@ -219,6 +219,18 @@ static const ScriptPatch kPatch[] = {
 };
 #define PATCHES (int)(sizeof kPatch / sizeof kPatch[0])
 
+/* Plants and animals: COP 75 names the flag from which on they only say "......" to Ark,
+ * for all of them that the humans are back. Without a flag they go on speaking, and who
+ * has something for him (the Ra Tree's spirit, the Snowgrass, the King of Birds) gives it. */
+static const uint32 kSpeaker[] = {
+    0x90A7C3, 0x90B1AF, 0x90B291, 0x90BA10, 0x90BB0C, 0x90DEE5, 0x90DF3D, 0x90DF90,
+    0x968190, 0x968310, 0x9686F0, 0x96890F, 0x968A97, 0x968BD1, 0x968C88, 0x968D52,
+    0x988007, 0x98818C, 0x988352, 0x98854F, 0x988630, 0x988720, 0x9887F7, 0x98892D,
+    0x988AB5, 0x988C34, 0x988DA2, 0x988E3C, 0x988EAB, 0x989448, 0x98A77D, 0x98A8A3,
+    0x98A938, 0x98A987, 0x98AAA7, 0x98ACD9, 0x98AF64, 0x98B19D, 0x98B220, 0x98B50F,
+};
+static const uint8 kSilent[] = {0x02, 0x75, 0x61, 0x01, 0x00, 0x00}, kSpeaks[] = {0x02, 0x75, 0x00, 0x00, 0x00, 0x00};
+
 /* In front of the talk of a gull that flies between two places: humans and wind, the choice
  * of all places; no wind, no flight; else on with the talk. Unused bytes. */
 #define GULL_CODE    0x98E3C0u
@@ -246,6 +258,14 @@ static bool PatchAll(bool on)
                 fflush(stderr);
                 return false;
             }
+    for (unsigned i = 0; on && i < sizeof kSpeaker / sizeof kSpeaker[0]; i++)
+        if (memcmp(RomPtr(kSpeaker[i]), kSilent, sizeof kSilent) != 0) {
+            fprintf(stderr, "[terra] revivals: unexpected bytes at $%06X, left alone\n", (unsigned)kSpeaker[i]);
+            fflush(stderr);
+            return false;
+        }
+    for (unsigned i = 0; i < sizeof kSpeaker / sizeof kSpeaker[0]; i++)
+        memcpy(RomPtr(kSpeaker[i]), on ? kSpeaks : kSilent, sizeof kSpeaks);
     if (on) {
         GullCode();
         TerraBoxWindCode();
@@ -499,6 +519,10 @@ static void LuminaPoll(int map, int prev)
     const bool done = TerraReviveDone(PLANTS), empty = done && TreeEmpty();
     SetIf(FLAG_LUMINA_72, empty && TerraFlag(0x160));
     SetIf(FLAG_LUMINA_71, empty && TerraFlag(0x15E));
+    /* The vine in Guiana, the way between South and North America: with the plants, not only
+     * once the Ra Tree's spirit has been spoken to. */
+    if (TerraFlag(0x15E))
+        SetIf(0x293, true);
     if (map == MAP_LUMINA && prev == MAP_OVERWORLD && done && !empty)
         TerraMsgHint("The Ra Tree still has items", 4000);
 }

@@ -715,11 +715,11 @@ def travel(overworld, seed, at, have):
     there = frozenset({0} | {c & 7 for c in CONTINENTS if c in have})
     plane = PLANE in have and ("airfields" not in seed.skip or PLANS in have)
     bridge = HUMANS in have and LOGS <= have
-    key = at, there, SHIP in have, HUMANS in have, plane, bridge
+    key = at, there, SHIP in have, HUMANS in have, plane, bridge, PLANTS in have
     if key not in REACHED:
         dry = overworld.continent[at[1] * 256 + at[0]] in there
         docks = (seed.docks | ({(*at, False)} if at == mu_sea(seed) else set())) if SHIP in have else set()
-        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, plane, bridge) if dry else set()
+        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, plane, bridge, PLANTS in have) if dry else set()
     return REACHED[key]
 
 
@@ -768,7 +768,7 @@ def in_reach(overworld, seed, far, have):
         if not far:
             return lambda p: here(p) or needs(p.region, above) <= have and \
                 (p.region != UNDERWORLD or p.need is None or p.need <= have)
-        seen = travel(overworld, seed, at, have - {HUMANS, PLANE})
+        seen = travel(overworld, seed, at, have - {HUMANS, PLANE, PLANTS})
         below = CAVE_DOOR in seen
         return lambda p: here(p) or (below and needs(p.region, above) <= have and
                                      (p.region != UNDERWORLD or p.need is None or p.need <= have)) or \

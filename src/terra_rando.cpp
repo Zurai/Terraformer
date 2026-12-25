@@ -109,6 +109,10 @@ const int kGumin = 722, kLogChest = 0x0F2, kBridge = 120, kBridgeRock = 0x55;
 const int kEastBank = 843;
 /* Once it stands it is a way from one bank to the other: the tiles beside it. */
 const int kBankEast = 107 << 8 | 195, kBankWest = 107 << 8 | 191;
+/* Guiana (map 520), between the Americas: with the plants a vine leads up its east
+ * wall (terra_revive.c), and in the west Ark jumps up and down the ledges.
+ * The tiles in front of its two entrances. */
+const int kGuianaEast = 132 << 8 | 205, kGuianaWest = 132 << 8 | 202;
 /* "town_quest_items": what makes towns grow, see kTownGift. The Tin Sheet lies in
  * a chest, the Crystal is for sale. */
 const int kTinSheet = 0x5C, kSardines = 0x56, kWine = 0x51, kClothes = 0x4E, kPainting = 0x4F;
@@ -1107,8 +1111,10 @@ const int kTowerSea = 159 << 8 | 253;
 /* Tiles Ark gets to with these continents (bit n = continent n), with the
  * ship also by sea, with the humans through the passes, with the airplane from
  * one airfield to the others, with the humans and all logs over the bridge at
- * Colorado, which is built from the east. */
-std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, bool plane = false, bool bridge = false)
+ * Colorado, which is built from the east, with the plants through Guiana
+ * between South and North America. */
+std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, bool plane = false, bool bridge = false,
+                        bool vine = false)
 {
     std::vector<char> in(0x10000, 0), dock(0x10000, 0), pass(0x10000, 0), runway(0x10000, 0);
     if (plane)
@@ -1147,6 +1153,8 @@ std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, b
         }
         if (bridge && t == kBankEast)
             go(kBankWest);
+        if (vine && (t == kGuianaEast || t == kGuianaWest))
+            go(kGuianaEast + kGuianaWest - t);
         if (plane && runway[t]) {
             plane = false;
             for (const auto &r : kRunway)
@@ -1174,8 +1182,11 @@ bool ReachDoor(const std::vector<char> &in, int map)
 /* What of the world Ark has: continents (bit n = continent n) and how he moves. */
 struct Way {
     unsigned up;
-    bool ship, portal, humans, plane, bridge;
-    unsigned Key() const { return up | ship | portal << 6 | humans << 7 | plane << 8 | bridge << 9; }
+    bool ship, portal, humans, plane, bridge, vine;
+    unsigned Key() const
+    {
+        return up | ship | portal << 6 | humans << 7 | plane << 8 | bridge << 9 | vine << 10;
+    }
 };
 
 /* Tiles Ark gets to from the place where the game began (-1: the Underworld), and
@@ -1187,7 +1198,7 @@ bool Travel(int start, int portal, const Way &way, std::vector<char> *in)
         const int c = s_world.continent[tile];
         if (c && !(way.up >> c & 1))
             return;
-        const std::vector<char> more = Reach(tile, way.up, way.ship, way.humans, way.plane, way.bridge);
+        const std::vector<char> more = Reach(tile, way.up, way.ship, way.humans, way.plane, way.bridge, way.vine);
         for (size_t t = 0; t < more.size(); t++)
             (*in)[t] |= more[t];
     };
@@ -1470,7 +1481,7 @@ void ToMu(Setup *su)
 bool HasCoast(const Start &s, bool revivals, bool quest = false)
 {
     const unsigned up = revivals ? 0x3E : 1u << s.region | 1u << 2;
-    return Reach(Outside(s), up, true, revivals, revivals, quest)[kCaveDoor] != 0;
+    return Reach(Outside(s), up, true, revivals, revivals, quest, revivals)[kCaveDoor] != 0;
 }
 
 Setup MakeSetup(const TerraRandoSettings &settings, const std::string &key,
@@ -2089,7 +2100,7 @@ struct Bag {
     {
         return {up, ship, portal, (have & NEED_HUMANS) != 0,
                 (have & NEED_PLANE) && (!airfields_wait || (have & NEED_PLANS)),
-                (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS};
+                (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS, (have & NEED_PLANTS) != 0};
     }
 };
 
@@ -3218,7 +3229,7 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     static unsigned long long known = ~0ull;
     const Way way = {up, now->has(kShip), now->has(kPortal), (have & NEED_HUMANS) != 0,
                      (have & NEED_PLANE) && (!now->airfields_wait || (have & NEED_PLANS)),
-                     (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS};
+                     (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS, (have & NEED_PLANTS) != 0};
     const unsigned long long state = (unsigned long long)s_world_version << 60 |
                                      (unsigned long long)(now->start + 1) << 40 |
                                      (unsigned long long)(now->portal + 1) << 20 | way.Key();
