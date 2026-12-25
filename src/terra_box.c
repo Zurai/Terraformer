@@ -18,6 +18,7 @@
 #define TOWER_CODE  0x97F540u     /* TOWER_SIZE bytes each, towers 1-5 */
 #define TOWER_SIZE  34u
 #define HOLD_CODE   0x97FFB0u     /* unused bytes behind terra_skip.c's, up to the end of the bank */
+#define WIND_CODE   0x97F7D0u     /* unused bytes behind terra_tower.c's */
 #define TOWER_TEXT  TERRA_BOX_TOWER_TEXT
 #define SAY_TEXT    0x97F690u
 #define TOWER_ROOM  (int)(SAY_TEXT - TOWER_TEXT)
@@ -147,6 +148,21 @@ void TerraBoxTowerCode(int tower, const unsigned char *jump, unsigned char *out_
     out_jml[1] = (uint8)at;
     out_jml[2] = (uint8)(at >> 8);
     out_jml[3] = (uint8)(at >> 16);
+}
+
+void TerraBoxWindCode(void)
+{
+    static const uint8 kCode[] = {
+        0x22, (uint8)HOLD_CODE, (uint8)(HOLD_CODE >> 8), (uint8)(HOLD_CODE >> 16),
+        0x02, 0xC1, 0x5A, 0x00,
+        0x02, 0x1B, (uint8)TOWER_TEXT, (uint8)(TOWER_TEXT >> 8), 0x02, 0x1F,
+        0xDA, 0xAE, 0xEA, 0x0D, 0xA9, 0x01, 0x00, 0x9F, 0x20, 0x10, 0x7F, 0xFA,    /* the pose ends */
+        0x02, 0xC1, 0x0A, 0x00,
+        0x02, 0x29, 0x50, 0xFF, 0x02, 0xA7, 0x6B,
+    };
+    _Static_assert(sizeof kCode <= 0x97F800u - WIND_CODE, "it ends before the game's own");
+    memcpy(RomPtr(HOLD_CODE), kHold, sizeof kHold);
+    memcpy(RomPtr(WIND_CODE), kCode, sizeof kCode);
 }
 
 static void Pop(void)

@@ -814,7 +814,7 @@ static bool AreaRow(size_t area, const char *name, int open, bool folded)
 {
     const float fs = ImGui::GetFontSize(), width = ImGui::GetContentRegionAvail().x, dent = std::floor(fs * 0.9f);
     char text[96];
-    std::snprintf(text, sizeof text, open || folded ? "%s (%d)" : "%s", name, open);
+    std::snprintf(text, sizeof text, open ? "%s (%d)" : "%s", name, open);
     ImGui::Dummy(ImVec2(1.0f, fs * 0.2f));
     const ImVec2 at = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text, nullptr, false, width - dent);
     ImGui::PushID(name);
@@ -837,19 +837,23 @@ static bool AreaRow(size_t area, const char *name, int open, bool folded)
     return click;
 }
 
-/* One area with what is shown of it. here: Ark is in it, then it always is. */
+/* One area with what is shown of it. here: Ark is in it, then it always is. Another one goes
+ * once nothing is left to do there, whatever of it is done, and comes back with the next
+ * thing that opens; with "Not in reach" on it stays. */
 static bool DrawArea(const std::string &area, int count, bool here)
 {
     const size_t n = (size_t)(std::find(Areas().begin(), Areas().end(), area) - Areas().begin());
     const bool known = n < Areas().size() && n < TRACK_AREAS;
     std::vector<int> rows;
     int reach = 0;
+    bool left = here || g_tracker.checks_shut;
     for (int i = 0; i < count; i++)
         if (area == TerraCheckAt(i)->area && ShownHere(*TerraCheckAt(i))) {
             rows.push_back(i);
+            left |= !TerraCheckAt(i)->done && !TerraCheckAt(i)->skipped;
             reach += TerraCheckAt(i)->state == TERRA_CHECK_OPEN && !TerraCheckAt(i)->skipped && !TerraCheckAt(i)->done;
         }
-    if (!here && (rows.empty() || !known || g_tracker.area_hidden[n]))
+    if (!here && (rows.empty() || !left || !known || g_tracker.area_hidden[n]))
         return false;
     const bool folded = known && (g_tracker.only_here ? !here && s_peek != area : g_tracker.area_folded[n]);
     bool changed = false;

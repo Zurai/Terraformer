@@ -823,6 +823,12 @@ void NewGamePage()
                      "anywhere. Who has them in the vanilla game gives something of the seed\n"
                      "instead, and so do Rich and Stoma, who pay for what they get. All of this\n"
                      "works in any order, also when the town has grown already.");
+    ImGui::BeginDisabled(!r->town_quest_items);
+    changed |= Check("Airfields need the plans", &r->airfields_need_plans,
+                     "The airfields appear once the Airfield Plans are found: the airplane alone\n"
+                     "goes nowhere.\n"
+                     "Off: they are there as soon as Ark has the airplane.");
+    ImGui::EndDisabled();
     changed |= Check("Towns are fully grown", &r->towns_fully_grown,
                      "Loire, Freedom, Litz, Nirlake and Suncoast are at their largest, with all\n"
                      "their shops, as soon as the humans are back.");
@@ -2273,7 +2279,8 @@ const struct { const char *name, *label; } kCodeLabel[] = {
     {"shuffle_quest_items", "Quest items"}, {"shuffle_gifts", "Gifts"}, {"shuffle_magirocks", "Magirocks"},
     {"progressive_weapons", "Progressive weapons"}, {"progressive_armor", "Progressive armor"},
     {"strong_weapons", "Strong weapons break rocks"}, {"growth_checks", "Checks of grown towns"},
-    {"town_quest_items", "Quest items of towns"}, {"towns_fully_grown", "Towns are fully grown"},
+    {"town_quest_items", "Quest items of towns"}, {"airfields_need_plans", "Airfields need the plans"},
+    {"towns_fully_grown", "Towns are fully grown"},
     {"loire_needs_vote", "Loire only needs a vote"}, {"shopsanity", "Weapons and armor in shops"},
     {"shop_rings", "Rings in shops"}, {"ring_magirocks", "Rings cost Magirocks"},
     {"rings_without_gems", "Magic shops take no gems"}, {"shop_prices", "Prices"},

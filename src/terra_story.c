@@ -439,7 +439,7 @@ static void ShortTexts(bool scenes)
 #define CHEST_TEXT_LOW   0xFF10u
 #define CHEST_TEXT_ROOM  0x48   /* $FF5A holds a stray byte */
 
-static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *name)
+static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *words, const char *name)
 {
     static const uint8 kOurs[3] = {CHEST_TEXT_BANK, CHEST_TEXT_LOW & 0xFF, CHEST_TEXT_LOW >> 8};
     static bool checked, usable;
@@ -463,7 +463,7 @@ static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *name)
     /* As the vanilla texts: window, "<Ark> obtained", colour, jingle. */
     char line[128];
     uint8 code[CHEST_TEXT_ROOM];
-    snprintf(line, sizeof line, "{C4 01 DA}{ark} obtained/{C6 04 CA 05 9F 1B}%s{C6 00}!", name);
+    snprintf(line, sizeof line, "{C4 01 DA}%s/{C6 04 CA 05 9F 1B}%s{C6 00}!", words, name);
     const int len = TextEncode(line, code, CHEST_TEXT_ROOM);
     if (len < 0 || len > CHEST_TEXT_ROOM)
         return;
@@ -474,13 +474,19 @@ static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *name)
 void TerraStoryChestText(const char *name)
 {
     static const uint8 kGems[3] = {0x92, 0x31, 0x81};
-    ItemText(CHEST_TEXT_PTR, kGems, name);
+    ItemText(CHEST_TEXT_PTR, kGems, "{ark} obtained", name);
+}
+
+void TerraStoryChestFull(const char *name)
+{
+    static const uint8 kGems[3] = {0x92, 0x31, 0x81};
+    ItemText(CHEST_TEXT_PTR, kGems, "No room for another", name);
 }
 
 void TerraStoryRockText(const char *name)
 {
     static const uint8 kMagirock[3] = {0x84, 0x83, 0xDE};
-    ItemText(ROCK_TEXT_PTR, kMagirock, name);
+    ItemText(ROCK_TEXT_PTR, kMagirock, "{ark} obtained", name);
 }
 
 /* ---- two chests instead of the sealed box ------------------------------ */
@@ -585,6 +591,8 @@ static void OpenHouse(void)
 /* Ark (or who is with him) comments on a room he sees for the first time.
  * Each of these scenes asks for its own flag and does nothing else that
  * lasts: with the flag set it never starts. */
+#define ITEM_DOG_WHISTLE 0x43
+#define MAP_STORKOLM     500
 static void RemarksSkip(void)
 {
     static const int kFlags[] = {
@@ -603,7 +611,7 @@ static void RemarksSkip(void)
         0x059,          /* Loire Castle: the three maids in the kitchen, $94:8F40 */
         0x05A, 0x060,   /* ... the suitors' queue: Ark is one of them, his turn has come, $94:84F3 */
         0x061, 0x062, 0x063, 0x0E8,     /* ... butler, Queen, Princess, King: he has seen them all, $94:A05D */
-        0x140, 0x19F,   /* Storkolm: the village; the wolves, who chase Ark out of it, $91:8A8B */
+        0x140,          /* Storkolm: the village */
         0x168,          /* Great Lakes Cavern: the shadow, $91:BB53 */
         0x16F, 0x1A9,   /* Neotokio Sewers: stench, scream, $93:A83D, $93:A68E */
         0x1AA, 0x170,   /* ... the lion; with $1A9 the door wants just its key. The chase, $93:A745, $93:A966 */
@@ -621,6 +629,11 @@ static void RemarksSkip(void)
     for (unsigned i = 0; i < sizeof kFlags / sizeof kFlags[0]; i++)
         if (!TerraFlag(kFlags[i]))
             TerraSetFlag(kFlags[i], true);
+    /* Storkolm: the wolves chase Ark out of it ($91:8A8B), unless he has the Dog Whistle or
+     * had it there before. Not while he stands in the village. */
+    const bool safe = TerraInvCount(ITEM_DOG_WHISTLE) > 0 || TerraFlag(0x3E1) || TerraFlag(0x186);
+    if (safe != TerraFlag(0x19F) && (safe || TerraMapsCurrent() != MAP_STORKOLM))
+        TerraSetFlag(0x19F, safe);
 }
 
 /* What follows by itself once something is done. Amanda in Nirlake heard what

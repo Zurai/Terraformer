@@ -92,7 +92,7 @@ KEY_HOME = {SPEED_SHOES: 708, ROCSPEAR: 327, SAPPHIRE: 470, OPAL: 470, RUBY: 470
 # The Dog Whistle lies behind what the Protect Bell opens, Air Herb and Magic
 # Anchor behind Servas, who wants the Engagement Ring.
 # Listed, but no version of the room has them, or nothing leads to the room.
-GHOST_CHESTS = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0FF, 0x0AF, 0x0B1, 0x0B3}
+GHOST_CHESTS = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0AF, 0x0B1, 0x0B3}
 GHOST_ROCKS = {0x1B}
 # Script gives that join them: site -> item, map, name
 KEY_GIFTS = {0xD7C2DD: (DEWDROP, 318, "Ra Tree - spring"), 0xD0A844: (CLAWS, 325, "Grecliff - nest"),
@@ -139,7 +139,7 @@ SAFE_GIFTS = {
 }
 
 # Entrances of the overworld that stay shut until this is revived: map behind.
-GATES = {PLANTS: {350, 418, 73}, BIRDS: {149, *range(1045, 1050)}, ANIMALS: {83, 370, 530, 73},
+GATES = {PLANTS: {350, 418, 73}, BIRDS: {149, *range(1045, 1050)}, ANIMALS: {370, 530, 73},
          HUMANS: {113, 115, 136, 140, 144, 156, 190, 843, 910, 937, 938, 939, 942, 956, 968, 1004,
                   1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293, 470}}
 # People, but no gate: no start by chance there without the humans.
@@ -658,6 +658,8 @@ def check_settings(seed, far, all_starts):
         assert not seed.start or not seed.start.inside or \
             not any(seed.start.owner in shut for shut in (*GATES.values(), PEOPLE)), "start in an empty town"
     assert [i for i in seed.have if i & GEMS] == ([GEMS | int(str(gems), 16)] if gems else []), "gems"
+    assert ("airfields" in seed.skip) == ("airfields_need_plans" in on) and \
+        ("airfields" not in seed.skip or "town_quest_items" in on), "airfields"
     assert ("towers" in seed.skip) == ("open_towers" in on), "towers"
     assert {"crysta", "intro"} - seed.skip == (set() if "skip_scenes" in on else {"crysta", "intro"}), "scenes"
     if "shuffle_world" in on:
@@ -702,11 +704,12 @@ def mu_sea(seed):
 
 def travel(overworld, seed, at, have):
     there = frozenset({0} | {c & 7 for c in CONTINENTS if c in have})
-    key = at, there, SHIP in have, HUMANS in have, PLANE in have
+    plane = PLANE in have and ("airfields" not in seed.skip or PLANS in have)
+    key = at, there, SHIP in have, HUMANS in have, plane
     if key not in REACHED:
         dry = overworld.continent[at[1] * 256 + at[0]] in there
         docks = (seed.docks | ({(*at, False)} if at == mu_sea(seed) else set())) if SHIP in have else set()
-        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, PLANE in have) if dry else set()
+        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, plane) if dry else set()
     return REACHED[key]
 
 
@@ -716,6 +719,8 @@ def town_items(seed):
     if "growth_checks" not in on or "shuffle_revivals" not in on:
         return set()
     items = {SHEET, SARDINES, PAINTING, MEAT} if "town_quest_items" in on else set()
+    if "airfields" in seed.skip:
+        items.add(PLANS)
     if seed.towns == "full":
         return items
     if items:

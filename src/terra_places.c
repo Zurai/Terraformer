@@ -277,6 +277,7 @@ static TerraPlaceName s_place[] = {
     {'g', 0xD1A5F1, "Sylvain Castle", "Serpent carving, the Topaz"},
     {'g', 0xD7F136, "Sylvain Castle", "Columbus, for the four jewels"},
     {'g', 0xD39F8F, "Mermaid Tower", "Nana"},
+    {'c', 0xFF, "Mermaid Tower", "Behind the Big Fish, chest"},
     {'g', 0xCC806F, "Mermaid Tower", "Mermaids at the entrance"},
     {'c', 0xCE, "Great Lakes", "First room, chest"},
     {'c', 0x98, "Great Lakes", "2nd waterfall, left chest"},

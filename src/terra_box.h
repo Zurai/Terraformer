@@ -27,6 +27,9 @@ void TerraBoxTowerText(const char *text);
 /* What he holds up there: an item of the game, an id of TerraShopPicture() or gems. */
 void TerraBoxTowerPicture(int item);
 
+/* The same at the end of the scene in the wind room ($98:9E8C, terra_revive.c), but Ark stays there. */
+void TerraBoxWindCode(void);
+
 void TerraBoxPoll(void);
 /* How many frames Ark has been free to walk: no text, no scene, no map change. */
 int TerraBoxFreeFrames(void);

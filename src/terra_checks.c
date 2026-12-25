@@ -222,6 +222,17 @@ const char *TerraChecksHere(void)
     return TerraPlaceWilds(TerraWorldContinentAt(x & 255, y & 255), x & 255);
 }
 
+/* Freedom's first shop sells the same in Litz and in Nirlake before its fire. While Ark is
+ * in one of them it stands there. */
+#define SHOP_SHARED 0x50        /* its first ware */
+static const char *SharedArea(void)
+{
+    const int map = TerraMapsCurrent();
+    const char *here = map > 5 ? TerraPlaceAreaOf(map) : "";
+    const bool sold = !strcmp(here, "Litz") || (!strcmp(here, "Nirlake") && !TerraFlag(0x0EB) && !TerraFlag(0x0EC));
+    return sold ? here : NULL;
+}
+
 void TerraChecksUpdate(void)
 {
     static TerraRandoCheck all[MAX_CHECKS];
@@ -237,7 +248,7 @@ void TerraChecksUpdate(void)
     int x, y;
     bool labtower;
     TerraRandoNow now = {Has, Flag, -1, -1, TerraSeedSkipTowers(), TerraSeedStars() > 0,
-                         TerraSeedTowns(), Shuffled, false, Gate};
+                         TerraSeedTowns(), Shuffled, false, Gate, TerraSeedAirfieldsWait()};
     if (start && start->out_map == 2)
         now.start = (start->out_y / 16) << 8 | (start->out_x / 16);
     if (TerraSeedPortal(&x, &y))
@@ -248,8 +259,10 @@ void TerraChecksUpdate(void)
     static TerraShopOnce ware[MAX_WARES];
     const int wares = TerraShopOnceWares(ware, MAX_WARES);
     /* in the order of the names */
+    const char *shared = SharedArea();
     for (int k = 0; k < kPlaceNames; k++) {
         const TerraPlaceName *p = &kPlaceName[k];
+        const int first = s_count;
         if (TerraSeedExcluded(p->kind, p->key))
             continue;
         for (int i = 0; i < n; i++)
@@ -264,11 +277,13 @@ void TerraChecksUpdate(void)
         if (p->kind != 's')
             continue;
         const int head = TerraPlaceHead(k);
-        if (k + 1 < kPlaceNames && TerraPlaceHead(k + 1) == head)
-            continue;           /* behind the last of the shop */
-        for (int i = 0; i < wares; i++)
-            if (ware[i].first == kPlaceName[head].key)
-                AddWare(&ware[i], all, n, head);
+        if (k + 1 == kPlaceNames || TerraPlaceHead(k + 1) != head)      /* behind the last of the shop */
+            for (int i = 0; i < wares; i++)
+                if (ware[i].first == kPlaceName[head].key)
+                    AddWare(&ware[i], all, n, head);
+        if (shared && kPlaceName[head].key == SHOP_SHARED)
+            for (int i = first; i < s_count; i++)
+                s_check[i].area = shared;
     }
 }
 

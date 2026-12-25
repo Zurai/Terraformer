@@ -68,6 +68,7 @@ static const Isle kIsle[2] = {
 /* The airplane is no item: it stands wherever there is an airfield. These are
  * the conditions $09 (Near East, Freedom) and $0F (Suncoast) of the tiles that
  * draw them, $DA:0000. */
+#define ITEM_PLANS     0x57
 #define AIRFIELDS_FLAG 0x409
 #define SUNCOAST_FLAG  0x40F
 
@@ -405,7 +406,14 @@ static void VehiclePoll(void)
 {
     if (Collected(TERRA_ITEM_SHIP) == 1 && !TerraFlag(SHIP_FLAG))
         TerraSetFlag(SHIP_FLAG, true);
-    if (Collected(TERRA_ITEM_PLANE) == 1 && !(TerraFlag(AIRFIELDS_FLAG) && TerraFlag(SUNCOAST_FLAG))) {
+    /* The setting wants the plans first. Will's own scene ($8C:CB65) opens the airfields, too. */
+    const bool wait = TerraSeedAirfieldsWait() && Collected(ITEM_PLANS) != 1 && !TerraInvCount(ITEM_PLANS);
+    if (wait) {
+        if (TerraFlag(AIRFIELDS_FLAG))
+            TerraSetFlag(AIRFIELDS_FLAG, false);
+        if (TerraFlag(SUNCOAST_FLAG))
+            TerraSetFlag(SUNCOAST_FLAG, false);
+    } else if (Collected(TERRA_ITEM_PLANE) == 1 && !(TerraFlag(AIRFIELDS_FLAG) && TerraFlag(SUNCOAST_FLAG))) {
         TerraSetFlag(AIRFIELDS_FLAG, true);
         TerraSetFlag(SUNCOAST_FLAG, true);
     }
@@ -545,24 +553,27 @@ static const char *TowerName(int n)
 }
 
 /* Shown by the script of the tower top while Ark holds the item up, before it is his. */
-static void TowerText(int n)
+void TerraTowerShow(const char *from, uint16_t item)
 {
-    uint16 item;
     char msg[96];
-    if (!TerraSeedTower(n, &item))
-        return;
     item = TerraGearNext(item);
     if (TERRA_ITEM_IS_OURS(item))
         snprintf(msg, sizeof msg, "%s", TerraOurItemMessage(item));
     else if (item & TERRA_ITEM_GEMS)
-        snprintf(msg, sizeof msg, "%s: %d gems", TowerName(n), Bcd(item & 0x7FFF));
+        snprintf(msg, sizeof msg, "%s: %d gems", from, Bcd(item & 0x7FFF));
     else
-        snprintf(msg, sizeof msg, "%s: %s", TowerName(n), TerraItemName(item));
+        snprintf(msg, sizeof msg, "%s: %s", from, TerraItemName(item));
     TerraBoxTowerText(msg);
-    if (n > 5)
-        return;     /* the two rooms have only the text */
     const int picture = item & TERRA_ITEM_GEMS ? item : TerraShopPicture(item);
     TerraBoxTowerPicture(picture ? picture : TERRA_ITEM_GEMS);
+}
+
+/* The rooms of Mu and Polynesia have only the text. */
+static void TowerText(int n)
+{
+    uint16 item;
+    if (TerraSeedTower(n, &item))
+        TerraTowerShow(TowerName(n), item);
 }
 
 static bool s_silent;             /* a text of the game's has said it */

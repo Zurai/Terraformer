@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_box.h"
 #include "terra_gear.h"
 #include "terra_gift.h"
 #include "terra_maps.h"
@@ -53,6 +54,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define ITEM_DOG_WHISTLE  0x43
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
+#define FLAG_GULLS        0x3FC   /* humans and wind: the gulls fly anywhere */
 /* 0x3E3, 0x3E5, 0x3E6: terra_star.c; 0x3E7: terra_quest.c; from 0x3E8 on: terra_run.c */
 
 #define FLAG_LABTOWER     0x40A   /* the overworld shows it (condition $0A of $DA:0000) */
@@ -97,6 +99,7 @@ bool TerraReviveDone(int n)
 
 /* ---- script patches ----------------------------------------------------- */
 
+#define NOP 0xEA
 #define FLAG_WORD(f, on) (uint8)(f), (uint8)((f) >> 8 | ((on) ? 0x80 : 0))
 
 typedef struct ScriptPatch {
@@ -176,10 +179,53 @@ static const ScriptPatch kPatch[] = {
      * has been revived by then. Then as before: humans, king thanked, wind. */
     {0x988F54, 24, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4, 0x02, 0x08, 0x43, 0x80, 0xA7, 0x8F,
                     0x02, 0x08, 0x40, 0x80, 0xA0, 0x8F, 0x02, 0x08, 0x41, 0x80, 0x73, 0x8F},
-     {0x02, 0x08, FLAG_WORD(FLAG_TO_WINDVALE, 1), 0x73, 0x8F, 0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4,
+     {0x02, 0x08, FLAG_WORD(FLAG_TO_WINDVALE, 1), 0x73, 0x8F, 0x02, 0x08, FLAG_WORD(FLAG_GULLS, 1), 0x3C, 0xA4,
       0x02, 0x08, 0x43, 0x80, 0xA7, 0x8F, 0x02, 0x08, 0x40, 0x80, 0xA0, 0x8F}},
+    /* The wind room: the scene in short, and then the item in Ark's hands (WIND_CODE). */
+    {0x989E62, 10, {0x02, 0xC1, 0x78, 0x00, 0x02, 0x1B, 0xC6, 0x9E, 0x02, 0x1F},
+     {0x02, 0xC1, 0x10, 0x00, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    {0x989E70, 4, {0x02, 0xC1, 0x3C, 0x00},
+     {0x02, 0xC1, 0x08, 0x00}},
+    {0x989E77, 4, {0x02, 0x02, 0x3C, 0x00},
+     {0x02, 0x02, 0x0A, 0x00}},
+    {0x989E88, 4, {0x02, 0xC1, 0x3C, 0x00},
+     {0x02, 0xC1, 0x08, 0x00}},
+    /* COP DE waits, but keeps only the address, not the bank: it has to stay here. */
+    {0x989E8C, 7, {0x02, 0x30, 0x1F, 0x02, 0x33, 0x02, 0xC1},
+     {0x02, 0xDE, 0x80, 0x5C, 0xD0, 0xF7, 0x97}},
+    /* Zue, the first altar: the souls rise and it rains outside ($14A), without the words and
+     * the picture of it. Then Ark stands on the world map: the water that is there now would
+     * lock him in without the Giant Leaves. What he says of it later counts as said ($150). */
+    {0x90B387, 24, {0x02, 0x1B, 0xE9, 0xB3, 0x02, 0x1F, 0x02, 0x30, 0x2F, 0x02, 0xC1, 0xF0, 0x00, 0x02, 0x07, 0x4A, 0x81, 0x02, 0x02, 0x1E, 0x00, 0x02, 0xA2, 0xC2},
+     {0x02, 0x07, 0x50, 0x81, 0x02, 0x07, 0x4A, 0x81, 0x02, 0xC1, 0x10, 0x00, 0x02, 0x02, 0x08, 0x00, 0x02, 0xA2, 0xC2, 0xB3, 0x90, 0x00, 0x11, 0x02}},
+    {0x90B39F, 24, {0xB3, 0x90, 0x00, 0x11, 0x02, 0xC1, 0x08, 0x00, 0x02, 0x03, 0x02, 0x31, 0x01, 0x02, 0xC1, 0x68, 0x01, 0xA9, 0x71, 0x01, 0x8D, 0x7C, 0x04, 0x02},
+     {0xC1, 0x08, 0x00, 0x02, 0x03, 0x02, 0xC1, 0x20, 0x00, 0x02, 0x14, 0x02, 0x00, 0x00, 0x55, 0x90, 0x02, 0x30, 0x08, 0x02, 0xBC, 0x6B, 0xEA, 0xEA}},
+    /* The gulls fly anywhere (once the humans are back) only with the wind. */
+    {0x9898FF, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x02, 0x08, FLAG_WORD(FLAG_GULLS, 1), 0x3C, 0xA4}},
+    {0x989BAC, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x02, 0x08, FLAG_WORD(FLAG_GULLS, 1), 0x3C, 0xA4}},
+    /* ... and between their two places neither: "the wind hasn't beckoned to us yet" ($98:8F6C). */
+    {0x98A014, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x5C, 0xC0, 0xE3, 0x98, NOP, NOP}},
+    {0x98A133, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x5C, 0xD1, 0xE3, 0x98, NOP, NOP}},
+    {0x98A1FD, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x5C, 0xE2, 0xE3, 0x98, NOP, NOP}},
+    {0x98A2BB, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x5C, 0xF3, 0xE3, 0x98, NOP, NOP}},
+    {0x98A385, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x5C, 0x04, 0xE4, 0x98, NOP, NOP}},
 };
 #define PATCHES (int)(sizeof kPatch / sizeof kPatch[0])
+
+/* In front of the talk of a gull that flies between two places: humans and wind, the choice
+ * of all places; no wind, no flight; else on with the talk. Unused bytes. */
+#define GULL_CODE    0x98E3C0u
+#define GULL_SIZE    17
+static void GullCode(void)
+{
+    static const uint16 kTalk[] = {0xA014, 0xA133, 0xA1FD, 0xA2BB, 0xA385};
+    for (int i = 0; i < 5; i++) {
+        const uint8 code[GULL_SIZE] = {0x02, 0x08, FLAG_WORD(FLAG_GULLS, 1), 0x3C, 0xA4,
+                                       0x02, 0x08, 0x40, 0x00, 0x6C, 0x8F,
+                                       0x4C, (uint8)(kTalk[i] + 6), (uint8)((kTalk[i] + 6) >> 8), NOP, NOP};
+        memcpy(RomPtr(GULL_CODE + (uint32)(i * GULL_SIZE)), code, sizeof code);
+    }
+}
 
 static bool s_on;           /* the seed has "event" lines, the patches are in */
 
@@ -193,6 +239,10 @@ static bool PatchAll(bool on)
                 fflush(stderr);
                 return false;
             }
+    if (on) {
+        GullCode();
+        TerraBoxWindCode();
+    }
     for (int i = 0; i < PATCHES; i++)
         memcpy(RomPtr(kPatch[i].addr), on ? kPatch[i].ours : kPatch[i].vanilla, kPatch[i].len);
     return true;
@@ -542,6 +592,7 @@ static void StorkolmPoll(int map)
 void TerraRevivePoll(void)
 {
     const int map = TerraMapsCurrent(), prev = s_last_map;
+    uint16 wind;
     s_last_map = map;
     /* As the continents: while the overworld is not on screen. */
     if (map != MAP_OVERWORLD && map != MAP_FLIGHT)
@@ -559,8 +610,18 @@ void TerraRevivePoll(void)
                 if (d->flags[i])
                     SetIf(d->flags[i], true);
     }
-    if (TerraFlag(FLAG_WIND_RAISED) && !TerraReviveDone(WIND) && map != MAP_WIND_ROOM)
-        GiveDeedItem(WIND);
+    if (map == MAP_WIND_ROOM && !TerraFlag(FLAG_WIND_RAISED) && TerraSeedEvent(WIND, &wind))
+        TerraTowerShow("Windvale", wind);       /* the end of its scene shows that */
+    if (TerraFlag(FLAG_WIND_RAISED) && !TerraReviveDone(WIND)) {
+        TerraSetFlag(FLAG_DONE + WIND, true);
+        if (TerraSeedEvent(WIND, &wind)) {
+            if (map == MAP_WIND_ROOM)
+                TerraGiveItemSilent("Windvale", wind);
+            else
+                TerraGiveItem("Windvale", wind);
+        }
+    }
+    SetIf(FLAG_GULLS, TerraFlag(0x161) && TerraFlag(0x040));
     SetIf(FLAG_TO_WINDVALE, TerraFlag(FLAG_KING_SPOKE) && !TerraFlag(FLAG_WIND_RAISED));
     OncePoll();
     SetIf(FLAG_ALWAYS, true);

@@ -174,7 +174,7 @@ const std::map<int, Need> kGate = {
     {149, NEED_BIRDS},                          /* Penginea */
     {1045, NEED_BIRDS}, {1046, NEED_BIRDS}, {1047, NEED_BIRDS},     /* the gulls */
     {1048, NEED_BIRDS}, {1049, NEED_BIRDS},
-    {83, NEED_ANIMALS}, {370, NEED_ANIMALS}, {530, NEED_ANIMALS},   /* Safarium, Eklemata, Canyon */
+    {370, NEED_ANIMALS}, {530, NEED_ANIMALS},   /* Eklemata, Canyon; Safarium's shops need no animals */
     {539, NEED_HUMANS}, {540, NEED_HUMANS},     /* Great Lakes, Mermaid Tower */
     {113, NEED_HUMANS}, {115, NEED_HUMANS}, {136, NEED_HUMANS},     /* Toll, Molly, nomads */
     {140, NEED_HUMANS}, {144, NEED_HUMANS}, {156, NEED_HUMANS},     /* Quatros, caravan, Loire Castle */
@@ -242,9 +242,8 @@ const int kAirshipSite = 0xD3D8B6, kAboard = 0x2A8;
 
 /* In the lists, but not in the rooms: a chest opens only where the map has its
  * tile ($F0) or one to search (value >> 9 = 4, $87:C7F0), and these have
- * neither in any version of their room. Louran, Safarium, Ra Tree, Astarica,
- * Mermaid Tower. The last three lie in rooms that nothing leads to. */
-const std::set<int> kGhostChests = {0x006, 0x00A, 0x0D5, 0x0FE, 0x0FF,
+ * neither in any version of their room. Louran, Safarium, Ra Tree, Astarica. The last three lie in rooms that nothing leads to. */
+const std::set<int> kGhostChests = {0x006, 0x00A, 0x0D5, 0x0FE,
                                     0x0AF, 0x0B1, 0x0B3};
 /* And a crystal with them: nothing in the game leads to the rooms 385 and 387. */
 const int kGhostRock = 0x1B;
@@ -316,7 +315,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'g', kSapphireSite, kSylvain, NEED_TOWERKEY},      /* the east tower drains the acid */
     {'g', kTopazSite, kSylvain, NEED_TOWERKEY},
     {'g', kColumbus, kSylvain, NEED_JEWELS},
-    {'g', kNana, kMermaids, 0},
+    {'g', kNana, kMermaids, 0}, {'c', 0x0FF, kMermaids, 0},     /* both behind the Big Fish */
     {'c', 0x0CE, kLakes, NEED_RING},
     {'c', 0x098, kLakes, NEED_LAKES}, {'c', 0x0CD, kLakes, NEED_LAKES},
     {'c', 0x0CF, kLakes, NEED_LAKES}, {'r', 0x028, kLakes, NEED_LAKES},
@@ -487,7 +486,8 @@ const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_LITZ, 0x0DF, "the Tin Sheet for the sailor"}, {IS_LITZ, 0x20C, "Tinned Sardines for Stoma in Freedom"},
     {IS_LITZ, 0x20E, "tell the sailor about Stoma"}, {IS_LITZ, 0x0B6, "the Crystal for the glassmaker"},
     {IS_LITZ, 0x09D, "the sailor with the Royal Letter in Freedom's harbour"},
-    {IS_BURNT, 0x0EA, "Mick's burger"}, {IS_BURNT, 0x207, "Bell's message for Amanda"},
+    {IS_BURNT, 0x0EA, "the burger of the cook in Nirlake: ground beef, in a bun"},
+    {IS_BURNT, 0x207, "Bell's message for Amanda in Nirlake"},
     {IS_BURNT, 0x511, "the old chest in Nirlake"},
     {IS_NIRLAKE, 0x0EB, "the fire in Nirlake"}, {IS_NIRLAKE, 0x20F, "Eddy's light in the grown Freedom"},
     {IS_NIRLAKE, 0x210, "a letter for Rich"}, {IS_NIRLAKE, 0x211, "a letter for Matis"},
@@ -619,7 +619,7 @@ const Need kAlive = NEED_PLANTS | NEED_BIRDS | NEED_WIND | NEED_ANIMALS | NEED_H
 const std::set<std::pair<char, int>> kFight = {
     {'e', 0x1}, {'g', kGrassPin}, {'e', 0x2}, {'e', 0x4}, {'e', 0x5}, {'g', kHornPin},
     {'c', 0x08C}, {'r', 0x0D},
-    {'g', kNana}, {'g', kWaterPin},         /* Mermaid Tower, the Big Fish */
+    {'g', kNana}, {'g', kWaterPin}, {'c', 0x0FF},   /* Mermaid Tower, the Big Fish */
 };
 /* Full of enemies; Ark might run past them without a weapon. */
 const std::set<int> kEnemies = {kLumina, kGrecliff, 350, kEklemata, kLouran, kNorfest, kSylvain, kLakes,
@@ -1340,7 +1340,7 @@ void FindStarts()
 enum {
     SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD,
     SET_REVIVALS, SET_KEYS, SET_QUESTS, SET_WEAPONS, SET_ARMOR, SET_STRONG, SET_STARS, SET_DRYVALE, SET_BOMBS, SET_GIFTS,
-    SET_MAGIROCKS, SET_GROWTH, SET_TOWN_QUESTS, SET_TOWNS_FULL, SET_LOIRE, SET_SHOPS, SET_RINGS, SET_RING_COST, SET_RING_GEMS, SET_PRICES, SET_TOWERS, SET_SCENES, SET_SCALE, SET_EXCLUDED, SET_COUNT
+    SET_MAGIROCKS, SET_GROWTH, SET_TOWN_QUESTS, SET_AIRFIELDS, SET_TOWNS_FULL, SET_LOIRE, SET_SHOPS, SET_RINGS, SET_RING_COST, SET_RING_GEMS, SET_PRICES, SET_TOWERS, SET_SCENES, SET_SCALE, SET_EXCLUDED, SET_COUNT
 };
 const char *const kSettingName[SET_COUNT] = {
     "random_start", "start_with_spear", "start_with_box", "start_with_portal", "portal_near_start",
@@ -1348,7 +1348,7 @@ const char *const kSettingName[SET_COUNT] = {
     "shuffle_quest_items",
     "progressive_weapons", "progressive_armor", "strong_weapons", "starstones",
     "skip_dryvale", "time_bombs", "shuffle_gifts",
-    "shuffle_magirocks", "growth_checks", "town_quest_items", "towns_fully_grown", "loire_needs_vote",
+    "shuffle_magirocks", "growth_checks", "town_quest_items", "airfields_need_plans", "towns_fully_grown", "loire_needs_vote",
     "shopsanity", "shop_rings", "ring_magirocks", "rings_without_gems", "shop_prices", "open_towers", "skip_scenes",
     "scale_enemies", "excluded_checks",
 };
@@ -1375,6 +1375,7 @@ bool *SettingSwitch(TerraRandoSettings *s, int i)
     case SET_MAGIROCKS: return &s->shuffle_magirocks;
     case SET_GROWTH: return &s->growth_checks;
     case SET_TOWN_QUESTS: return &s->town_quest_items;
+    case SET_AIRFIELDS: return &s->airfields_need_plans;
     case SET_TOWNS_FULL: return &s->towns_fully_grown;
     case SET_LOIRE: return &s->loire_needs_vote;
     case SET_SHOPS: return &s->shopsanity;
@@ -1993,7 +1994,7 @@ std::vector<int> TownItems(const TerraRandoSettings &s)
 {
     std::vector<int> out;
     for (const auto &t : kTownItem) {
-        const bool asked = s.towns_fully_grown ? std::any_of(std::begin(kTownGift), std::end(kTownGift),
+        const bool asked = t.item == kPlans && s.airfields_need_plans ? true : s.towns_fully_grown ? std::any_of(std::begin(kTownGift), std::end(kTownGift),
                                                              [&](const auto &g) { return g.need & t.need; })
                                                : s.growth_checks;
         if (s.shuffle_revivals && asked && Shuffled(s, t.item))
@@ -2047,6 +2048,7 @@ struct Bag {
     unsigned up = 0;
     bool ship = false, portal = false, box = false, spear = false;
     int weapons = 0;
+    bool airfields_wait = false;    /* "airfields_need_plans" */
     void Add(int item)
     {
         have |= NeedBit(item);
@@ -2060,7 +2062,11 @@ struct Bag {
         if (weapons >= kToRocSpear)
             have |= NEED_ROCSPEAR;
     }
-    Way Moves() const { return {up, ship, portal, (have & NEED_HUMANS) != 0, (have & NEED_PLANE) != 0}; }
+    Way Moves() const
+    {
+        return {up, ship, portal, (have & NEED_HUMANS) != 0,
+                (have & NEED_PLANE) && (!airfields_wait || (have & NEED_PLANS))};
+    }
 };
 
 Need GateOf(int door)
@@ -2090,6 +2096,7 @@ bool Open(const Place &p, const Bag &bag, const Seen &seen)
 Bag Beginning(const Setup &su)
 {
     Bag bag;
+    bag.airfields_wait = su.settings.airfields_need_plans;
     for (int item : su.have)
         bag.Add(item);
     for (int item : su.up)
@@ -2392,6 +2399,8 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
         out += "skip crysta\nskip intro\n";
     if (su.settings.open_towers)
         out += "skip towers\n";
+    if (su.settings.airfields_need_plans)
+        out += "skip airfields   # until the Airfield Plans are found\n";
     if (su.settings.scale_enemies)
         out += Format("scale %d   # %s\n", su.settings.scale_enemies, kScaleMode[su.settings.scale_enemies]);
     if (const Start *s = su.start)
@@ -2573,7 +2582,7 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
     settings = &su.settings;
     auto shuffled = [](int item) { return Shuffled(*settings, item); };
     TerraRandoNow now = {has, flag, su.Above() ? Outside(*su.start) : -1, su.portal, true, su.settings.starstones > 0,
-                         Towns(su.settings), shuffled, true};
+                         Towns(su.settings), shuffled, true, nullptr, su.settings.airfields_need_plans};
     s_found = std::set<int>(su.have.begin(), su.have.end());
     s_found.insert(su.up.begin(), su.up.end());
     for (int item : {kPortal, kBox, kShip, kPlane, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
@@ -2587,6 +2596,7 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
         for (bool keys = !su.settings.shuffle_key_items; keys;) {
             keys = false;
             Bag bag;
+            bag.airfields_wait = su.settings.airfields_need_plans;
             for (int item : s_found)
                 bag.Add(item);
             const Need home = KeysAtHome(su.settings, bag, map->With(bag.Moves()));
@@ -2804,6 +2814,8 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
         s->rings_without_gems = false;
     if (!s->growth_checks || !s->shuffle_world || !s->shuffle_revivals)
         s->town_quest_items = s->towns_fully_grown = s->loire_needs_vote = false;
+    if (!s->town_quest_items)           /* else they are where Will is, and he has flown by then */
+        s->airfields_need_plans = false;
     if (s->towns_fully_grown)
         s->loire_needs_vote = false;
     if (s->progressive_weapons)         /* it may skip the RocSpear */
@@ -3176,7 +3188,8 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     static std::vector<char> in;
     static bool below;
     static unsigned long long known = ~0ull;
-    const Way way = {up, now->has(kShip), now->has(kPortal), (have & NEED_HUMANS) != 0, (have & NEED_PLANE) != 0};
+    const Way way = {up, now->has(kShip), now->has(kPortal), (have & NEED_HUMANS) != 0,
+                     (have & NEED_PLANE) && (!now->airfields_wait || (have & NEED_PLANS))};
     const unsigned long long state = (unsigned long long)s_world_version << 60 |
                                      (unsigned long long)(now->start + 1) << 40 |
                                      (unsigned long long)(now->portal + 1) << 20 | way.Key();
@@ -3220,11 +3233,22 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     auto hint = [&](Need fact, const char *town) {
         std::string &text = hints[fact];
         if (text.empty()) {
-            text = town;
-            int n = 0;
-            for (const auto &step : kStep)
-                if (step.is == fact && !now->flag(step.flag))
-                    text += (n++ ? ",\n  " : ". Still to do:\n  ") + std::string(step.what);
+            /* A step that is a stage of its own, the fire in Nirlake say, has its steps below it. */
+            std::function<std::string(Need, int)> steps = [&](Need is, int depth) {
+                std::string out;
+                for (const auto &step : kStep) {
+                    if (step.is != is || now->flag(step.flag))
+                        continue;
+                    out += "\n" + std::string(2 * depth, ' ') + step.what;
+                    for (const auto &f : kFactFlag)
+                        if (f.stage && f.flag == step.flag && f.is != is && depth < 3)
+                            out += steps(f.is, depth + 1);
+                }
+                return out;
+            };
+            const std::string todo = steps(fact, 1);
+            text = town + (!todo.empty() ? ". Still to do:" + todo
+                           : std::string(fact == IS_BURNT || fact == IS_NIRLAKE ? ". All done, it comes once Ark has left Nirlake" : ""));
         }
         return text.c_str();
     };
