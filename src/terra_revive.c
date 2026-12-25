@@ -343,6 +343,21 @@ static void GatesFind(void)
             PutWord(s_turn[i], kTurn[i].ours);
 }
 
+/* Map 119, the house of the chickens: the only one in its list of objects. A game
+ * can begin there before the humans are back; then the list ends before him ($FF, and
+ * the name of the place: none, $D4). */
+#define FARMER       0x83E83Eu
+
+static void FarmerHide(bool hide)
+{
+    static const uint8 kFarmer[7] = {0x01, 0x07, 0x28, 0x00, 0x62, 0xF2, 0x8A};
+    uint8 *p = RomPtr(FARMER);
+    if (memcmp(p + 2, kFarmer + 2, sizeof kFarmer - 2) == 0) {
+        p[0] = hide ? 0xFF : kFarmer[0];
+        p[1] = hide ? 0xD4 : kFarmer[1];
+    }
+}
+
 /* Towns appear together with their gate. A new seed has other gates. */
 static void TownsHide(void)
 {
@@ -351,6 +366,7 @@ static void TownsHide(void)
         if (!TerraFlag(kDeed[n].flags[0]))
             deeds |= 1u << n;
     TerraWorldSetHidden(deeds);
+    FarmerHide(deeds >> HUMANS & 1);
 }
 
 /* Says why a place is shut, unless the overworld shows none there: the game
