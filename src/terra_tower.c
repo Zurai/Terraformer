@@ -89,7 +89,7 @@ static int DevIndex(uint16 item)
 {
     static const uint16 kItem[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, TERRA_ITEM_PORTAL,
         TERRA_ITEM_BOX, TERRA_ITEM_SHIP, TERRA_ITEM_PLANE, TERRA_ITEM_BOMBS,
-        0x4031, 0x4032, 0x4033, 0x4034, 0x4035, 0x4006, 0x4007};
+        0x4031, 0x4032, 0x4033, 0x4034, 0x4035, 0x4006, 0x4007, TERRA_ITEM_LOGS4, TERRA_ITEM_LOGS5};
     for (int i = 0; i < (int)(sizeof kItem / sizeof kItem[0]); i++)
         if (kItem[i] == item)
             return i;
@@ -221,6 +221,8 @@ const char *TerraOurItemName(uint16_t item)
         return "Airplane";
     if (item == TERRA_ITEM_BOMBS)
         return "7 Time Bombs";
+    if (item == TERRA_ITEM_LOGS4 || item == TERRA_ITEM_LOGS5)
+        return item == TERRA_ITEM_LOGS4 ? "4 Logs" : "5 Logs";
     if (item == TERRA_ITEM_MAGIROCK)
         return "Magirock";
     if (item == TERRA_ITEM_WEAPON)
@@ -280,6 +282,8 @@ const char *TerraOurItemMessage(uint16_t item)
         snprintf(msg, sizeof msg, "You found the airplane! A on an airfield starts it.");
     else if (item == TERRA_ITEM_BOMBS)
         snprintf(msg, sizeof msg, "You found the Time Bombs for the airship!");
+    else if (item == TERRA_ITEM_LOGS4 || item == TERRA_ITEM_LOGS5)
+        snprintf(msg, sizeof msg, "You found %s for the bridge at Colorado!", TerraOurItemName(item));
     else if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
         snprintf(msg, sizeof msg, "%s", TerraReviveMessage(item & 7));
     else

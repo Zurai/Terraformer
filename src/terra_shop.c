@@ -64,6 +64,7 @@ static const struct { uint16 item; uint8 like; const char *name; } kOurs[] = {
     {TERRA_ITEM_CONTINENT | 5, 0x37}, {TERRA_ITEM_CONTINENT | 6, 0x37}, {TERRA_ITEM_CONTINENT | 7, 0x37},   /* Sapphire */
     {TERRA_ITEM_PORTAL, 0x38}, {TERRA_ITEM_SHIP, 0x38},                                     /* Black Opal */
     {TERRA_ITEM_PLANE, 0x38}, {TERRA_ITEM_BOMBS, 0x48},
+    {TERRA_ITEM_LOGS4, 0x5E}, {TERRA_ITEM_LOGS5, 0x5E},
     {TERRA_ITEM_REVIVAL | 1, 0x3A}, {TERRA_ITEM_REVIVAL | 2, 0x3A}, {TERRA_ITEM_REVIVAL | 3, 0x3A},
     {TERRA_ITEM_REVIVAL | 4, 0x3A}, {TERRA_ITEM_REVIVAL | 5, 0x3A},                         /* Topaz */
     {TERRA_ITEM_MAGIROCK, 0x37},

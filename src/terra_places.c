@@ -506,6 +506,8 @@ static TerraPlaceName s_place[] = {
     {'r', 0x2C, "Wilds: Asia", "Forest northeast of Louran, item"},
     {'c', 0xDE, "Wilds: North America", "Trees southeast of Sanctuar, left chest"},
     {'c', 0xDF, "Wilds: North America", "Trees southeast of Sanctuar, right chest"},
+    {'c', 0xF2, "Wilds: North America", "Gumin Forest, creature in the north"},
+    {'c', 0xF3, "Wilds: North America", "Gumin Forest, creature in the south"},
     {'c', 0xE0, "Wilds: North America", "Ruins in Alaska, chest"},
     {'c', 0xEE, "Wilds: North America", "Cave in Greenland, chest"},
     {'c', 0xDC, "Wilds: South America", "Ruins southwest of Liotto, lower chest"},

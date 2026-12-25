@@ -76,7 +76,7 @@
  * 3 Africa, 4 North America, 5 Australia), $4006 Mu, $4007 Polynesia; $4010 is the portal between the
  * Underworld and the overworld (terra_tower.h); $4011 is the box, i.e. the
  * game's menu on SELECT (terra_story.h); $4012 is the ship (terra_tower.h);
- * $4014 are seven Time Bombs (terra_star.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
+ * $4014 are seven Time Bombs (terra_star.h); $4015 and $4016 four and five logs (terra_bridge.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
  * humans (terra_revive.h); $4021 and $4022 are the next better weapon and armor
  * (terra_gear.h). Gifts cannot hold money.
  *
@@ -117,6 +117,8 @@ const char *TerraSeedCode(void);
 #define TERRA_ITEM_SHIP      0x4012u
 #define TERRA_ITEM_PLANE     0x4013u
 #define TERRA_ITEM_BOMBS     0x4014u
+#define TERRA_ITEM_LOGS4     0x4015u   /* for the bridge (terra_bridge.h) */
+#define TERRA_ITEM_LOGS5     0x4016u
 #define TERRA_ITEM_MAGIROCK  0x4020u
 #define TERRA_ITEM_WEAPON    0x4021u   /* TerraGearNext says which one that is now */
 #define TERRA_ITEM_ARMOR     0x4022u

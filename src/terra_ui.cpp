@@ -100,6 +100,7 @@ extern "C" {
 #include "terra_msg.h"
 #include "terra_quest.h"
 #include "terra_star.h"
+#include "terra_bridge.h"
 #include "terra_tower.h"
 #include "terra_town.h"
 #include "terra_world.h"
@@ -745,7 +746,9 @@ void NewGamePage()
     changed |= Check("Quest items", &r->shuffle_quest_items,
                      "Mushroom, Red Scarf and Portrait can be anywhere, and where they were is a\n"
                      "place of the seed. The seed may need the Portrait for the election in Loire,\n"
-                     "never the others.");
+                     "never the other two. So can the logs for the bridge at Colorado, four and\n"
+                     "five of them: the two creatures in Gumin Forest are places, and what lies\n"
+                     "behind the bridge counts.");
     ImGui::EndDisabled();
     changed |= Slide("Starstones", &r->starstones, 0, 5, r->starstones ? "%d of 5" : "Off",
         "The goal. The five Starstones can be anywhere, and whoever had one gives\n"
@@ -1800,6 +1803,7 @@ void SavePage()
         TerraTowerInit();
         TerraReviveInit();
         TerraStarInit();
+        TerraBridgeInit();
         TerraShopInit();
         TerraGearInit();
         TerraSkipInit();
@@ -2683,6 +2687,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraTowerInit();
     TerraReviveInit();
     TerraStarInit();
+    TerraBridgeInit();
     TerraShopInit();
     TerraGearInit();
     TerraSkipInit();

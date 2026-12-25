@@ -66,6 +66,9 @@ SHIP = 0x4012
 PLANE = 0x4013
 MAGIROCK = 0x4020
 TIME_BOMB, TIME_BOMBS = 0x48, 0x4014
+LOGS = {0x4015, 0x4016}     # four and five, for the bridge at Colorado
+GUMIN, LOG_CHESTS = 722, {(19, 8): (0x0F2, 0x4015), (12, 17): (0x0F3, 0x4016)}     # flags of ours
+BRIDGE_ROCK = 0x55
 CRYSPEAR = 0x81
 CONTINENTS = {0x4001: "Eurasia", 0x4002: "South America", 0x4003: "Africa",
               0x4004: "North America", 0x4005: "Australia"}
@@ -143,7 +146,7 @@ GATES = {PLANTS: {350, 418, 73}, BIRDS: {149, *range(1045, 1050)}, ANIMALS: {370
          HUMANS: {113, 115, 136, 140, 144, 156, 190, 843, 910, 937, 938, 939, 942, 956, 968, 1004,
                   1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293, 470}}
 # People, but no gate: no start by chance there without the humans.
-PEOPLE = {118, 121, 1054, 1096}
+PEOPLE = {120, 118, 121, 1054, 1096}
 # Areas without story on the way: maps -> entrance, what Ark needs inside.
 AREAS = [
     ([318, 319], 70, {LEAVES}), (range(300, 321), 70, set()),
@@ -163,6 +166,7 @@ AREAS = [
     ([552, 558], 551, set()), ([608, 621], 600, set()),
     ([521], 521, {CLAWS}), ([636], 293, set()),        # with "starstones"
     (range(1054, 1077), 1054, {HUMANS}),    # Dragoon Castle
+    ([GUMIN], GUMIN, set()), ([120], 843, LOGS),     # the two creatures; the man at the bridge, on Freedom's bank
     ([717], 730, {MU}),         # the ship gets to its jetty from there
     ([150], 149, set()), ([731], 730, set()), ([948], 942, set()), ([1053], 937, set()),
     ([1051], 938, set()), ([959], 956, set()), ([968], 968, set()), ([1016], 1004, set()),
@@ -440,7 +444,10 @@ def places(rom, settings):
     out, seen = [], set(GHOST_CHESTS)
     for c in chests(rom):
         # One place per chest flag (some chests appear on two map variants).
-        # Flag 0 marks unsaved pickups (the logs on map 722).
+        # Flag 0: what the creatures in Gumin Forest leave.
+        if c["flag"] == 0 and c["map"] == GUMIN and quest:
+            flag, item = LOG_CHESTS[c["x"], c["y"]]
+            c = {**c, "flag": flag, "item": item}
         if c["flag"] == 0 or c["flag"] in seen:
             continue
         seen.add(c["flag"])
@@ -505,6 +512,8 @@ def places(rom, settings):
             m, x, y = spots[0]
             region = UNDERWORLD if m in UNDERWORLD_MAPS else SURFACE
             door, need = area(m, stars) if alive and region == SURFACE else (None, None)
+            if n == BRIDGE_ROCK and not quest:
+                door, need = None, None
             if n in ROCK_NEEDS and need is not None:
                 need |= ROCK_NEEDS[n]
             if alive and n in GROWN_ROCKS:
@@ -705,11 +714,12 @@ def mu_sea(seed):
 def travel(overworld, seed, at, have):
     there = frozenset({0} | {c & 7 for c in CONTINENTS if c in have})
     plane = PLANE in have and ("airfields" not in seed.skip or PLANS in have)
-    key = at, there, SHIP in have, HUMANS in have, plane
+    bridge = HUMANS in have and LOGS <= have
+    key = at, there, SHIP in have, HUMANS in have, plane, bridge
     if key not in REACHED:
         dry = overworld.continent[at[1] * 256 + at[0]] in there
         docks = (seed.docks | ({(*at, False)} if at == mu_sea(seed) else set())) if SHIP in have else set()
-        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, plane) if dry else set()
+        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, plane, bridge) if dry else set()
     return REACHED[key]
 
 
@@ -874,7 +884,10 @@ def verify(rom, overworld, all_starts, all_places, seed):
     if seed.gates and far and seed.settings["random_start"] == "all":
         first = in_reach(overworld, seed, far, {*seed.have, *seed.up, *({SHIP} if on_mu(seed) else ())})
         free = [p for p in result if first(p) and p not in out and (p.kind != "shop" or not seed.prices[p.key][1])]
-        assert len(free) >= 3, f"only {len(free)} places at the start"
+        # Freedom's side of the bridge has Gumin Forest, and the towns with the humans.
+        east = seed.settings["shuffle_quest_items"] == "yes" and seed.start.out_map == S.OVERWORLD and \
+            (195, 107) in overworld.travel((seed.start.out_x // 16, seed.start.out_y // 16), {0, 4}, set())
+        assert len(free) >= (2 if east else 3), f"only {len(free)} places at the start"
     got = {p for r in rounds for p in r}
     stars = {STARSTONE} if seed.stars else set()
     assert count[STARSTONE] == (5 if stars else 0), "Starstones"
@@ -886,7 +899,9 @@ def verify(rom, overworld, all_starts, all_places, seed):
     assert count[TIME_BOMB] + 7 * count[TIME_BOMBS] == (7 if bombs else 0) and \
         all(count[i] == bombs.count(i) for i in bombs), "time bombs"
     town = town_items(seed)
-    vital = {*stars, *bombs, *OURS, CRYSPEAR, SHIP, PLANE, *REVIVALS, *keys, *town}
+    logs = LOGS if seed.settings["shuffle_quest_items"] == "yes" else set()
+    assert all(count[i] == (i in logs) for i in LOGS), "logs"
+    vital = {*stars, *bombs, *logs, *OURS, CRYSPEAR, SHIP, PLANE, *REVIVALS, *keys, *town}
     if seed.settings["shop_prices"] == "fair":
         for p, i in result.items():
             assert p.kind != "shop" or i not in vital or seed.prices[p.key][0] <= 300, \
