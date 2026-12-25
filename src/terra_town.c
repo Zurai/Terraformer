@@ -74,7 +74,7 @@ static uint16 ItemAt(uint32 site, uint16 vanilla)
 typedef struct Patch {
     uint32 addr;
     int len;
-    uint8 vanilla[12], ours[12];
+    uint8 vanilla[14], ours[14];
 } Patch;
 
 static const Patch kPatch[] = {
@@ -87,9 +87,10 @@ static const Patch kPatch[] = {
     {0x8AB609, 6, {0x35, 0xB6, 0x0F, 0xB6, 0x22, 0xB6}, {0x35, 0xB6, 0x0F, 0xB6, 0x0F, 0xB6}},
     {0x8AB672, 6, {0x2C, 0x4F, 0x55, 0x49, 0x53, 0x6D}, {0x2A, 0x45, 0x41, 0x4E, 0x6D, 0x6D}},
     /* The King in Loire, once Ark has the cure: he has him thrown out and that
-     * is the Princess's scene (TerraTownPoll does the rest, up to the vote). */
-    {0x94A557, 11, {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x21, 0x00, 0x00, 0x02},
-     {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x07, 0x6E, 0x80, 0x6B}},
+     * is the Princess's scene (TerraTownPoll does the rest, up to the vote). The
+     * Portrait stays with him. */
+    {0x94A557, 14, {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x21, 0x00, 0x00, 0x02, 0x2A, 0x50, 0xFF},
+     {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x07, 0x6E, 0x80, 0x02, 0x55, 0x3B, 0x6B}},
     /* Will's airplane: the Dragoon Castle. */
     {0x8CCB40, 4, {0x02, 0x08, 0xB4, 0x80}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 1)}},
     /* "It's finished, my airplane!" and what comes with it, the points, $409 and
@@ -532,6 +533,7 @@ static bool PatchIn(void)
         }
     if (TerraSeedEvent(7, &item) || TerraSeedEvent(8, &item))
         StomaShort();
+    PutText(0x94A576, "{C4 01 DA}Visit Storkolm and/bring a Portrait.", NULL);
     PutText(0x94A5D8, "{C4 01 DA}You? Cure her?/Nonsense!|Guards! Throw/this clown out!", NULL);
     if (TerraSeedTowns()) {
         static const uint8 kOpen[2] = {FLAG_WORD(FLAG_ALWAYS, 0)};

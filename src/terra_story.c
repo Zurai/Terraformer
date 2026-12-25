@@ -601,7 +601,8 @@ static void RemarksSkip(void)
         0x13F,          /* ... the dark forest: a shape crosses the way, $91:80E1. The exit north asks for it */
         0x141,          /* ... "a sudden scream from behind", and Meilin, $91:8376 */
         0x059,          /* Loire Castle: the three maids in the kitchen, $94:8F40 */
-        0x05A,          /* ... the suitors' queue: Ark is one of them, $94:84F3 */
+        0x05A, 0x060,   /* ... the suitors' queue: Ark is one of them, his turn has come, $94:84F3 */
+        0x061, 0x062, 0x063, 0x0E8,     /* ... butler, Queen, Princess, King: he has seen them all, $94:A05D */
         0x140,          /* Storkolm: the village, the wolves; they come all the same, $91:8A8B */
         0x168,          /* Great Lakes Cavern: the shadow, $91:BB53 */
         0x16F, 0x1A9,   /* Neotokio Sewers: stench, scream, $93:A83D, $93:A68E */

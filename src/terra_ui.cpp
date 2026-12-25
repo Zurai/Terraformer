@@ -831,7 +831,7 @@ void NewGamePage()
                      "Loire is at its largest right after the election.\n"
                      "Off: it also takes Eddy's light in Freedom, Pierre's Camera, the Wine, the\n"
                      "Fancy Clothes and Matis's Painting.\n"
-                     "The election comes after the story around the Portrait.");
+                     "The election comes once Ark was in Storkolm and the King has the Portrait.");
     ImGui::EndDisabled();
     ImGui::Unindent();
     ImGui::EndDisabled();

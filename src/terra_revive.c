@@ -27,6 +27,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define MAP_WIND_ROOM     81
 #define MAP_LOURAN        97    /* by day, its rooms up to 112 */
 #define MAP_LOURAN_NIGHT  420
+#define MAP_STORKOLM_HOUSE 501
 #define MAP_FEAST         189   /* Loire Castle as the eating contest */
 #define MAP_LAKES         539
 #define MAP_TOWER         540   /* Mermaid Tower */
@@ -46,7 +47,8 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define FLAG_ALWAYS       0x3DE
 #define FLAG_LOURAN_NIGHT 0x3DF   /* the overworld leads to Louran by night */
 #define FLAG_FEAST        0x3E0   /* and to the eating contest in Loire Castle */
-#define FLAG_PORTRAIT     0x3E1   /* Ark saw the portrait in Storkolm */
+#define FLAG_STORKOLM     0x3E1   /* Ark was in the upper house in Storkolm */
+#define ITEM_PORTRAIT     0x3B
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
 /* 0x3E3, 0x3E5, 0x3E6: terra_star.c; 0x3E7: terra_quest.c; from 0x3E8 on: terra_run.c */
@@ -134,9 +136,13 @@ static const ScriptPatch kPatch[] = {
     {0x948005, 6, {0x02, 0x47, 0x5F, 0x10, 0x72, 0x00}, {0x02, 0x48, FLAG_WORD(FLAG_ALWAYS, 1), 0xEA, 0xEA}},
     {0x94843E, 6, {0x02, 0x47, 0x65, 0x10, 0x48, 0x01}, {0x02, 0x48, FLAG_WORD(FLAG_ALWAYS, 1), 0xEA, 0xEA}},
     {0x94845C, 6, {0x02, 0x47, 0x65, 0x10, 0x48, 0x81}, {0x02, 0x48, FLAG_WORD(FLAG_ALWAYS, 1), 0xEA, 0xEA}},
-    /* Storkolm: Meilin, who is not there, about the portrait; flag $148 is set
-     * without her words (CastlePoll). */
-    {0x9185E9, 6, {0x02, 0x1B, 0xF2, 0x85, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    /* Storkolm, upper house: being there is enough, the Portrait is for the King
+     * alone. Our flag in place of $148 (CastlePoll), and no words of Meilin, who
+     * is not there. */
+    {0x9185D9, 24, {0x02, 0x48, 0x48, 0x81, 0x02, 0xBC, 0x02, 0x57, 0x3B, 0xE5, 0x85, 0x6B,
+                    0x02, 0x07, 0x48, 0x81, 0x02, 0x1B, 0xF2, 0x85, 0x02, 0x1F, 0x02, 0xA7},
+     {0x02, 0x48, FLAG_WORD(FLAG_STORKOLM, 1), 0x02, 0xBC, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,
+      0x02, 0x07, FLAG_WORD(FLAG_STORKOLM, 1), 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0x02, 0xA7}},
     /* Mermaid Tower: the ship is Ark's own and waits, so nothing holds him
      * back, and the way is always to the sea and not into the captain's story. The
      * captain in Liotto's harbour has no ship to give; he looks at the monster. */
@@ -454,21 +460,29 @@ static void LouranPoll(int map, int prev)
         SetIf(0x132, true);     /* as after the inn; no scene in its room */
 }
 
-/* The portrait from Storkolm starts a long story in the castle (flag $148),
- * and later the castle is one hall with an eating contest. Both wait until
- * nothing is left to find there. */
+/* The King hears Ark out ($148) once he was in Storkolm and has the Portrait, in
+ * whichever order. Later the castle is one hall with an eating contest; that
+ * waits until nothing is left to find there. */
 static void CastlePoll(void)
 {
     const bool empty = ChestDone(0x0B) && RockDone(0x59) && RockDone(0x5A);
-    if (TerraFlag(0x148) && !TerraFlag(FLAG_PORTRAIT)) {
-        TerraSetFlag(FLAG_PORTRAIT, true);
-        if (!empty)
-            TerraMsgHint("The Princess waits until Loire Castle is empty", 6000);
+    static bool was_there;
+    const bool there = TerraFlag(FLAG_STORKOLM), portrait = TerraInvCount(ITEM_PORTRAIT) > 0;
+    if (there && !was_there && !portrait && TerraMapsCurrent() == MAP_STORKOLM_HOUSE)
+        TerraMsgHint("The King in Loire Castle still wants the Portrait", 6000);
+    was_there = there;
+    if (there && portrait && !TerraFlag(0x148)) {
+        TerraSetFlag(0x148, true);
+        TerraMsgHint("The King in Loire Castle expects Ark", 6000);
     }
-    SetIf(0x148, TerraFlag(FLAG_PORTRAIT) && empty);
-    /* Awake: the castle sleeps while only one of $065 and $148 is set. */
-    if (TerraFlag(0x148))
+    if (TerraFlag(0x148)) {
+        /* Awake: the castle sleeps while only one of $065 and $148 is set. With
+         * $065 the cook throws out who comes near the pot, but for $25A. */
         SetIf(0x065, true);
+        SetIf(0x25A, true);
+        /* The one in the hall who takes the Portrait before the King sees it. */
+        SetIf(0x06B, true);
+    }
     SetIf(FLAG_FEAST, TerraFlag(0x083) && empty);
 }
 
