@@ -403,7 +403,7 @@ const struct Fact { Need is; int towns; Need need; int doors[4]; int item; } kFa
     {IS_SOLD, kAny, NEED_PAINTING, {1098, 190}, 0},
     {IS_DRESSED, kAny, NEED_CLOTHES, {843}, 0},
     {IS_FED, kAny, NEED_TIN | NEED_SARDINES, {910, 843}, 0},
-    /* The Princess sees the Portrait, the King dies, the feast, the vote. */
+    /* Storkolm, the Portrait for the King, the night in the inn, the vote. */
     {IS_LOIRE, kGrow, NEED_PORTRAIT | NEED_BELL | NEED_WHISTLE, {kNorfest, kCastle, 113, 190}, 0},
     {IS_LOIRE2, 1 << TERRA_RANDO_TOWNS_QUESTS, IS_LOIRE | IS_FREEDOM | IS_SERVED | IS_SOLD | IS_DRESSED, {}, 0},
     {IS_LOIRE2, 1 << TERRA_RANDO_TOWNS_VOTE, IS_LOIRE, {}, 0},
@@ -468,9 +468,8 @@ const struct { Need is; int flag; const char *town; bool stage = false; } kFactF
 };
 const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_BELL, 0x202, "ask Bell in Freedom"}, {IS_BELL, 0x203, "tell Amanda in Nirlake"},
-    {IS_LOIRE, 0x3E1, "carry the Portrait into the upper house in Storkolm"},
-    {IS_LOIRE, 0x148, "take the chest and both crystals of Loire Castle"},
-    {IS_LOIRE, 0x06E, "the Princess in Loire Castle"}, {IS_LOIRE, 0x072, "the feast in Toll and the night after it"},
+    {IS_LOIRE, 0x3E1, "the upper house in Storkolm"},
+    {IS_LOIRE, 0x06E, "take the Portrait to the King in Loire Castle"},
     {IS_LOIRE, 0x081, "the vote in Loire"},
     {IS_LOIRE2, 0x078, "the election in Loire"}, {IS_LOIRE2, 0x20F, "Eddy's light in the grown Freedom"},
     {IS_LOIRE2, 0x0D9, "Wine for the woman in the pub of Freedom"},
@@ -3158,6 +3157,8 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     for (const auto &t : kTownItem)
         if (now->has(t.item))
             have |= t.need;
+    if (now->flag(0x06B))       /* the King has it, or is about to */
+        have |= NEED_PORTRAIT;
     for (int n = 1; n <= 5; n++)
         if (now->has(kOurs | n))
             up |= 1u << n;
