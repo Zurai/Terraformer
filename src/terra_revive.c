@@ -27,7 +27,8 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define MAP_WIND_ROOM     81
 #define MAP_LOURAN        97    /* by day, its rooms up to 112 */
 #define MAP_LOURAN_NIGHT  420
-#define MAP_STORKOLM_HOUSE 501
+#define MAP_STORKOLM      500   /* by night; its house up to MAP_STORKOLM_LAST */
+#define MAP_STORKOLM_LAST 505
 #define MAP_FEAST         189   /* Loire Castle as the eating contest */
 #define MAP_LAKES         539
 #define MAP_TOWER         540   /* Mermaid Tower */
@@ -47,7 +48,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define FLAG_ALWAYS       0x3DE
 #define FLAG_LOURAN_NIGHT 0x3DF   /* the overworld leads to Louran by night */
 #define FLAG_FEAST        0x3E0   /* and to the eating contest in Loire Castle */
-#define FLAG_STORKOLM     0x3E1   /* Ark was in the upper house in Storkolm */
+#define FLAG_STORKOLM     0x3E1   /* Ark was in Storkolm */
 #define ITEM_PORTRAIT     0x3B
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
@@ -460,17 +461,18 @@ static void LouranPoll(int map, int prev)
         SetIf(0x132, true);     /* as after the inn; no scene in its room */
 }
 
-/* The King hears Ark out ($148) once he was in Storkolm and has the Portrait, in
+/* The King hears Ark out ($148) once he set foot in Storkolm and has the Portrait, in
  * whichever order. Later the castle is one hall with an eating contest; that
  * waits until nothing is left to find there. */
 static void CastlePoll(void)
 {
     const bool empty = ChestDone(0x0B) && RockDone(0x59) && RockDone(0x5A);
-    static bool was_there;
-    const bool there = TerraFlag(FLAG_STORKOLM), portrait = TerraInvCount(ITEM_PORTRAIT) > 0;
-    if (there && !was_there && !portrait && TerraMapsCurrent() == MAP_STORKOLM_HOUSE)
+    const int map = TerraMapsCurrent();
+    const bool was_there = TerraFlag(FLAG_STORKOLM);
+    const bool there = was_there || (map >= MAP_STORKOLM && map <= MAP_STORKOLM_LAST), portrait = TerraInvCount(ITEM_PORTRAIT) > 0;
+    SetIf(FLAG_STORKOLM, there);
+    if (there && !was_there && !portrait)
         TerraMsgHint("The King in Loire Castle still wants the Portrait", 6000);
-    was_there = there;
     if (there && portrait && !TerraFlag(0x148)) {
         TerraSetFlag(0x148, true);
         TerraMsgHint("The King in Loire Castle expects Ark", 6000);

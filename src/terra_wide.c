@@ -189,6 +189,8 @@ static bool World(void)
 
 static int s_letters;       /* sprites of the picture that stand still on the screen: the name of a town */
 
+#define SHOP_BOX 160        /* the first line of the box that shops talk in */
+
 static void ThirdLayer(int shift)
 {
     const uint16 *map = g_ppu->vram + PPU_bgTilemapAdr(g_ppu, 2);
@@ -196,18 +198,23 @@ static void ThirdLayer(int shift)
     const int from = strips ? STRIP : 0, to = NATIVE - from;
     const PpuWsElasticSeg seg = {(int16_t)from, (int16_t)to, (int16_t)(from + shift), (int16_t)(to + shift)};
     PpuSetWidescreenBg3Widen(g_ppu, 1);     /* or the PPU keeps it where it was */
-    PpuSetWidescreenLayerElasticBand(g_ppu, 2, 0, 240, &seg, 1);
+    /* A shop: name and prices belong to the wares and stay beside them, only its box is
+     * in the middle. $048A holds Ark, $7F:D502 is the corner of the box. */
+    const int top = Word(0x48A) & 0x100 && Word(0x1D502) == 0x2010 ? SHOP_BOX : 0;
+    const PpuWsElasticSeg wares = {(int16_t)from, (int16_t)to, (int16_t)from, (int16_t)to};
+    PpuSetWidescreenLayerElasticBandSlot(g_ppu, 2, 2, 0, (uint8_t)top, &wares, 1);
+    PpuSetWidescreenLayerElasticBand(g_ppu, 2, (uint8_t)top, 240, &seg, 1);
     /* Its last line belongs to one more row, black in rooms with the strips: a line that
      * would end in the middle of the wide picture. */
     if (strips && !(g_ppu->vScroll[2] & 7) && map[28 * 32 + 16] == BLACK_STRIP) {
         static const PpuWsElasticSeg kNone = {0, 1, TERRA_WIDE_MOST * 2, TERRA_WIDE_MOST * 2 + 1};
-        PpuSetWidescreenLayerElasticBand(g_ppu, 2, 0, NATIVE - 32, &seg, 1);
+        PpuSetWidescreenLayerElasticBand(g_ppu, 2, (uint8_t)top, NATIVE - 32, &seg, 1);
         PpuSetWidescreenLayerElasticBandSlot(g_ppu, 1, 2, NATIVE - 32, 240, &kNone, 1);
     } else {
         PpuSetWidescreenLayerElasticBandSlot(g_ppu, 1, 2, 0, 0, NULL, 0);
     }
     PpuSetWsHudOamBand(g_ppu, 224, 1, 255);
-    PpuSetWsHudOamShift(g_ppu, (uint8_t)s_letters);
+    PpuSetWsHudOamShift(g_ppu, (uint8_t)(top ? 0 : s_letters));     /* a ware's name are sprites, too */
     PpuSetWsHudOamShiftRange2(g_ppu, 0, 0);     /* or it keeps those of the last picture that had it */
     /* The item in use is an object that goes along with the camera: 2x2 tiles. The curse
      * of death and its two digits come right after it. */

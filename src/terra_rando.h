@@ -114,6 +114,7 @@ enum {
     TERRA_CHECK_OPEN,       /* Ark gets there */
     TERRA_CHECK_QUEST,      /* Ark gets there, but must do something first: hint */
     TERRA_CHECK_UNSURE,     /* should work, but was never proven: hint */
+    TERRA_CHECK_RISKY,      /* Ark gets there, but without a weapon; the logic does not ask for it: hint */
 };
 
 /* How towns grow, as TERRA_TOWNS_... in terra_seed.h. */
