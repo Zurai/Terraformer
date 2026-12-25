@@ -15,7 +15,9 @@
 
 /* Unused bytes at $97:F53A-$F7FF; $F300 belongs to terra_rock.c. */
 #define SAY_CODE    0x97F2F0u
-#define TOWER_CODE  0x97F540u     /* 20 bytes each, towers 1-5 */
+#define TOWER_CODE  0x97F540u     /* TOWER_SIZE bytes each, towers 1-5 */
+#define TOWER_SIZE  34u
+#define HOLD_CODE   0x97FFB0u     /* unused bytes behind terra_skip.c's, up to the end of the bank */
 #define TOWER_TEXT  TERRA_BOX_TOWER_TEXT
 #define SAY_TEXT    0x97F690u
 #define TOWER_ROOM  (int)(SAY_TEXT - TOWER_TEXT)
@@ -100,15 +102,47 @@ void TerraBoxTowerText(const char *text)
         Write("You found something!", TOWER_TEXT, TOWER_ROOM);
 }
 
+/* What COP 60 does ($80:9A0C) once the item is in the pack: Ark goes into the pose
+ * ($84:BEA2). He stays in it, for the jump takes him out of it. */
+static const uint8 kHold[] = {
+    0x02, 0x2A, 0x50, 0xFF,         /* COP 2A: the buttons do nothing, as with a gift */
+    0xA9, 0x00, 0x80,               /* LDA #item, by TerraBoxTowerPicture */
+    0x8D, 0xC7, 0x09,               /* STA $09C7 */
+    0xDA, 0xAE, 0xEA, 0x0D,         /* PHX : LDX $0DEA */
+    0xA9, 0xA2, 0xBE, 0x9D, 0x0A, 0x00,
+    0xA9, 0x84, 0x00, 0x9D, 0x0C, 0x00,
+    0x9E, 0x0E, 0x00, 0x9C, 0x80, 0x09,
+    0xA9, 0xFF, 0x7F, 0x9F, 0x20, 0x10, 0x7F,       /* how long: longer than the text */
+    0xBD, 0x06, 0x00, 0x29, 0xFF, 0xFB, 0x9D, 0x06, 0x00,
+    0xAE, 0xEE, 0x0D,               /* LDX $0DEE */
+    0xA9, 0xE3, 0xB7, 0x9D, 0x0A, 0x00, 0x9F, 0x04, 0x00, 0x7F,
+    0xA9, 0x84, 0x00, 0x9D, 0x0C, 0x00, 0x9F, 0x06, 0x00, 0x7F,
+    0xFA, 0x6B,                     /* PLX : RTL */
+};
+#define HOLD_ITEM 5
+_Static_assert(sizeof kHold <= 0x980000u - HOLD_CODE, "the code ends with the bank");
+_Static_assert(TOWER_CODE + 5 * TOWER_SIZE <= TOWER_TEXT, "the code ends before the text");
+
+void TerraBoxTowerPicture(int item)
+{
+    RomPtr(HOLD_CODE)[HOLD_ITEM] = (uint8)item;
+    RomPtr(HOLD_CODE)[HOLD_ITEM + 1] = (uint8)(item >> 8);
+}
+
 void TerraBoxTowerCode(int tower, const unsigned char *jump, unsigned char *out_jml)
 {
-    const uint32 at = TOWER_CODE + 20u * (uint32)(tower - 1);
+    const uint32 at = TOWER_CODE + TOWER_SIZE * (uint32)(tower - 1);
     uint8 *p = RomPtr(at);
-    const uint8 say[6] = {0x02, 0x1B, (uint8)TOWER_TEXT, (uint8)(TOWER_TEXT >> 8), 0x02, 0x1F};
+    const uint8 say[21] = {0x22, (uint8)HOLD_CODE, (uint8)(HOLD_CODE >> 8), (uint8)(HOLD_CODE >> 16),
+                           0x02, 0xC1, 0x5A, 0x00,      /* so long as a gift, see terra_skip.c */
+                           0x02, 0x1B, (uint8)TOWER_TEXT, (uint8)(TOWER_TEXT >> 8), 0x02, 0x1F,
+                           0x9C, 0xC7, 0x09,            /* STZ $09C7 */
+                           0x02, 0x29, 0x50, 0xFF};
     const uint8 end[3] = {0x02, 0xBC, 0x6B};
-    memcpy(p, say, 6);
-    memcpy(p + 6, jump, 10);
-    memcpy(p + 16, end, 3);
+    memcpy(RomPtr(HOLD_CODE), kHold, sizeof kHold);
+    memcpy(p, say, sizeof say);
+    memcpy(p + sizeof say, jump, 10);
+    memcpy(p + sizeof say + 10, end, 3);
     out_jml[0] = 0x5C;
     out_jml[1] = (uint8)at;
     out_jml[2] = (uint8)(at >> 8);

@@ -541,7 +541,7 @@ static const char *TowerName(int n)
     return name;
 }
 
-/* Shown by the script of the tower top, before the item is Ark's. */
+/* Shown by the script of the tower top while Ark holds the item up, before it is his. */
 static void TowerText(int n)
 {
     uint16 item;
@@ -556,6 +556,10 @@ static void TowerText(int n)
     else
         snprintf(msg, sizeof msg, "%s: %s", TowerName(n), TerraItemName(item));
     TerraBoxTowerText(msg);
+    if (n > 5)
+        return;     /* the two rooms have only the text */
+    const int picture = item & TERRA_ITEM_GEMS ? item : TerraShopPicture(item);
+    TerraBoxTowerPicture(picture ? picture : TERRA_ITEM_GEMS);
 }
 
 static bool s_silent;             /* a text of the game's has said it */
