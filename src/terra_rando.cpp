@@ -516,7 +516,7 @@ const struct { char kind; int key, door; Need need; int flag; bool sure; const c
     {'r', 0x05C, 956, 0, 0x24B, true, "Prize of Cream-a-Cat"},
     {'r', 0x05B, kNeotokio, 0, 0x24C, true, "Prize of the noodle contest"},
     {'r', 0x055, 120, NEED_HUMANS, 0x2B1, true,
-     "Talk to the men at Freedom Harbour. The bridge needs the logs from Gumin Forest"},
+     "The bridge opens once the sailor at the ship in Freedom's harbour gave Ark his letter. It needs the logs from Gumin Forest"},
     {'r', 0x050, 968, 0, 0x201, true,
      "Buy the Pretty Flower in Loire, give it to the silent girl at the nomads, then talk to the family"},
     {'c', 0x0EA, 730, NEED_MU, 0x11F, true, kOnMu}, {'c', 0x0EB, 730, NEED_MU, 0x11F, true, kOnMu},
