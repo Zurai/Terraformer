@@ -744,7 +744,7 @@ static bool ShownHere(const TerraCheck &c)
     if (c.skipped && !g_tracker.checks_skipped)
         return false;
     switch (c.state) {
-    case TERRA_CHECK_OPEN: return true;
+    case TERRA_CHECK_OPEN: case TERRA_CHECK_RISKY: return true;
     case TERRA_CHECK_QUEST: return g_tracker.checks_quest;
     case TERRA_CHECK_UNSURE: return g_tracker.checks_unsure;
     default: return g_tracker.checks_shut;
@@ -789,8 +789,9 @@ static void CheckRow(int i, const TerraCheck &c)
                       : c.skipped ? IM_COL32(105, 105, 112, 255)
                       : c.state == TERRA_CHECK_OPEN ? IM_COL32(235, 235, 240, 255)
                       : c.state == TERRA_CHECK_QUEST ? IM_COL32(120, 190, 240, 255)
-                      : c.state == TERRA_CHECK_UNSURE ? IM_COL32(235, 200, 90, 255) : IM_COL32(130, 90, 90, 255);
-    const char *mark = c.state == TERRA_CHECK_QUEST ? "!" : c.state == TERRA_CHECK_UNSURE ? "?" : nullptr;
+                      : c.state == TERRA_CHECK_UNSURE ? IM_COL32(235, 200, 90, 255)
+                      : c.state == TERRA_CHECK_RISKY ? IM_COL32(195, 125, 250, 255) : IM_COL32(130, 90, 90, 255);
+    const char *mark = c.state == TERRA_CHECK_QUEST ? "!" : c.state == TERRA_CHECK_UNSURE || c.state == TERRA_CHECK_RISKY ? "?" : nullptr;
     if (mark)
         draw->AddText(ImVec2(at.x + fs * 0.25f, at.y), color, mark);
     else

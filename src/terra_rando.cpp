@@ -191,6 +191,7 @@ const std::map<int, Need> kGate = {
 const int kGrecliff = 327, kEklemata = 370, kCastle = 156, kNorfest = 418, kSylvain = 470;
 const int kLakes = 539, kMermaids = 540, kNeotokio = 984, kLab = 551, kLabtower = 600;
 const int kLouran = 420;    /* by night */
+const int kDragoon = 1054;
 const int kAstarica = 293;      /* open with "starstones" only */
 const int kSpring = 0xD7C2DD, kNest = 0xD0A844, kSnowgrassSite = 0xD0DFC1, kNana = 0xD39F8F;
 const int kSapphireSite = 0xD1A42A, kOpalSite = 0xD1A4CE, kTopazSite = 0xD1A5F1;
@@ -468,7 +469,7 @@ const struct { Need is; int flag; const char *town; bool stage = false; } kFactF
 };
 const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_BELL, 0x202, "ask Bell in Freedom"}, {IS_BELL, 0x203, "tell Amanda in Nirlake"},
-    {IS_LOIRE, 0x3E1, "the upper house in Storkolm"},
+    {IS_LOIRE, 0x3E1, "a visit to Storkolm"},
     {IS_LOIRE, 0x06E, "take the Portrait to the King in Loire Castle"},
     {IS_LOIRE, 0x081, "the vote in Loire"},
     {IS_LOIRE2, 0x078, "the election in Loire"}, {IS_LOIRE2, 0x20F, "Eddy's light in the grown Freedom"},
@@ -3289,14 +3290,20 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
                 c.state = q.flag && !now->flag(q.flag) ? TERRA_CHECK_QUEST
                         : q.sure ? TERRA_CHECK_OPEN : TERRA_CHECK_UNSURE;
         }
+        /* Dragoon Castle has no gate: the logic waits for the humans, its door does not. */
+        if (c.state == TERRA_CHECK_SHUT && p.door == kDragoon && !(have & NEED_HUMANS) &&
+            opened(p.door, p.inside & ~NEED_HUMANS)) {
+            c.state = TERRA_CHECK_UNSURE;
+            c.hint = "Reachable, but the logic counts on it only once the Humans are back";
+        }
         if (!armed && c.state != TERRA_CHECK_SHUT && p.kind != kShopWare) {
             if (p.region == kRegionSurface && kFight.count({c.kind, c.key})) {
                 c.state = TERRA_CHECK_SHUT;
                 c.hint = "Behind a fight, and Ark has no weapon";
             } else if (c.state == TERRA_CHECK_OPEN &&
                        (p.region == kRegionUnder || (p.region == kRegionSurface && kEnemies.count(p.door)))) {
-                c.state = TERRA_CHECK_UNSURE;
-                c.hint = "Enemies on the way, and Ark has no weapon";
+                c.state = TERRA_CHECK_RISKY;
+                c.hint = "Check might need a weapon, but is reachable (Not considered in logic yet)";
             }
         }
         out[count++] = c;

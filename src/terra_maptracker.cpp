@@ -383,7 +383,7 @@ void Add(Box &box, int i)
     box.checks.push_back(i);
     box.skipped += c.skipped;
     box.open += !c.skipped && c.state == TERRA_CHECK_OPEN;
-    box.maybe += !c.skipped && (c.state == TERRA_CHECK_QUEST || c.state == TERRA_CHECK_UNSURE);
+    box.maybe += !c.skipped && (c.state != TERRA_CHECK_OPEN && c.state != TERRA_CHECK_SHUT);
 }
 
 /* Gives it its color. False: the player does not want to see it. */
@@ -536,13 +536,14 @@ ImU32 StateColor(const TerraCheck &c)
     return c.skipped ? IM_COL32(125, 125, 132, 255)
          : c.state == TERRA_CHECK_OPEN ? IM_COL32(110, 225, 120, 255)
          : c.state == TERRA_CHECK_QUEST ? IM_COL32(120, 190, 240, 255)
-         : c.state == TERRA_CHECK_UNSURE ? IM_COL32(240, 210, 90, 255) : IM_COL32(235, 105, 95, 255);
+         : c.state == TERRA_CHECK_UNSURE ? IM_COL32(240, 210, 90, 255)
+         : c.state == TERRA_CHECK_RISKY ? IM_COL32(195, 125, 250, 255) : IM_COL32(235, 105, 95, 255);
 }
 
 int Rank(const TerraCheck &c)
 {
-    return c.skipped ? 4 : c.state == TERRA_CHECK_OPEN ? 0 : c.state == TERRA_CHECK_QUEST ? 1
-         : c.state == TERRA_CHECK_UNSURE ? 2 : 3;
+    return c.skipped ? 5 : c.state == TERRA_CHECK_OPEN ? 0 : c.state == TERRA_CHECK_QUEST ? 1
+         : c.state == TERRA_CHECK_UNSURE ? 2 : c.state == TERRA_CHECK_RISKY ? 3 : 4;
 }
 
 void Head(const Box &box)
@@ -565,7 +566,7 @@ void Mark(const TerraCheck &c)
     const float fs = ImGui::GetFontSize();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImDrawList *draw = ImGui::GetWindowDrawList();
-    if (!c.skipped && (c.state == TERRA_CHECK_QUEST || c.state == TERRA_CHECK_UNSURE))
+    if (!c.skipped && c.state != TERRA_CHECK_OPEN && c.state != TERRA_CHECK_SHUT)
         draw->AddText(ImVec2(at.x + fs * 0.2f, at.y), StateColor(c), c.state == TERRA_CHECK_QUEST ? "!" : "?");
     else
         draw->AddRectFilled(ImVec2(at.x + fs * 0.12f, at.y + fs * 0.32f), ImVec2(at.x + fs * 0.52f, at.y + fs * 0.72f),
