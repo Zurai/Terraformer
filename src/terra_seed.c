@@ -475,6 +475,11 @@ TerraPlaceKind TerraSeedPlacedAt(uint16 want, int *key)
     for (*key = 1; *key < TERRA_MAX_SHOPS; ++*key)
         if (s_shop_has[*key] && s_shop[*key].item == want)
             return TERRA_PLACE_SHOP;
+    for (int i = 0; i < s_gift_count; i++)
+        if (s_gift_item[i] == want) {
+            *key = (int)s_gift_site[i];
+            return TERRA_PLACE_GIFT;
+        }
     return TERRA_PLACE_NONE;
 }
 
@@ -502,14 +507,6 @@ bool TerraSeedSkipDryvale(void)
 bool TerraSeedStrongRocks(void)
 {
     return s_strong_rocks;
-}
-
-bool TerraSeedGiftHas(uint16 item)
-{
-    for (int i = 0; i < s_gift_count; i++)
-        if (s_gift_item[i] == item)
-            return true;
-    return false;
 }
 
 static bool Has(char kind, int key)

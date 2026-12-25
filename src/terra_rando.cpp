@@ -1849,8 +1849,7 @@ int Gear(const TerraRandoSettings &s, int item)
     return item;
 }
 
-/* Gifts always add to the inventory: no money, no item of our own. The next
- * weapon or armor is a real one by then. */
+/* Whoever gives something hands over an item, no money. */
 bool Fits(const Place &p, int item)
 {
     if (p.excluded && !Small(item))
@@ -1861,9 +1860,7 @@ bool Fits(const Place &p, int item)
         return false;
     if (p.kind == kShopWare && ((item & kGems) || (p.rocks && item == kMagirock)))
         return false;       /* nobody buys money */
-    if (item == kAnyWeapon || item == kAnyArmor)
-        return true;
-    return p.kind != kGift || !(item & (kGems | kOurs));
+    return p.kind != kGift || !(item & kGems);
 }
 
 bool Remove(std::vector<int> *pool, int item)

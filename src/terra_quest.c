@@ -8,6 +8,7 @@
 
 #include "common_rtl.h"
 #include "terra_gear.h"
+#include "terra_gift.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_story.h"
@@ -136,13 +137,13 @@ static bool PatchIn(void)
         memcpy(p, kPatch[i].ours, (size_t)kPatch[i].len);
     }
     for (int i = 0; i < 2; i++)
-        *RomPtr(kRoom[i].room) = (uint8)ItemAt(kRoom[i].site, i ? ITEM_HEROPIKE : ITEM_CAPE);
+        *RomPtr(kRoom[i].room) = TerraGiftRoom(ItemAt(kRoom[i].site, i ? ITEM_HEROPIKE : ITEM_CAPE));
     for (int i = 0; i < TEXTS; i++) {
         uint8 *p = RomPtr(kText[i].addr), code[TEXT_ROOM];
         char line[TEXT_ROOM];
         memcpy(s_words[i], p, (size_t)kText[i].room);
         snprintf(line, sizeof line, kText[i].text,
-                 TerraItemName(ItemAt(kText[i].site, kText[i].site == ELLE_SITE ? ITEM_CAPE : ITEM_HEROPIKE)));
+                 TerraGiftName(ItemAt(kText[i].site, kText[i].site == ELLE_SITE ? ITEM_CAPE : ITEM_HEROPIKE)));
         const int len = TerraStoryEncode(line, code, kText[i].room);
         if (len < 1 || len > kText[i].room) {
             fprintf(stderr, "[terra] quests: no room for a text at $%06X\n", (unsigned)kText[i].addr);

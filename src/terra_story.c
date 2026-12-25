@@ -14,6 +14,7 @@
 #include "terra_state.h"
 #include "terra_tower.h"
 #include "terra_gear.h"
+#include "terra_gift.h"
 #include "types.h"
 
 #define MAP_SEALED_ROOM  33
@@ -165,7 +166,7 @@ void TerraStoryGiftTexts(void)
         if (saved_len[i])
             memcpy(p, saved[i], saved_len[i]);
         saved_len[i] = 0;
-        if (!TerraSeedGift(kGiftText[i].site, &item) || ((item = TerraGearNext(item)) & 0xC000) ||
+        if (!TerraSeedGift(kGiftText[i].site, &item) || ((item = TerraGearNext(item)) & TERRA_ITEM_GEMS) ||
             item == RomPtr(kGiftText[i].site)[2])
             continue;
         if (memcmp(p, kStart, sizeof kStart) != 0) {
@@ -181,7 +182,7 @@ void TerraStoryGiftTexts(void)
         for (unsigned f = 0; f < sizeof kForm / sizeof kForm[0]; f++) {
             char line[96];
             uint8 code[TEXT_MAX];
-            snprintf(line, sizeof line, kForm[f], TerraItemName(item));
+            snprintf(line, sizeof line, kForm[f], TerraGiftName(item));
             const int len = TextEncode(line, code, TEXT_MAX);
             if (len < 0 || len > room)
                 continue;
@@ -221,7 +222,7 @@ static void GiftTalks(void)
         if (kGiftTalk[i].site) {
             uint16 item = kGiftTalk[i].item;
             TerraSeedGift(kGiftTalk[i].site, &item);
-            const char *name = TerraItemName(TerraGearNext(item));
+            const char *name = TerraGiftName(TerraGearNext(item));
             snprintf(end, sizeof end, name[0] ? "obtained/{C6 04}%s{C6 00}!" : "got it!", name);
         }
         snprintf(line, sizeof line, "%s%s", kGiftTalk[i].line, end);

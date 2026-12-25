@@ -8,6 +8,7 @@
 
 #include "common_rtl.h"
 #include "terra_gear.h"
+#include "terra_gift.h"
 #include "terra_maps.h"
 #include "terra_msg.h"
 #include "terra_run.h"
@@ -225,7 +226,7 @@ static void PatchIn(void)
         if (t->site)
             TerraSeedGift(t->site, &item);
         item = TerraGearNext(item);
-        snprintf(line, sizeof line, t->text, TerraItemName(item));
+        snprintf(line, sizeof line, t->text, TerraGiftName(item));
         const int len = TerraStoryEncode(line, code, t->room);
         if (len < 1 || len > t->room) {
             fprintf(stderr, "[terra] stars: no room for a text at $%06X\n", (unsigned)t->addr);
@@ -237,9 +238,9 @@ static void PatchIn(void)
     }
     uint16 item;
     if (TerraSeedGift(GOBLET_SITE, &item))
-        RomPtr(0x97CAF7u)[22] = (uint8)TerraGearNext(item);    /* room for what it really gives */
+        RomPtr(0x97CAF7u)[22] = TerraGiftRoom(TerraGearNext(item));    /* room for what it really gives */
     if (Wanted(BOMBS_AND_GIFT) && TerraSeedGift(AIRSHIP_SITE, &item))
-        RomPtr(AIRSHIP_ROOM)[0] = (uint8)TerraGearNext(item);
+        RomPtr(AIRSHIP_ROOM)[0] = TerraGiftRoom(TerraGearNext(item));
     RomPtr(GOBLET_FULL)[0] = 0x34;
     RomPtr(GOBLET_FULL)[1] = 0xCC;
 }
