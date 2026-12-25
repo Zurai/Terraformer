@@ -247,6 +247,9 @@ TOWN_HOME = {PORTRAIT: ({BELL, WHISTLE}, {418}), SHEET: (set(), {942}), CRYSTAL:
              **{item: (need, {door}) for item, door, need in TOWN_GIFTS.values()}}
 
 MAGIC_WARES = 65    # so many stay if they cost Magirocks
+# In each shop, if the grown towns are places, too.
+MAGIC_SHARE = {0xD2BF: 1, 0xD2C8: 1, 0xD2D1: 2, 0xD2DE: 3, 0xD2F3: 2, 0xD304: 3, 0xD31D: 5, 0xD34A: 5, 0xD377: 3,
+               0xD390: 3, 0xD3AD: 4, 0xD3D2: 5, 0xD3FB: 7, 0xD434: 7, 0xD471: 7, 0xD4AA: 7}
 
 FILL = -1       # a weapon or an armor that the seed has already: money or a Bulb
 FILLS = {0x10, 0x11, 0x12, *(GEMS | n << 8 for n in range(1, 6))}
@@ -405,6 +408,7 @@ def shop_places(rom, seed, rest):
         assert not magic or mine == (len(wares) - sum(n - k in seed.gone for k in range(len(wares)))
                                      if part and rings else 0), f"list {first:X}: rings"
         assert part or not mine
+        assert not (few and magic and grown) or mine == MAGIC_SHARE[first & 0xFFFF], f"list {first:X} sells {mine}"
     # Ark can buy them all, none of the fifteen is missing, and no other ring takes his Magirocks.
     if few:
         assert sum(magic_left.values()) == min(MAGIC_WARES, sum(magic_left.values()) + len(seed.gone)), "magic shops"

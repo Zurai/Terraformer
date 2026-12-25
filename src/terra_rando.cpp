@@ -1536,31 +1536,53 @@ int Bcd(int v) { return (int)std::strtol(Format("%d", v).c_str(), nullptr, 16); 
 
 /* "ring_magirocks": there are 73 Magirocks, and 134 rings and pins for sale. So many of
  * them stay, for one Magirock each: Ark can buy them all, and a few Magirocks may lie
- * where the logic does not count on them. Every magic shop keeps at least one ware, and
- * of every ring and pin at least one stays. */
+ * where the logic does not count on them. Every magic shop keeps its share, the same in
+ * every seed and at least one; which wares these are is up to the seed, but of every
+ * ring and pin at least one stays. */
 const int kMagicWares = 65;
 void ThinOut(std::vector<Slot> *slots, const std::string &key)
 {
-    Rng rng("magic shops|" + key);
-    std::vector<Slot *> all, rest;
+    std::map<int, int> size, share;     /* by the first ware of the list */
+    std::map<const ListFact *, int> first;
+    std::vector<Slot *> all;
+    std::set<int> kinds;
     for (Slot &s : *slots)
-        if (s.magic && s.check)
+        if (s.magic && s.check) {
             all.push_back(&s);
-    rng.Shuffle(all);
-    std::set<const ListFact *> lists;
-    std::set<int> items;
-    int left = kMagicWares;
-    for (Slot *s : all) {
-        if (!lists.insert(s->list).second) {
-            rest.push_back(s);
-            continue;
+            kinds.insert(s.was.item);
+            size[first.emplace(s.list, s.n).first->second]++;
         }
-        items.insert(s->was.item);
-        left--;
+    const int total = (int)all.size();
+    if (total <= kMagicWares)
+        return;
+    int left = kMagicWares;
+    std::vector<std::pair<int, int>> next;      /* who is closest to one more */
+    for (const auto &[list, n] : size) {
+        share[list] = std::max(1, n * kMagicWares / total);
+        left -= share[list];
+        next.push_back({share[list] * total - n * kMagicWares, list});
     }
-    std::stable_partition(rest.begin(), rest.end(), [&](const Slot *s) { return items.insert(s->was.item).second; });
-    for (Slot *s : rest)
-        if (left-- <= 0) {
+    std::sort(next.begin(), next.end());
+    for (int i = 0; i < left; i++)
+        share[next[(size_t)i].second]++;
+
+    Rng rng("magic shops|" + key);
+    std::set<const Slot *> stay;
+    for (std::set<int> have; have.size() < kinds.size();) {     /* rarely more than once */
+        rng.Shuffle(all);
+        std::map<int, int> room = share;
+        have.clear();
+        stay.clear();
+        for (const bool any : {false, true})
+            for (const Slot *s : all)
+                if (room[first[s->list]] > 0 && !stay.count(s) && (any || !have.count(s->was.item))) {
+                    room[first[s->list]]--;
+                    have.insert(s->was.item);
+                    stay.insert(s);
+                }
+    }
+    for (Slot *s : all)
+        if (!stay.count(s)) {
             s->check = false;
             s->gone = true;
         }
