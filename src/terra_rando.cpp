@@ -469,7 +469,7 @@ const struct { Need is; int flag; const char *town; bool stage = false; } kFactF
 };
 const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_BELL, 0x202, "ask Bell in Freedom"}, {IS_BELL, 0x203, "tell Amanda in Nirlake"},
-    {IS_LOIRE, 0x3E1, "a visit to Storkolm"},
+    {IS_LOIRE, 0x3E1, "a visit to Storkolm with the Dog Whistle"},
     {IS_LOIRE, 0x06E, "take the Portrait to the King in Loire Castle"},
     {IS_LOIRE, 0x081, "the vote in Loire"},
     {IS_LOIRE2, 0x078, "the election in Loire"}, {IS_LOIRE2, 0x20F, "Eddy's light in the grown Freedom"},
