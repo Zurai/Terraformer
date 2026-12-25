@@ -615,7 +615,11 @@ const Need kAlive = NEED_PLANTS | NEED_BIRDS | NEED_WIND | NEED_ANIMALS | NEED_H
 const std::set<std::pair<char, int>> kFight = {
     {'e', 0x1}, {'g', kGrassPin}, {'e', 0x2}, {'e', 0x4}, {'e', 0x5}, {'g', kHornPin},
     {'c', 0x08C}, {'r', 0x0D},
+    {'g', kNana}, {'g', kWaterPin},         /* Mermaid Tower, the Big Fish */
 };
+/* Full of enemies; Ark might run past them without a weapon. */
+const std::set<int> kEnemies = {kLumina, kGrecliff, 350, kEklemata, kLouran, kNorfest, kSylvain, kLakes,
+                                kNeotokio, kLab, kLabtower, kAstarica};
 
 /* A jetty: the ship lies south or north of this tile. The game has some
  * ($99:FAF3); these are ours, where a piece of land had none. */
@@ -3224,6 +3228,9 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         return below && now->has(kBox) && now->has(kCrySpear) &&
                (now->open_towers || n == 1 || now->flag(0x0FF + 2 * (n - 1)));
     };
+    bool armed = now->has(kCrySpear) || now->has(kAnyWeapon);
+    for (int item = 0x80; item < 0xA0; item++)
+        armed |= now->has(item);
     int count = 0;
     for (const Place &p : all) {
         if (count == max)
@@ -3243,8 +3250,6 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
         if (now->start >= 0 && now->start == s_mu_sea && MuChest(p))
             open = true;        /* a game that began on Mu: Ark stands at them */
         if (p.region == kRegionUnder && (p.need & ~have))
-            open = false;
-        if (p.region == kRegionSurface && !now->has(kCrySpear) && kFight.count({kKindLetter[p.kind], p.key}))
             open = false;
         if (p.kind == kShopWare) {
             const ListFact *list = slots[p.key - 1].list;
@@ -3283,6 +3288,16 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
             if (opened(q.door, q.need))
                 c.state = q.flag && !now->flag(q.flag) ? TERRA_CHECK_QUEST
                         : q.sure ? TERRA_CHECK_OPEN : TERRA_CHECK_UNSURE;
+        }
+        if (!armed && c.state != TERRA_CHECK_SHUT && p.kind != kShopWare) {
+            if (p.region == kRegionSurface && kFight.count({c.kind, c.key})) {
+                c.state = TERRA_CHECK_SHUT;
+                c.hint = "Behind a fight, and Ark has no weapon";
+            } else if (c.state == TERRA_CHECK_OPEN &&
+                       (p.region == kRegionUnder || (p.region == kRegionSurface && kEnemies.count(p.door)))) {
+                c.state = TERRA_CHECK_UNSURE;
+                c.hint = "Enemies on the way, and Ark has no weapon";
+            }
         }
         out[count++] = c;
     }

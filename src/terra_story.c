@@ -603,7 +603,7 @@ static void RemarksSkip(void)
         0x059,          /* Loire Castle: the three maids in the kitchen, $94:8F40 */
         0x05A, 0x060,   /* ... the suitors' queue: Ark is one of them, his turn has come, $94:84F3 */
         0x061, 0x062, 0x063, 0x0E8,     /* ... butler, Queen, Princess, King: he has seen them all, $94:A05D */
-        0x140,          /* Storkolm: the village, the wolves; they come all the same, $91:8A8B */
+        0x140, 0x19F,   /* Storkolm: the village; the wolves, who chase Ark out of it, $91:8A8B */
         0x168,          /* Great Lakes Cavern: the shadow, $91:BB53 */
         0x16F, 0x1A9,   /* Neotokio Sewers: stench, scream, $93:A83D, $93:A68E */
         0x1AA, 0x170,   /* ... the lion; with $1A9 the door wants just its key. The chase, $93:A745, $93:A966 */

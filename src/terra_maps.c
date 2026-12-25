@@ -11,6 +11,7 @@
 #include "terra_maps.h"
 #include "terra_rock.h"
 #include "terra_state.h"
+#include "terra_tower.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -277,7 +278,9 @@ static void GiveStep(int now, int stable_frames)
         const long item = strtol(i, &e, 16);
         if (e == i)
             break;
-        if (TerraInvCount((int)item) < 1 && !TerraInvSet((int)item, 1))
+        if (item >= 0xC0)       /* one of ours, 4011 is the box */
+            TerraDevItemGive((uint16_t)item);
+        else if (TerraInvCount((int)item) < 1 && !TerraInvSet((int)item, 1))
             fprintf(stderr, "[terra] no room for item %02lX\n", item);
         i = *e ? e + 1 : e;
     }
