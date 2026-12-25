@@ -518,6 +518,27 @@ static void GiveDeedItem(int n)
         TerraGiveItem(kPlace[n], item);
 }
 
+/* Out of Storkolm with both its chests open: straight to the world map, where Norfest
+ * lets Ark out, and not through the forest again. The exit has asked for the next map
+ * and the picture still fades; what is written here is what the exit of map 418 leaves
+ * there: 656/1168 and $55, which $CD:88DF turns into a step up and 5. Not in the finale
+ * ($186), which plays there too. */
+#define MAP_NORFEST_NORTH 415
+static void StorkolmPoll(int map)
+{
+    if (map != MAP_STORKOLM || (g_ram[0x47C] | g_ram[0x47D] << 8) != MAP_NORFEST_NORTH ||
+        !ChestDone(0x96) || !ChestDone(0x97) || TerraFlag(0x186))
+        return;
+    static const uint16 kTo[][2] = {{0x492, 656}, {0x494, 1152}, {0x47C, MAP_OVERWORLD}};
+    for (unsigned i = 0; i < sizeof kTo / sizeof kTo[0]; i++) {
+        g_ram[kTo[i][0]] = (uint8)kTo[i][1];
+        g_ram[kTo[i][0] + 1] = (uint8)(kTo[i][1] >> 8);
+    }
+    g_ram[0x484] = 0;
+    g_ram[0x490] = 5;
+    SetIf(0xF2, false);         /* on foot */
+}
+
 void TerraRevivePoll(void)
 {
     const int map = TerraMapsCurrent(), prev = s_last_map;
@@ -548,4 +569,5 @@ void TerraRevivePoll(void)
     LuminaPoll(map, prev);
     LouranPoll(map, prev);
     CastlePoll();
+    StorkolmPoll(map);
 }
