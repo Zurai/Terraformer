@@ -47,6 +47,14 @@ merge into `main` is the next release.
    have it (like `town full` in `src/terra_seed.h`); leave the feature on its branch
    until the run is over; release the build branch first
 
+4. **Rendering**: whatever changes something on the screen (text boxes, shops, icons, sprites,
+   layers, overlays, `src/terra_wide.c`) is looked at in **both** formats, 4:3 and 16:9, with
+   pictures of the same spot. Both also right at the left and right edge of a map: there the
+   wide picture is not centered on the camera, and what sits on the third layer drifts
+   away from what belongs to the room. Setting: `Widescreen` in `randomizer.ini`, without that file the
+   game runs in 4:3. The usual dump shows only the middle 256 columns, `TERRA_WIDE_SHOTS=<folder>`
+   the whole wide picture. The test for the user names both formats as well
+
 ## Test plan: what the user has to try
 
 The open tests are in the user's note `D:\StreamBrain\02 Projekte\Terraformer Testplan.md`
