@@ -52,6 +52,7 @@ typedef struct TerraRandoSettings {
     bool shopsanity;        /* every weapon and armor for sale is a place of the seed */
     bool shop_rings;        /* and every ring and pin */
     bool ring_magirocks;    /* those cost Magirocks, too */
+    bool rings_without_gems;    /* and no gems then */
     int shop_prices;        /* TERRA_PRICES_...: 10-5000, 100-1000, as the ware that was there */
     bool open_towers, skip_scenes;
     int scale_enemies;      /* TERRA_SCALE_... (terra_scale.h) */

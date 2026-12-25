@@ -149,7 +149,9 @@ static bool InSeed(const TerraRandoCheck *c)
 
 static void Price(char *out, size_t size, const char *name, int gems, int rocks)
 {
-    if (rocks)
+    if (rocks && !gems)
+        snprintf(out, size, "%s: %d Magirock%s", name, rocks, rocks > 1 ? "s" : "");
+    else if (rocks)
         snprintf(out, size, "%s: %X + %d Magirock%s", name, (unsigned)gems, rocks, rocks > 1 ? "s" : "");
     else
         snprintf(out, size, "%s: %X", name, (unsigned)gems);

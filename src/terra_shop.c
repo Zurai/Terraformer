@@ -286,6 +286,8 @@ static const uint16 *Older(int head)
 static int AddList(int list, bool places, Goods *out, int n)
 {
     for (int at = list - (int)(WARES_FIRST & 0xFFFF); s_wares[at] != 0xFF && n < MAX_GOODS; at += 4) {
+        if (TerraSeedWareGone(s_number[at]))
+            continue;
         const TerraShopPlace *p = TerraSeedShop(s_number[at]);
         if (p && !ShownAs(p->item))
             p = NULL;
@@ -317,7 +319,7 @@ int TerraShopOnceWares(TerraShopOnce *out, int max)
             if (g[i].place || !w[3])
                 continue;
             out[n++] = (TerraShopOnce){s_number[first], h << 8 | i, HeadMap(h), w[0], w[1] | w[2] << 8,
-                                       Magic(h) ? Word(0x92EBEFu + 2u * w[0]) : 0, Magic(h),
+                                       Magic(h) && !TerraSeedRingsFree() ? Word(0x92EBEFu + 2u * w[0]) : 0, Magic(h),
                                        TerraInvCount(w[0]) > 0};
         }
     }
@@ -500,7 +502,69 @@ uint32 TerraShopMagirocks(CpuState *cpu, uint32 pc24)
     const TerraShopPlace *p = TerraSeedShop(CheckAt(WareOf(x)));
     if (p)
         cpu->A = (uint16)p->rocks;
+    else if (TerraSeedRingsFree())
+        cpu->A = 0;
     return 0;
+}
+
+/* ---- shops that take no gems --------------------------------------------- */
+
+#define SHOP_KIND   0x0DE8u     /* 3: magic */
+#define PRICE       0x09CBu     /* of what is picked, BCD, 4 bytes */
+#define SCREEN      0x1D000u    /* $7F:D000, 64 bytes a row */
+
+/* Clears digits or an icon, two rows high, at the shop's place on the screen. The
+ * actor that draws them lies on the stack, that place is its $26. */
+static void Wipe(const CpuState *cpu, int from, int tiles)
+{
+    const uint16 x = (uint16)(g_ram[(uint16)(cpu->S + 1)] | g_ram[(uint16)(cpu->S + 2)] << 8);
+    const int at = (g_ram[(uint16)(x + 0x26)] | g_ram[(uint16)(x + 0x27)] << 8) + from;
+    for (int row = 0; row < 2; row++) {
+        const int to = at + 64 * row;
+        if (to >= 0 && to + 2 * tiles <= 0x1000)
+            memset(&g_ram[SCREEN + (unsigned)to], 0, 2u * (unsigned)tiles);
+    }
+}
+
+/* Nothing in this map's magic shop costs gems. */
+static bool NoGems(void)
+{
+    if (!TerraSeedShopCount() || g_ram[SHOP_KIND] != 3)
+        return false;
+    bool any = false;
+    for (int h = 0; h < s_heads; h++) {
+        if (HeadMap(h) != s_map || !Magic(h))
+            continue;
+        const uint32 first = HEADS + (uint16)(Word(HEADS + 9u * (unsigned)h + 4) - (HEADS & 0xFFFF));
+        for (uint32 at = first; at < WARES_END && *RomPtr(at) != 0xFF; at += 4, any = true)
+            if (Word(at + 1))
+                return false;
+    }
+    return any;
+}
+
+/* Ark's gems and the bag beside them. */
+uint32 TerraShopGems(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    if (NoGems())
+        Wipe(cpu, 0x100 - 4, 7);
+    return 0;
+}
+
+uint32 TerraShopPrice(CpuState *cpu, uint32 pc24)
+{
+    (void)pc24;
+    if (TerraSeedShopCount() && g_ram[SHOP_KIND] == 3 && !g_ram[PRICE] && !g_ram[PRICE + 1] && !g_ram[PRICE + 2])
+        Wipe(cpu, 0, 5);
+    return 0;
+}
+
+uint32 TerraShopGemIcon(CpuState *cpu, uint32 pc24)
+{
+    (void)cpu;
+    (void)pc24;
+    return NoGems() ? 0x92EBECu : 0;
 }
 
 /* What does not go into the pack: ours, money. */
@@ -549,7 +613,7 @@ uint32 TerraShopSell(CpuState *cpu, uint32 pc24)
 void TerraShopInstall(void)
 {
     static const uint32 kHook[] = {0x92E34Du, 0x92E3EEu, 0x92E4BCu, 0x92E6E7u, 0x92E729u, 0x92E776u, 0x92E78Du,
-                                   0x92E795u, 0x92E85Du, 0x8590E9u};
+                                   0x92E795u, 0x92E85Du, 0x92E98Du, 0x92E9BDu, 0x92EB6Eu, 0x8590E9u};
     for (int i = 0; i < (int)(sizeof kHook / sizeof kHook[0]); i++)
         snes_mod_hook_arm(kHook[i], true);
 }

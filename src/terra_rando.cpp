@@ -7,7 +7,8 @@
  * Two chests that the vanilla game does not have replace the scene with the
  * sealed box (terra_story.h). Key items (chest type $08: keys, quest items)
  * stay in their vanilla chests. The shops' wares change places among the
- * shops, and one ware of most of them is a place like any other.
+ * shops, and one ware of most of them is a place like any other. What the seed
+ * needs goes to a shop less often than elsewhere (kShopWeight).
  *
  * Logic: what has to be found only goes where Ark gets without it.
  *   Start       the two chests in the elder's room (opened by "skip crysta")
@@ -87,9 +88,11 @@ const int kHolySeal = 0x35, kProtectBell = 0x36, kDogWhistle = 0x43, kTowerKey =
 const int kRing = 0x4A, kAirHerb = 0x7E, kAnchor = 0x49, kSewerKey = 0x4B;
 const int kRocSpear = 0x83, kThread = 0x32, kCape = 0xBF;
 const int kSapphire = 0x37, kBlackOpal = 0x38, kRuby = 0x39, kTopaz = 0x3A;
-const int kSpeedShoes = 0x7B, kSleeplessSeal = 0x59;    /* no seed needs them */
+const int kSpeedShoes = 0x7B;
+const int kSleeplessSeal = 0x59;    /* no seed needs it */
 /* Dragoon Castle: the crystal in the west of the dungeon. Its door (1069) only
- * gives way to who runs into it with the Speed Shoes, so they never lie there. */
+ * gives way to who runs into it with the Speed Shoes, so they never lie there. The
+ * shoes are for nothing else. */
 const int kShoeRock = 0x52;
 const int kCaravanCrystal = 0x55;
 /* "shuffle_quest_items": what somebody in the game wants to have, but no seed.
@@ -162,6 +165,7 @@ enum : Need {
     IS_YUNKOU = 1ull << 54,                             /* that of Yunkou after the rescue */
     IS_BIRD = 1ull << 55,                               /* the King of Birds is free */
     NEED_MU = 1ull << 56, NEED_POLYNESIA = 1ull << 57,
+    NEED_SHOES = 1ull << 58,
 };
 /* Maps whose entrances stay shut until this is revived. */
 const std::map<int, Need> kGate = {
@@ -214,6 +218,7 @@ const struct { int item; Need need; int site, door; const char *name; Need home;
     {kBlackOpal, NEED_OPAL, kOpalSite, kSylvain, "Sylvain Castle - Black Opal", 0},
     {kRuby, NEED_RUBY, 0, kSylvain, "", 0},
     {kTopaz, NEED_TOPAZ, kTopazSite, kSylvain, "Sylvain Castle - Topaz", NEED_TOWERKEY},
+    {kSpeedShoes, NEED_SHOES, 0, 708, "", 0},
 };
 
 /* "starstones": the COP 60 that gives one, and what it takes to get there. The
@@ -347,6 +352,12 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'c', 0x012, 937, 0},               /* the ship in Litz's harbour */
     {'r', 0x04A, 938, 0}, {'r', 0x057, 956, 0}, {'r', 0x058, 968, 0}, {'r', 0x056, 1004, 0},
     {'r', 0x062, 1036, 0},
+    /* Dragoon Castle. The guard lets Ark pass (terra_revive.c), no
+     * door on the way asks for the story, and who is caught may come again. */
+    {'c', 0x0C1, 1054, NEED_HUMANS}, {'r', 0x04D, 1054, NEED_HUMANS},
+    {'c', 0x0C2, 1054, NEED_HUMANS}, {'c', 0x0C3, 1054, NEED_HUMANS},
+    {'r', 0x053, 1054, NEED_HUMANS}, {'c', 0x0C4, 1054, NEED_HUMANS},
+    {'r', kShoeRock, 1054, NEED_HUMANS | NEED_SHOES},
     {'g', kWaterPin, kMermaids, 0},     /* the mermaids at the entrance, freed with Nana */
     {'g', kWindPin, 76, NEED_BIRDS | NEED_WIND},        /* King of Birds */
     {'g', kGrassPin, kLumina, NEED_DEWDROP | NEED_PLANTS},    /* the Ra Tree's spirit */
@@ -508,11 +519,8 @@ const struct { char kind; int key, door; Need need; int flag; bool sure; const c
     {'c', 0x0EA, 730, NEED_MU, 0x11F, true, kOnMu}, {'c', 0x0EB, 730, NEED_MU, 0x11F, true, kOnMu},
     {'c', 0x013, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_ANIMALS, 0x3D8, true,
      "Lumina grows once nothing is left in the Ra Tree"},
-    {'c', 0x0C1, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C2, 1054, NEED_HUMANS, 0, true, ""},
-    {'c', 0x0C3, 1054, NEED_HUMANS, 0, true, ""}, {'c', 0x0C4, 1054, NEED_HUMANS, 0, true, ""},
-    {'r', 0x04D, 1054, NEED_HUMANS, 0, true, ""}, {'r', kShoeRock, 1054, NEED_HUMANS, 0, true,
+    {'r', kShoeRock, 1054, NEED_HUMANS | NEED_SHOES, 0, true,
      "Up the stairs in the middle and past the guards. Use the Speed Shoes at the door between the statues"},
-    {'r', 0x053, 1054, NEED_HUMANS, 0, true, ""},
     {'g', kAirshipSite, kLabtower, 0, kAboard, true, "In the airship, behind the last switch. Nothing leads back from there"},
 };
 
@@ -864,6 +872,7 @@ struct Slot {
     bool magic;
     bool check;             /* a place of the seed; of the ware it was: */
     Ware now;
+    bool gone = false;      /* no longer for sale (ThinOut) */
 };
 
 std::vector<Slot> Slots()
@@ -1324,7 +1333,7 @@ void FindStarts()
 enum {
     SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD,
     SET_REVIVALS, SET_KEYS, SET_QUESTS, SET_WEAPONS, SET_ARMOR, SET_STRONG, SET_STARS, SET_DRYVALE, SET_BOMBS, SET_GIFTS,
-    SET_MAGIROCKS, SET_GROWTH, SET_TOWN_QUESTS, SET_TOWNS_FULL, SET_LOIRE, SET_SHOPS, SET_RINGS, SET_RING_COST, SET_PRICES, SET_TOWERS, SET_SCENES, SET_SCALE, SET_EXCLUDED, SET_COUNT
+    SET_MAGIROCKS, SET_GROWTH, SET_TOWN_QUESTS, SET_TOWNS_FULL, SET_LOIRE, SET_SHOPS, SET_RINGS, SET_RING_COST, SET_RING_GEMS, SET_PRICES, SET_TOWERS, SET_SCENES, SET_SCALE, SET_EXCLUDED, SET_COUNT
 };
 const char *const kSettingName[SET_COUNT] = {
     "random_start", "start_with_spear", "start_with_box", "start_with_portal", "portal_near_start",
@@ -1333,7 +1342,7 @@ const char *const kSettingName[SET_COUNT] = {
     "progressive_weapons", "progressive_armor", "strong_weapons", "starstones",
     "skip_dryvale", "time_bombs", "shuffle_gifts",
     "shuffle_magirocks", "growth_checks", "town_quest_items", "towns_fully_grown", "loire_needs_vote",
-    "shopsanity", "shop_rings", "ring_magirocks", "shop_prices", "open_towers", "skip_scenes",
+    "shopsanity", "shop_rings", "ring_magirocks", "rings_without_gems", "shop_prices", "open_towers", "skip_scenes",
     "scale_enemies", "excluded_checks",
 };
 const char *const kPriceMode[] = {"random", "fair", "original"};
@@ -1364,6 +1373,7 @@ bool *SettingSwitch(TerraRandoSettings *s, int i)
     case SET_SHOPS: return &s->shopsanity;
     case SET_RINGS: return &s->shop_rings;
     case SET_RING_COST: return &s->ring_magirocks;
+    case SET_RING_GEMS: return &s->rings_without_gems;
     case SET_TOWERS: return &s->open_towers;
     case SET_SCENES: return &s->skip_scenes;
     default: return nullptr;
@@ -1524,6 +1534,38 @@ const char kKindLetter[] = "tcrges";     /* of every Kind */
 
 int Bcd(int v) { return (int)std::strtol(Format("%d", v).c_str(), nullptr, 16); }
 
+/* "ring_magirocks": there are 73 Magirocks, and 134 rings and pins for sale. So many of
+ * them stay, for one Magirock each: Ark can buy them all, and a few Magirocks may lie
+ * where the logic does not count on them. Every magic shop keeps at least one ware, and
+ * of every ring and pin at least one stays. */
+const int kMagicWares = 65;
+void ThinOut(std::vector<Slot> *slots, const std::string &key)
+{
+    Rng rng("magic shops|" + key);
+    std::vector<Slot *> all, rest;
+    for (Slot &s : *slots)
+        if (s.magic && s.check)
+            all.push_back(&s);
+    rng.Shuffle(all);
+    std::set<const ListFact *> lists;
+    std::set<int> items;
+    int left = kMagicWares;
+    for (Slot *s : all) {
+        if (!lists.insert(s->list).second) {
+            rest.push_back(s);
+            continue;
+        }
+        items.insert(s->was.item);
+        left--;
+    }
+    std::stable_partition(rest.begin(), rest.end(), [&](const Slot *s) { return items.insert(s->was.item).second; });
+    for (Slot *s : rest)
+        if (left-- <= 0) {
+            s->check = false;
+            s->gone = true;
+        }
+}
+
 /* "shopsanity": what is for sale. All gear is a place of the seed, with
  * "shop_rings" the rings and pins, too. These stay in the magic shops, which take
  * Magirocks; in the others gear and healing items change places, so that every
@@ -1583,6 +1625,8 @@ std::vector<Slot> Stock(const TerraRandoSettings &settings, const std::string &k
         Slot *a = slots[rng.Below(slots.size())];
         swap(a, slots[rng.Below(slots.size())], 1);
     }
+    if (settings.ring_magirocks)
+        ThinOut(&out, key);
     return out;
 }
 
@@ -1607,7 +1651,7 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
             return true;
         if (settings.town_quest_items && item == kTinSheet)
             return true;
-        return settings.shuffle_key_items && (item == kSpeedShoes || item == kSleeplessSeal ||
+        return settings.shuffle_key_items && (item == kSleeplessSeal ||
             std::any_of(std::begin(kKeyItem), std::end(kKeyItem),
                         [&](const auto &k) { return k.item == item && !k.site; }));
     };
@@ -1668,7 +1712,9 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
         p.price = settings.shop_prices == TERRA_PRICES_RANDOM ? Bcd(10 * (1 + prices.Below(500)))
                 : settings.shop_prices == TERRA_PRICES_FAIR ? Bcd(10 * (10 + prices.Below(91))) : s.now.price;
         if (s.magic && settings.ring_magirocks)
-            p.rocks = std::clamp(W(0x92EBEF + 2 * s.now.item), 1, 3);
+            p.rocks = 1;
+        if (s.magic && settings.rings_without_gems)
+            p.price = 0;
         out.push_back(p);
     }
     if (settings.shuffle_world) {
@@ -1758,7 +1804,8 @@ void Cheapen(std::vector<Place> *places, const TerraRandoSettings &s)
         if (p.kind != kShopWare || !needed)
             continue;
         const int tens = std::atoi(Format("%X", p.price).c_str()) / 10;     /* 10 to 100 */
-        p.price = Bcd(10 * (10 + (tens - 10) * (kNeededMost / 10 - 10) / 90));
+        if (p.price)
+            p.price = Bcd(10 * (10 + (tens - 10) * (kNeededMost / 10 - 10) / 90));
     }
 }
 
@@ -2054,6 +2101,11 @@ Need KeysAtHome(const TerraRandoSettings &s, const Bag &bag, const Seen &seen)
     return out;
 }
 
+/* A ware is picked less often than another place, 2 to 5: more than a third of
+ * all places is for sale, but what counts is to be found, not bought. Of the 57 things
+ * that all settings together ask for, about twelve are in shops then. */
+const int kShopWeight = 2, kFoundWeight = 5;
+
 /* Everything that opens something: the continents, the portal, ship and
  * airplane, what brings life back, the key items, and what the goal asks for.
  * Each goes where Ark gets without it, when he has everything else that is
@@ -2128,7 +2180,10 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
                 spots.push_back(&p);
         if (spots.empty() || !Remove(pool, item))
             return false;
-        spots[rng->Below(spots.size())]->item = item;
+        std::vector<Place *> lots;
+        for (Place *p : spots)
+            lots.insert(lots.end(), p->kind == kShopWare ? kShopWeight : kFoundWeight, p);
+        lots[rng->Below(lots.size())]->item = item;
     }
     return true;
 }
@@ -2367,6 +2422,13 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
         if (!s.check && s.now.addr != s.was.addr)
             out += Format("ware %06X %02X %X %X   # %s\n", s.was.addr, s.now.item, s.now.price, s.now.limit,
                           ItemName(s.now.item).c_str());
+    for (const Slot &s : slots)
+        if (s.gone)
+            out += Format("gone %X   # %s\n", s.n, ItemName(s.was.item).c_str());
+    /* Grown shops that are none of the seed: their rings must not take what the
+     * places cost. */
+    if (su.settings.ring_magirocks && !su.settings.growth_checks)
+        out += "rings free\n";
     return out;
 }
 
@@ -2450,7 +2512,7 @@ std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const
                 out += Format("\n%s\n", kRegionName[region]);
             first = false;
             out += Format("  %-55s %s", p.name.c_str(), ItemName(p.item).c_str()) +
-                   (p.kind == kShopWare ? Format(", %X Gems", p.price) : "") +
+                   (p.kind == kShopWare && p.price ? Format(", %X Gems", p.price) : "") +
                    (p.rocks ? Format(", %d Magirock%s\n", p.rocks, p.rocks > 1 ? "s" : "") : "\n");
         }
     }
@@ -2712,6 +2774,8 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
     }
     if (!s->shop_rings)
         s->ring_magirocks = false;
+    if (!s->ring_magirocks)
+        s->rings_without_gems = false;
     if (!s->growth_checks || !s->shuffle_world || !s->shuffle_revivals)
         s->town_quest_items = s->towns_fully_grown = s->loire_needs_vote = false;
     if (s->towns_fully_grown)
@@ -3200,8 +3264,6 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
                 c.state = q.flag && !now->flag(q.flag) ? TERRA_CHECK_QUEST
                         : q.sure ? TERRA_CHECK_OPEN : TERRA_CHECK_UNSURE;
         }
-        if (p.kind == kRock && p.key == kShoeRock && !now->has(kSpeedShoes))
-            c.state = TERRA_CHECK_SHUT;
         out[count++] = c;
     }
     *labtower = opened(kLabtower, 0);

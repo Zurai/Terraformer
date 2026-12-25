@@ -78,16 +78,16 @@ LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, AN
     0x7C, 0x3F, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x4A, 0x7E, 0x49, 0x4B
 THREAD, CAPE, ROCSPEAR = 0x32, 0xBF, 0x83
 SAPPHIRE, OPAL, RUBY, TOPAZ = JEWELS = 0x37, 0x38, 0x39, 0x3A
-SPEED_SHOES, SLEEPLESS_SEAL = 0x7B, 0x59    # useful or not, no seed asks for them
+SPEED_SHOES, SLEEPLESS_SEAL = 0x7B, 0x59    # no seed asks for the seal
 SHOE_ROCK = ("rock", 0x52)      # Dragoon Castle, behind the door only the Speed Shoes open
 PORTRAIT, SHEET, SARDINES, WINE, CLOTHES, PAINTING, CAMERA, PLANS, MEAT, ROYAL, LETTERS, CRYSTAL = \
     0x3B, 0x5C, 0x56, 0x51, 0x4E, 0x4F, 0x53, 0x57, 0x52, 0x40, 0x5D, 0x55
 QUEST_CHESTS = {0x34, PORTRAIT, 0x50}   # scarf, portrait, mushroom
 ANY_WEAPON, ANY_ARMOR = 0x4021, 0x4022
 EXTRA = 0x9C, 0xBC, 0x96, 0x85      # HeroPike, HeroArmr, X-Spear, Neo Fang: no seed leads to theirs
-KEYS = {THREAD, CAPE, ROCSPEAR, *JEWELS, LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, ANCHOR, SEWERKEY}
+KEYS = {SPEED_SHOES, THREAD, CAPE, ROCSPEAR, *JEWELS, LEAVES, DEWDROP, CLAWS, SNOWGRASS, SEAL, BELL, WHISTLE, TOWERKEY, RING, HERB, ANCHOR, SEWERKEY}
 KEY_CHESTS = {THREAD, ROCSPEAR, RUBY, SPEED_SHOES, SLEEPLESS_SEAL, LEAVES, SEAL, BELL, WHISTLE, TOWERKEY, HERB, ANCHOR, SEWERKEY}
-KEY_HOME = {ROCSPEAR: 327, SAPPHIRE: 470, OPAL: 470, RUBY: 470, TOPAZ: 470, LEAVES: 70, DEWDROP: 70, CLAWS: 327, SNOWGRASS: 370, SEAL: 420, BELL: 156, TOWERKEY: 470,
+KEY_HOME = {SPEED_SHOES: 708, ROCSPEAR: 327, SAPPHIRE: 470, OPAL: 470, RUBY: 470, TOPAZ: 470, LEAVES: 70, DEWDROP: 70, CLAWS: 327, SNOWGRASS: 370, SEAL: 420, BELL: 156, TOWERKEY: 470,
             RING: 540, SEWERKEY: 984}
 # The Dog Whistle lies behind what the Protect Bell opens, Air Herb and Magic
 # Anchor behind Servas, who wants the Engagement Ring.
@@ -162,6 +162,7 @@ AREAS = [
     ([594, 997], 984, set()), ([595, 596, 597, 598], 984, {SEWERKEY}),
     ([552, 558], 551, set()), ([608, 621], 600, set()),
     ([521], 521, {CLAWS}), ([636], 293, set()),        # with "starstones"
+    (range(1054, 1077), 1054, {HUMANS}),    # Dragoon Castle
     ([717], 730, {MU}),         # the ship gets to its jetty from there
     ([150], 149, set()), ([731], 730, set()), ([948], 942, set()), ([1053], 937, set()),
     ([1051], 938, set()), ([959], 956, set()), ([968], 968, set()), ([1016], 1004, set()),
@@ -171,7 +172,7 @@ AREAS = [
 ]
 # Crystals that want more than the chests of their room: one behind the wall of
 # Louran, one over water in the Ra Tree.
-ROCK_NEEDS = {0x1F: {SEAL}, 0x0D: {LEAVES}}
+ROCK_NEEDS = {0x1F: {SEAL}, 0x0D: {LEAVES}, SHOE_ROCK[1]: {SPEED_SHOES}}
 # Gifts on ways without story.
 GIFT_NEEDS = {0xCFA6E8: (539, {RING, LEAVES, HERB, ANCHOR}), 0xCC806F: (540, set()), 0xD894A3: (76, {BIRDS, WIND}), 0xC98429: (121, {HUMANS}),
               0xD68324: (70, {DEWDROP, PLANTS})}
@@ -202,6 +203,8 @@ GROWN = {
     0xD217: (910, {"Litz"}), 0xD262: (942, {"new Nirlake"}), 0xD4AA: (968, {"Yunkou"}),
     0xD278: (1004, {"Suncoast"}), 0xD3FB: (1004, {"Suncoast"}),
 }
+# Freedom's first shop has the same list as those of Litz and the old Nirlake.
+ALSO = {0xD19C: (910, 942)}
 GROWN_ROCKS = {0x4E: (843, {"Freedom"}), 0x4F: (910, {"Litz"}), 0x60: (910, {"Litz"}), 0x4B: (942, {"new Nirlake"}),
                0x63: (76, {BIRDS, "bird"})}
 BELLS_ROCK = 0x54
@@ -243,6 +246,8 @@ GROWING = {"Bell", "Loire", "big Loire", "Freedom", "big Freedom", "Litz", "fire
 TOWN_HOME = {PORTRAIT: ({BELL, WHISTLE}, {418}), SHEET: (set(), {942}), CRYSTAL: (set(), {144}),
              **{item: (need, {door}) for item, door, need in TOWN_GIFTS.values()}}
 
+MAGIC_WARES = 65    # so many stay if they cost Magirocks
+
 FILL = -1       # a weapon or an armor that the seed has already: money or a Bulb
 FILLS = {0x10, 0x11, 0x12, *(GEMS | n << 8 for n in range(1, 6))}
 FILLERS = {0x10, 0x11}   # S.Bulb, M.Bulb: take the places of items Ark starts with
@@ -278,10 +283,10 @@ START_MAPS = {11}                    # elder's room
 UNDERWORLD_MAPS = range(257, 292)    # the five towers
 
 # door, need: for places in AREAS, else None.
-Place = collections.namedtuple("Place", "kind key region name vanilla door need", defaults=(None, None))
+Place = collections.namedtuple("Place", "kind key region name vanilla door need also", defaults=(None, None, ()))
 # One seed as read from its file. have: items in the inventory; up: continents
 # that are there without being found; start None = Ark's bed.
-Seed = collections.namedtuple("Seed", "name settings skip start portal docks have up items wares gates stars bombs prices towns excluded")
+Seed = collections.namedtuple("Seed", "name settings skip start portal docks have up items wares gates stars bombs prices towns excluded gone rings_free", defaults=(frozenset(), False))
 
 # The two chests src/terra_story.c adds in map 33, with what the scene they
 # replace gives. (flag, x, y, item)
@@ -351,6 +356,7 @@ def shop_places(rom, seed, rest):
     on, rings, grown = (seed.settings[k] == "yes" for k in ("shopsanity", "shop_rings", "growth_checks"))
     quest = on and seed.settings["town_quest_items"] == "yes"
     vanilla, kinds = collections.Counter(), collections.Counter()
+    few, magic_left = seed.settings["ring_magirocks"] == "yes", collections.Counter()
     for first, (magic, wares) in sorted(shops.lists(rom).items()):
         known, mine, stock = LISTS.get(first & 0xFFFF) or (grown and GROWN.get(first & 0xFFFF)), 0, []
         part = on and known
@@ -360,6 +366,11 @@ def shop_places(rom, seed, rest):
         for at, (item, price, limit) in wares:
             n += 1
             check = ("shop", n) in seed.items
+            if n in seed.gone:
+                assert few and magic and part and not check and at not in seed.wares, f"ware {n} is gone"
+                continue
+            if magic and part:
+                magic_left[item] += 1
             if not check:
                 stock.append(seed.wares.get(at, (item, price, limit))[0])
                 kinds[stock[-1]] += 1
@@ -372,10 +383,10 @@ def shop_places(rom, seed, rest):
             mine += 1
             assert not magic or rings, f"ware {n}: a ring"
             gems, rocks = seed.prices[n]
-            want = 1 if not price else min(3, max(1, rom.d[0x12EBEF + 2 * item]))
-            assert rocks == (want if ("shop", n) not in seed.excluded and magic and seed.settings["ring_magirocks"] == "yes" else 0), f"ware {n}: Magirocks"
+            assert rocks == (1 if ("shop", n) not in seed.excluded and magic and seed.settings["ring_magirocks"] == "yes" else 0), f"ware {n}: Magirocks"
             mode = seed.settings["shop_prices"]
-            assert mode == "original" or {"random": 10, "fair": 100}[mode] <= gems <= {"random": 5000, "fair": 1000}[mode], \
+            assert (gems == 0) == (magic and seed.settings["rings_without_gems"] == "yes"), f"ware {n}: gems"
+            assert not gems or mode == "original" or {"random": 10, "fair": 100}[mode] <= gems <= {"random": 5000, "fair": 1000}[mode], \
                 f"ware {n} costs {gems}"
             got = seed.items["shop", n]
             assert not got & GEMS and not (rocks and got == MAGIROCK), f"ware {n} sells money"
@@ -387,12 +398,18 @@ def shop_places(rom, seed, rest):
                 door, need = None, None
             else:
                 need = None if need is None else frozenset(need | {i for i, shut in GATES.items() if door in shut})
-            out.append(Place("shop", n, region, f"Ware {n}", item if magic else None, door, need))
+            out.append(Place("shop", n, region, f"Ware {n}", item if magic else None, door, need, ALSO.get(first & 0xFFFF, ()) if alive else ()))
         assert len(set(stock)) == len(stock), f"list {first:X} sells something twice"
         if part:
             assert mine or (magic and not rings), f"list {first:X} has no place"
-        assert not magic or mine == (len(wares) if part and rings else 0), f"list {first:X}: rings"
+        assert not magic or mine == (len(wares) - sum(n - k in seed.gone for k in range(len(wares)))
+                                     if part and rings else 0), f"list {first:X}: rings"
         assert part or not mine
+    # Ark can buy them all, none of the fifteen is missing, and no other ring takes his Magirocks.
+    if few:
+        assert sum(magic_left.values()) == min(MAGIC_WARES, sum(magic_left.values()) + len(seed.gone)), "magic shops"
+        assert len(magic_left) == 15 or not seed.gone, "a ring or pin is nowhere for sale"
+    assert seed.rings_free == (few and not grown), "rings free"
     # What is a place was gear or a ring; healing items are all still there.
     for item, count in vanilla.items():
         if item < 0x80 and not (on and item < 0x10 and rings) and not (quest and item == CRYSTAL):
@@ -518,6 +535,7 @@ def read(text, all_starts):
     skip, start, portal, docks, have, items, wares = set(), None, None, set(), [], {}, {}
     gates, rocks_strong = collections.defaultdict(set), False
     scale, stars, bombs, prices, towns = "off", 0, "off", {}, "quests"
+    gone, rings_free = set(), False
     excluded, kinds = [], {"c": "chest", "r": "rock", "g": "gift", "e": "event", "t": "tower", "s": "shop"}
     for line in text.splitlines():
         word, *v = line.partition("#")[0].split() or [""]
@@ -550,6 +568,12 @@ def read(text, all_starts):
             bombs = list(BOMBS)[int(v[0])]
         elif word == "have":
             have.append(int(v[0], 16))
+        elif word == "gone":
+            assert int(v[0], 16) not in gone, "gone twice"
+            gone.add(int(v[0], 16))
+        elif word == "rings":
+            assert v == ["free"]
+            rings_free = True
         elif word == "ware":
             a, item, price, limit = (int(x, 16) for x in v)
             assert a not in wares, "ware given twice"
@@ -567,7 +591,7 @@ def read(text, all_starts):
     assert sorted(excluded) == sorted((p[0], int(p[1:], 16)) for p in asked.split(",") if asked != "none"), "excluded"
     up = [c for c in CONTINENTS if c not in items.values()] if settings["shuffle_world"] == "yes" else []
     return Seed(head["seed"], settings, skip, start, portal, docks, have, up, items, wares,
-                dict(gates), stars, bombs, prices, towns, {(kinds[k], n) for k, n in excluded})
+                dict(gates), stars, bombs, prices, towns, {(kinds[k], n) for k, n in excluded}, gone, rings_free)
 
 
 def voyage(overworld, seed):
@@ -765,7 +789,7 @@ def in_reach(overworld, seed, far, have):
             return below and armed and (p.need is None or p.need <= have | keys)
         if p.need is None:      # nobody knows, so nothing that counts may lie there
             return below and needs(SURFACE, above) <= have
-        if not door(p.door) or not p.need <= have | keys:
+        if not any(map(door, (p.door, *p.also))) or not p.need <= have | keys:
             return False
         return rich if p.kind == "shop" else armed or p.door in PEACE or (p.kind, p.key) in SHORE
     return inside

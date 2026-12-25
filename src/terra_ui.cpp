@@ -796,8 +796,13 @@ void NewGamePage()
                      "every one of them can be anywhere.");
     ImGui::BeginDisabled(!r->shop_rings);
     changed |= Check("Ring checks cost Magirocks", &r->ring_magirocks,
-                     "As many as the ring or pin that was there, 1 to 3, besides the gems.\n"
-                     "Nothing important costs more Magirocks than can be found before.");
+                     "One each, besides the gems. Only 65 of the 134 stay for sale then, so\n"
+                     "that the 73 Magirocks of the game are enough for all of them.");
+    ImGui::BeginDisabled(!r->ring_magirocks);
+    changed |= Check("Magic shops take no gems", &r->rings_without_gems,
+                     "Ring checks cost their Magirock and nothing else, and the\n"
+                     "shop shows no gems.");
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     static const char *const kPrices[] = {"Random, 10 to 5000", "Fair, 100 to 1000", "Original, as the ware that was there"};
     changed |= Pick("Prices", &r->shop_prices, kPrices, 3, "What the items of the seed cost in the shops.");
@@ -2270,7 +2275,8 @@ const struct { const char *name, *label; } kCodeLabel[] = {
     {"strong_weapons", "Strong weapons break rocks"}, {"growth_checks", "Checks of grown towns"},
     {"town_quest_items", "Quest items of towns"}, {"towns_fully_grown", "Towns are fully grown"},
     {"loire_needs_vote", "Loire only needs a vote"}, {"shopsanity", "Weapons and armor in shops"},
-    {"shop_rings", "Rings in shops"}, {"ring_magirocks", "Rings cost Magirocks"}, {"shop_prices", "Prices"},
+    {"shop_rings", "Rings in shops"}, {"ring_magirocks", "Rings cost Magirocks"},
+    {"rings_without_gems", "Magic shops take no gems"}, {"shop_prices", "Prices"},
     {"excluded_checks", "Excluded checks"},
 };
 
