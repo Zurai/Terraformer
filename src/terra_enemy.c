@@ -2,18 +2,29 @@
  *
  * A sprite record, as $C0:FA65 reads it, one part after the other:
  *
- *   frames      ptr3 to packed frames, 1 byte (bits 4-6: where their parts
- *               go), the type ($8D:BCC3); or $FFFF: those of the one before
- *   parts       ptr3 to packed sprite parts, or $FFFF
- *   palette     $80|set ($80:FC72), first, count, to which (OAM palette),
- *               or another form without $80, or $FFFF
- *   tiles       from where (64 bytes), to where (64 bytes, enemy half of
- *               the sprite VRAM), $80|size (64 bytes) and a sheet ($80:FDA4)
- *               or size and a ptr3; or $FFFF: they are there already
+ *   frames      ptr3 to packed frames, 1 byte (bits 4-6: where their
+ *               animations are; 2: at a place the room fills, and the next
+ *               part is not there at all), the type ($8D:BCC3); or $FFFF:
+ *               those of the one before
+ *   animations  ptr3, packed, or $FFFF
+ *   palette     $80|set ($80:FC72), first, colours / 8, to which (OAM palette
+ *               * 2), or another form without $80, or $FFFF
+ *   tiles       from where, to where, $80|size and a sheet ($80:FDA4) or size
+ *               and a ptr3; or $FFFF: they are there already
  *
- * The parts name their tiles by number, so an enemy works only where its
- * tiles go where they always go: a room can have up to four kinds whose tiles
- * and palettes are apart. Each enemy draws one of these by itself. The packed
+ * Tiles come in blocks of two rows, 32 tiles: "to" counts 16 per block, but the
+ * size only 8, it is that of one row ($80:FE0E moves both). The enemies' half of
+ * the sprite VRAM has eight blocks. An object whose first byte is even uses the
+ * other half.
+ *
+ * As a record is loaded, the game moves the tile numbers and palettes in its
+ * frames to where they went ($80:FE8F). One without tiles goes by what the
+ * record before it left in $C5-$CB.
+ *
+ * Many records load all eight blocks and show only a few. In a room with other
+ * enemies each loads just the blocks that its frames show, so up to four kinds
+ * fit, with blocks and palettes of their own, beside the objects that stay. No
+ * script loads more later: shots and the like are among the frames. The packed
  * frames go one after the other to $7E:7000, the room's map lies behind them,
  * so a room must load each record only once. The game shares one only with the
  * enemy right before; TerraEnemyLoad below lets any later one have it.
@@ -28,6 +39,7 @@
 #include "common_rtl.h"
 #include "mod_hook.h"
 #include "terra_seed.h"
+#include "terra_select.h"
 #include "types.h"
 
 #define TABLE_A     0x828000u   /* lists of objects, by map */
@@ -51,6 +63,31 @@ typedef struct Enemy {
 
 static Enemy s_enemy[MAX_ENEMIES];
 static int s_count;
+/* What a record shows and loads. Blocks and palettes are bits. */
+typedef struct Look {
+    uint32 record;
+    uint32 tiles;           /* where its tiles part is, 0: it has none */
+    uint8 full, shows;      /* blocks it loads, blocks its frames show */
+    uint8 fills, colours;   /* palettes it fills, palettes its frames use */
+} Look;
+
+/* What the loader keeps from one record to the next. */
+typedef struct Left { uint16 c5, c7, c9, cb; } Left;
+
+/* The objects of a room that stay as they are, by record. */
+typedef struct Stay {
+    int map;
+    Look look;
+    Left left;              /* what the original leaves for it */
+    bool enemies;           /* in the enemies' half */
+} Stay;
+
+#define MAX_STAY 1600
+static Stay s_stay[MAX_STAY];
+static int s_stays;
+static uint8 s_gone[MAPS], s_gone_colours[MAPS];    /* blocks, palettes of the enemies that go */
+static uint8 s_kept[MAPS];      /* blocks that stay */
+static bool s_changed[MAPS];    /* the map has other enemies now */
 static int s_others[MAPS];      /* bytes of frames the other objects of a map load */
 static int s_like[TYPES];       /* the model of each type, + 1, see ChooseModels */
 
@@ -74,13 +111,107 @@ static int FrameBytes(uint32 r)
     return Word(r) == 0xFFFF ? 0 : Word(Long(r) + 1);
 }
 
-/* Whether the record brings its own tiles (see above). */
+/* ---- what a record needs --------------------------------------------------- */
+
+/* All blocks from the first to the last: a record can only load them in one go. */
+static uint8 Cover(uint8 blocks)
+{
+    int first = 0, last = 7;
+    if (!blocks)
+        return 0;
+    while (!(blocks >> first & 1))
+        first++;
+    while (!(blocks >> last & 1))
+        last--;
+    return (uint8)((0xFF << first) & (0xFF >> (7 - last)));
+}
+
+/* Its animations are where the room keeps some: nothing for another room. */
+static bool Bound(uint32 r)
+{
+    return Word(r) != 0xFFFF && (*RomPtr(r + 3) >> 4 & 7) == 2;
+}
+
+/* Which blocks and palettes the frames at `packed` show, once moved. */
+static void Shown(uint32 packed, const Left *left, Look *l)
+{
+    static uint8 f[0x10000];
+    const int size = Word(packed + 1);
+    memset(f, 0, 64);
+    const int got = (int)TerraUnpack(packed, f, (size_t)size);
+#define AT(a) ((a) + 1 < got ? f[a] | f[(a) + 1] << 8 : 0xFFFF)
+    int x = AT(AT(0) - 2);          /* the first frame: 16 bytes, how many parts, 7 bytes each */
+    const int from = left->c9 | (left->c5 ? left->c5 : AT(x + 0x16) & 0x0E00);
+    const int to = left->cb | left->c7;
+    for (int guard = 0; guard < 512 && x + 0x11 <= got; guard++) {
+        const int n = f[x + 0x10];
+        for (int i = 0; i < n; i++) {
+            const int a = AT(x + 0x11 + 7 * i + 5) - from + to, block = (a & 0x1FF) >> 5;
+            /* Tiles that it does not load belong to frames for another place. */
+            if (block > 7 || (l->tiles && !(l->full >> block & 1)))
+                continue;
+            l->shows |= (uint8)(1 << block);
+            l->colours |= (uint8)(1 << (a >> 9 & 7));
+        }
+        x += 0x11 + 7 * n;
+        if (AT(x) == 0xFFFF)
+            break;
+    }
+#undef AT
+}
+
+static Look LookOf(uint32 record, Left *left)
+{
+    static struct { Look look; Left left; } known[1024];    /* those that need nothing from before */
+    Look l = {record};
+    uint32 r = record, packed = 0;
+    const unsigned slot = (record ^ record >> 10) & 1023;
+    if (known[slot].look.record == record) {
+        *left = known[slot].left;
+        return known[slot].look;
+    }
+    if (Word(r) == 0xFFFF) {
+        r += 2;
+    } else {
+        packed = Long(r);
+        r += 5;
+    }
+    if (!Bound(record))
+        r += Word(r) == 0xFFFF ? 2 : 3;
+    if (Word(r) == 0xFFFF) {
+        r += 2;
+    } else {
+        const bool set = *RomPtr(r) & 0x80;     /* source, first, colours, to which */
+        const uint8 *p = RomPtr(r + (set ? 1 : 4));
+        left->c5 = *RomPtr(r) & 0x40 ? (uint16)((p[0] & 0x0E) << 8) : 0;
+        left->c7 = (uint16)((p[2] & 0x0E) << 8);
+        for (int k = 0; k < (p[1] > 2 ? p[1] / 2 : 1); k++)
+            l.fills |= (uint8)(1 << (p[2] >> 1 & 7) << k);
+        r += set ? 4 : 7;
+    }
+    if (Word(r) != 0xFFFF) {
+        const uint8 *p = RomPtr(r);
+        const int to = p[1], size = p[2] & 0x7F;
+        l.tiles = r;
+        left->c9 = (uint16)(p[0] * 2);
+        left->cb = (uint16)(to * 2);
+        for (int k = to / 16; k < 8 && k * 16 < to + size * 2; k++)
+            l.full |= (uint8)(1 << k);
+    }
+    if (packed)
+        Shown(packed, left, &l);
+    if (l.tiles && l.fills) {
+        known[slot].look = l;
+        known[slot].left = *left;
+    }
+    return l;
+}
+
+/* Whether the record brings its own tiles. */
 static bool Whole(uint32 r)
 {
-    r += Word(r) == 0xFFFF ? 2 : 5;                         /* frames */
-    r += Word(r) == 0xFFFF ? 2 : 3;                         /* parts */
-    r += Word(r) == 0xFFFF ? 2 : *RomPtr(r) & 0x80 ? 4 : 7; /* palette */
-    return Word(r) != 0xFFFF;
+    Left left = {0};
+    return LookOf(r, &left).tiles != 0;
 }
 
 /* Not every entry with a record is one to fight: $05 shoots from the walls
@@ -92,19 +223,23 @@ static bool Fights(int type)
 }
 
 /* Those that never show up away from home: $15 (Zue) and $29 (Norfest) stay
- * hidden in any other room, but it counts them, and its door would never open. */
-static bool Travels(int type) { return type != 0x15 && type != 0x29; }
+ * hidden in any other room, but it counts them, and its door would never open.
+ * $38 (Sylvain Castle) is a riddle, not a fight: four ladies around Ark, and he
+ * has to hit the right one three times. Two of these at once cannot be solved. */
+static bool Travels(int type) { return type != 0x15 && type != 0x29 && type != 0x38; }
 
 /* Entries with six bytes more: $FF has a script and a number there (what the
- * enemy leaves, once?), that stays with the new one. $C0 is something else. */
+ * enemy leaves, once?), that stays with the new one. $C0 is something else.
+ * An even first byte: its tiles are in the other half. */
 static bool Movable(const Enemy *e)
 {
-    return Fights(e->type) && e->vanilla[0] != 0xC0;
+    return Fights(e->type) && e->vanilla[0] != 0xC0 && (*RomPtr(e->at) & 1);
 }
 
 /* An entry without a sprite record of its own has that of the one before. */
 static void ReadList(int map, uint32 table, uint32 first)
 {
+    Left left = {0};
     uint32 work[16];
     int works = 0, done = 0;
     uint32 other[32];           /* the other objects counted, lists can overlap */
@@ -161,6 +296,16 @@ static void ReadList(int map, uint32 table, uint32 first)
                         s_others[map] += FrameBytes(own);
                     }
                 }
+                if (own >> 16 == 0x82 || own >> 16 == 0x83) {
+                    const Left before = left;
+                    const Look l = LookOf(own, &left);
+                    if (me >= 0 && Movable(&s_enemy[me])) {
+                        s_gone[map] |= l.full;
+                        s_gone_colours[map] |= l.fills;
+                    } else if (s_stays < MAX_STAY) {
+                        s_stay[s_stays++] = (Stay){map, l, before, (t & 1) != 0};
+                    }
+                }
             }
             a += (uint32)n;
         }
@@ -175,7 +320,7 @@ static void ChooseModels(void)
     int best[TYPES] = {0};
     for (int i = 0; i < s_count; i++) {
         const Enemy *e = &s_enemy[i];
-        if ((e->vanilla[0] & 0xC0) == 0xC0 || !Whole(e->record))
+        if ((e->vanilla[0] & 0xC0) == 0xC0 || Bound(e->record) || !Whole(e->record))
             continue;
         int n = 0;
         for (int k = 0; k < s_count; k++)
@@ -237,51 +382,43 @@ static unsigned Next(unsigned *x)
     return *x;
 }
 
-/* Where a model's tiles go (64 bytes each, in the enemy half of the sprite
- * VRAM) and which OAM palette it fills; false: it brings no tiles. */
-typedef struct Look { int from, to, palette; } Look;
-
-static bool LookOf(uint32 r, Look *l)
-{
-    r += Word(r) == 0xFFFF ? 2 : 5;                         /* frames */
-    r += Word(r) == 0xFFFF ? 2 : 3;                         /* parts */
-    l->palette = -1;
-    if (Word(r) == 0xFFFF) {
-        r += 2;
-    } else if (*RomPtr(r) & 0x80) {
-        l->palette = *RomPtr(r + 3) >> 1 & 7;
-        r += 4;
-    } else {
-        l->palette = *RomPtr(r + 6) >> 1 & 7;
-        r += 7;
-    }
-    if (Word(r) == 0xFFFF)
-        return false;
-    l->from = RomPtr(r)[1];
-    l->to = l->from + (RomPtr(r)[2] & 0x7F);
-    return true;
-}
-
-/* Whether two records can share a room: their tiles and palettes apart. */
-static bool Apart(uint32 a, uint32 b)
-{
-    Look x, y;
-    if (!LookOf(a, &x) || !LookOf(b, &y))
-        return false;
-    return (x.to <= y.from || y.to <= x.from) && (x.palette < 0 || x.palette != y.palette);
-}
-
 static uint32 ModelOf(int type) { return s_enemy[s_like[type] - 1].record; }
 
-/* Whether a type can stand beside the enemies of the map that stay. One of
- * those without tiles of its own ($04 in towers 3 and 4) needs the ones of the
- * enemies before it: nothing fits there. */
-static bool FitsStaying(int map, int type)
+/* What a kind takes of a room: the blocks it loads now, the palettes it fills or
+ * shows. 0-2 and 7 are not the enemies'. */
+static void Takes(int type, uint8 *blocks, uint8 *colours)
 {
-    for (int i = 0; i < s_count; i++)
-        if (s_enemy[i].map == map && !Movable(&s_enemy[i]) && !Apart(ModelOf(type), s_enemy[i].record))
-            return false;
-    return true;
+    Left left = {0};
+    const Look l = LookOf(ModelOf(type), &left);
+    *blocks = Cover(l.shows ? l.shows : l.full);
+    *colours = (uint8)(l.fills | (l.colours & 0x78));
+}
+
+/* What stays in a map, the same way. False: something there shows tiles or colours
+ * that only an enemy brings which would go ($04 in towers 3 and 4). */
+static bool Staying(int map, uint8 *blocks, uint8 *colours)
+{
+    uint8 need = 0, have = 0, fill = 0, use = 0, borrows = 0;
+    for (int i = 0; i < s_stays; i++) {
+        const Stay *s = &s_stay[i];
+        if (s->map != map || (!s->enemies && !s->look.tiles))
+            continue;
+        fill |= s->look.fills;
+        use |= s->look.colours & 0x78;
+        if (!s->look.fills)
+            borrows |= s->look.colours & 0x78;
+        if (s->enemies) {
+            have |= s->look.full;
+            need |= s->look.shows;
+        }
+    }
+    *colours = fill | use;
+    *blocks = 0;
+    for (int i = 0; i < s_stays; i++)
+        if (s_stay[i].map == map && s_stay[i].enemies)
+            *blocks |= Cover(s_stay[i].look.full & need);
+    s_kept[map] = need;
+    return !(need & ~have & s_gone[map]) && !(borrows & ~fill & s_gone_colours[map]);
 }
 
 /* What a map has to unpack in any case: other objects and enemies that stay. */
@@ -308,18 +445,21 @@ static int FramesStaying(int map)
 static int Plan(unsigned *rng, int map, int *kind)
 {
     int pool[TYPES], k = 0, n = 0;
+    uint8 blocks, colours, b, c;
+    if (!Staying(map, &blocks, &colours))
+        return 0;
     for (int t = 1; t < TYPES; t++)
-        if (s_like[t] && Fights(t) && Travels(t) && FitsStaying(map, t))
+        if (s_like[t] && Fights(t) && Travels(t))
             pool[k++] = t;
     int room = FRAMES_ROOM - FramesStaying(map);
     while (k && n < KINDS) {
         const int at = (int)(Next(rng) % (unsigned)k), t = pool[at];
         pool[at] = pool[--k];
-        bool fits = FrameBytes(ModelOf(t)) <= room;
-        for (int j = 0; j < n && fits; j++)
-            fits = Apart(ModelOf(t), ModelOf(kind[j]));
-        if (!fits)
+        Takes(t, &b, &c);
+        if (FrameBytes(ModelOf(t)) > room || (b & blocks) || (c & colours))
             continue;
+        blocks |= b;
+        colours |= c;
         room -= FrameBytes(ModelOf(t));
         kind[n++] = t;
     }
@@ -349,6 +489,7 @@ static void Apply(const char *spec)
     int swapped = 0;
     static bool done[MAPS];
     memset(done, 0, sizeof done);
+    memset(s_changed, 0, sizeof s_changed);
     for (int first = 0; first < s_count; first++) {
         const int map = s_enemy[first].map;
         if (done[map])
@@ -386,8 +527,10 @@ static void Apply(const char *spec)
         }
         if (list && here)
             fputc('\n', stderr);
-        if (here)
+        if (here) {
             PutRecords(map);
+            s_changed[map] = all;
+        }
         swapped += here;
     }
     fprintf(stderr, "[terra] enemizer: %d enemies in the lists, %d swapped (%s)\n", s_count, swapped, spec);
@@ -417,6 +560,67 @@ static void Set(CpuState *cpu, int at, uint16 v)
     Direct(cpu, at)[1] = (uint8)(v >> 8);
 }
 
+/* While a record is loaded in a map with other enemies, its tiles part names only
+ * the blocks that are needed. Everywhere else it is the original. */
+static uint32 s_cut;
+static uint8 s_whole[3];
+
+static void Uncut(void)
+{
+    if (s_cut)
+        memcpy(RomPtr(s_cut), s_whole, 3);
+    s_cut = 0;
+}
+
+static void Cut(CpuState *cpu, uint32 record, int object)
+{
+    const int map = cpu->ram[0x47E] | cpu->ram[0x47F] << 8;
+    if (map >= MAPS || !s_changed[map])
+        return;
+    const bool enemies = cpu->ram[(uint16)(object + 9)] & 1;
+    Left left = {0};
+    Look l = {0};
+    uint8 need = 0;
+    for (int i = 0; i < s_stays && !l.record; i++) {
+        const Stay *s = &s_stay[i];
+        if (s->map != map || s->look.record != record || s->enemies != enemies)
+            continue;
+        l = s->look;
+        need = s_kept[map];
+        if (enemies && !l.tiles) {      /* it goes by the one before, as in the original */
+            Set(cpu, 0xC9, s->left.c9);
+            Set(cpu, 0xCB, s->left.cb);
+        }
+        if (enemies && !l.fills) {
+            Set(cpu, 0xC5, s->left.c5);
+            Set(cpu, 0xC7, s->left.c7);
+        }
+    }
+    if (!enemies)
+        return;
+    if (!l.record) {
+        l = LookOf(record, &left);
+        need = l.shows;
+    }
+    need = Cover(need & l.full);
+    if (!l.tiles || !need || need == l.full)
+        return;
+    uint8 *p = RomPtr(l.tiles);
+    int skip = 0, blocks = 0;
+    for (int k = p[1] / 16; !(need >> k & 1); k++)
+        skip++;
+    for (int k = 0; k < 8; k++)
+        blocks += need >> k & 1;
+    if (p[1] & 15)
+        return;
+    const int rest = (p[2] & 0x7F) - 8 * skip;
+    memcpy(s_whole, p, 3);
+    s_cut = l.tiles;
+    p[0] = (uint8)(p[0] + 16 * skip);
+    p[1] = (uint8)(p[1] + 16 * skip);
+    p[2] = (uint8)((p[2] & 0x80) | (rest < 8 * blocks ? rest : 8 * blocks));
+}
+
 uint32 TerraEnemyLoad(CpuState *cpu, uint32 pc24)
 {
     static int last;
@@ -424,6 +628,7 @@ uint32 TerraEnemyLoad(CpuState *cpu, uint32 pc24)
     if (!Get(cpu, 0xBD) || snes_frame_counter - last > 60 || snes_frame_counter < last)
         s_loads = 0;
     last = snes_frame_counter;
+    Uncut();
     const uint32 record = Get(cpu, 0x66) | (uint32)(Get(cpu, 0x68) & 0xFF) << 16;
     s_loading = Get(cpu, 0x66) ? record : 0;
     for (int i = 0; s_loading && i < s_loads; i++)
@@ -433,12 +638,15 @@ uint32 TerraEnemyLoad(CpuState *cpu, uint32 pc24)
             Set(cpu, 0x66, 0);
             s_loading = 0;
         }
+    if (s_loading)
+        Cut(cpu, s_loading, cpu->X);
     return 0;
 }
 
 uint32 TerraEnemyLoaded(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
+    Uncut();
     if (s_loading && s_loads < (int)(sizeof s_loaded / sizeof s_loaded[0])) {
         s_loaded[s_loads].record = s_loading;
         for (int k = 0; k < 4; k++)
@@ -449,6 +657,103 @@ uint32 TerraEnemyLoaded(CpuState *cpu, uint32 pc24)
     return 0;
 }
 
+/* ---- off the ground --------------------------------------------------------
+ *
+ * Some enemies come from rooms with thick walls. A hit can push them through a
+ * thin one, and they do not find back: a door that waits for them stays shut. So
+ * who has been off the ground for a while returns to where it was last on it.
+ * Ground is what the enemy stood on as it came, or what Ark has walked on. Only for
+ * those that are there from the start, not for shots.
+ *
+ * The thief $35 runs off with the gems and is gone, but still counted ($0498).
+ * With nobody left to fight, nothing is counted either. */
+#define OBJECTS     0x1000
+#define OBJECT_SIZE 0x40
+#define OBJECTS_MAX 64
+#define NOBODY      120             /* frames */
+#define AWAY        240             /* frames, some jump or hide for a while */
+
+static struct { int type, ground, x, y, away; } s_seen[OBJECTS_MAX];
+
+static int RamWord(int at) { return g_ram[at] | g_ram[at + 1] << 8; }
+
+/* The attributes of the map tile under someone's feet, -1: outside. */
+static int Ground(int x, int y)
+{
+    const int width = RamWord(0x826) >> 4, height = RamWord(0x82A) >> 4;
+    const int tx = x >> 4, ty = (y - 1) >> 4;
+    if (y < 1 || tx >= width || ty >= height || width * height > 0x2000)
+        return -1;
+    return RamWord(0xA000 + 2 * (ty * width + tx)) >> 9 & 0x7F;
+}
+
+static void Return(void)
+{
+    static int map = -1, on, frames, last, since, nobody;
+    static bool somebody;
+    int here = 0;
+    static bool walked[0x80];
+    const int now = RamWord(0x47E);
+    const bool loaded = snes_frame_counter != last && snes_frame_counter != last + 1;
+    last = snes_frame_counter;
+    if (now != map || loaded) {
+        map = now;
+        frames = 0;
+        on = -1;
+        since = nobody = 0;
+        somebody = false;
+        memset(walked, 0, sizeof walked);
+        memset(s_seen, 0, sizeof s_seen);
+    }
+    if (map >= MAPS || !s_changed[map])
+        return;
+    const int ark = Ground(RamWord(0x966), RamWord(0x968));
+    frames = ark == on ? frames + 1 : 0;
+    on = ark;
+    if (ark >= 0 && frames > 60)        /* longer than a jump */
+        walked[ark] = true;
+    since++;
+    for (int i = 0; i < OBJECTS_MAX; i++) {
+        const int o = OBJECTS + i * OBJECT_SIZE, x = RamWord(o), y = RamWord(o + 2);
+        const int type = RamWord(0x11022 + o), hp = RamWord(0x1102A + o);
+        here += type >= 0xBCC3 && RamWord(o + 0x0E);    /* $80:A8B4 clears that of a free one */
+        if (type < 0xBCC3 || !hp || hp >= 0x8000 || x == 0xFFFF) {
+            s_seen[i].type = 0;
+            continue;
+        }
+        const int ground = Ground(x, y);
+        if (s_seen[i].type != type) {
+            if (since > 60)
+                continue;
+            s_seen[i].type = type;
+            s_seen[i].ground = ground;
+            s_seen[i].x = x;
+            s_seen[i].y = y;
+            s_seen[i].away = 0;
+        } else if (ground == s_seen[i].ground || (ground >= 0 && walked[ground])) {
+            s_seen[i].x = x;
+            s_seen[i].y = y;
+            s_seen[i].away = 0;
+        } else if (++s_seen[i].away > AWAY) {
+            uint8 *p = g_ram + o;
+            p[0] = (uint8)s_seen[i].x;
+            p[1] = (uint8)(s_seen[i].x >> 8);
+            p[2] = (uint8)s_seen[i].y;
+            p[3] = (uint8)(s_seen[i].y >> 8);
+            s_seen[i].away = 0;
+            fprintf(stderr, "[terra] enemizer: %04X is back at %d, %d\n", o, s_seen[i].x, s_seen[i].y);
+            fflush(stderr);
+        }
+    }
+    somebody |= here != 0;
+    nobody = here ? 0 : nobody + 1;
+    if (somebody && nobody > NOBODY && RamWord(0x498)) {
+        fprintf(stderr, "[terra] enemizer: nobody left, %d still counted\n", RamWord(0x498));
+        fflush(stderr);
+        g_ram[0x498] = g_ram[0x499] = 0;
+    }
+}
+
 /* ---- which ones ------------------------------------------------------------ */
 
 bool g_terra_enemies;
@@ -457,6 +762,7 @@ static char s_test[64], s_now[64];
 
 static void Restore(void)
 {
+    Uncut();
     for (int i = 0; i < s_count; i++)       /* all that Become and PutRecords change */
         memcpy(RomPtr(s_enemy[i].at) + 3, s_enemy[i].vanilla, 7);
     s_count = 0;
@@ -484,8 +790,11 @@ void TerraEnemyPoll(void)
         snprintf(want, sizeof want, "%s", dev);
     else if (g_terra_enemies)
         snprintf(want, sizeof want, "all:%u", (unsigned)TerraSeedId());
-    if (!s_stale && !strcmp(want, s_now))
+    if (!s_stale && !strcmp(want, s_now)) {
+        if (s_swapped)
+            Return();
         return;
+    }
     s_stale = false;
     snprintf(s_now, sizeof s_now, "%s", want);
     Restore();
@@ -499,6 +808,9 @@ void TerraEnemyPoll(void)
         return;
     memset(s_others, 0, sizeof s_others);
     memset(s_like, 0, sizeof s_like);
+    memset(s_gone, 0, sizeof s_gone);
+    memset(s_gone_colours, 0, sizeof s_gone_colours);
+    s_stays = 0;
     ReadAll();
     ChooseModels();
     static bool listed;
