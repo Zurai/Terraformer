@@ -129,7 +129,7 @@ static bool Beatable(const uint8 *r, int level, const Ark *ark, bool boss)
     const int defence = Scaled(Word(r + 17), DEFENCE, from, level, 0x3FF);
     const int out = (ark->level + 7) * ark->strength / 8 + ark->weapon - (level + 11) * defence / 12;
     const int in = (level + 7) * attack / 8 - (ark->level + 7) * ark->defence / 12 - ark->armour;
-    return Hits(hp, out, out > 0 ? 1 : 1 + (ark->weapon >> 5)) <= (boss ? 25 : 7) &&
+    return Hits(hp, out, out > 0 ? 1 : 1 + (ark->weapon >> 5)) <= (boss ? 25 : 5) &&
            Hits(ark->hp, in, 1) >= (boss ? 6 : 5);
 }
 

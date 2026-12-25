@@ -461,7 +461,6 @@ static void CastlePoll(void)
     const bool empty = ChestDone(0x0B) && RockDone(0x59) && RockDone(0x5A);
     if (TerraFlag(0x148) && !TerraFlag(FLAG_PORTRAIT)) {
         TerraSetFlag(FLAG_PORTRAIT, true);
-        TerraSetFlag(0x1B7, true);      /* nor does she stop him at the end of the village */
         if (!empty)
             TerraMsgHint("The Princess waits until Loire Castle is empty", 6000);
     }

@@ -597,6 +597,10 @@ static void RemarksSkip(void)
         0x142, 0x143,   /* Louran by night: "walking corpses", the scarf, $93:8540, $93:8603 */
         0x04F,          /* Lhasa: the monk who announces Meihou, $89:9262 */
         0x299,          /* Norfest: "something is trailing me", $91:81BC */
+        0x13F,          /* ... the dark forest: a shape crosses the way, $91:80E1. The exit north asks for it */
+        0x141,          /* ... "a sudden scream from behind", and Meilin, $91:8376 */
+        0x059,          /* Loire Castle: the three maids in the kitchen, $94:8F40 */
+        0x05A,          /* ... the suitors' queue: Ark is one of them, $94:84F3 */
         0x140,          /* Storkolm: the village, the wolves; they come all the same, $91:8A8B */
         0x168,          /* Great Lakes Cavern: the shadow, $91:BB53 */
         0x16F, 0x1A9,   /* Neotokio Sewers: stench, scream, $93:A83D, $93:A68E */

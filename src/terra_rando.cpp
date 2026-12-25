@@ -1727,6 +1727,8 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
     return out;
 }
 
+Need NeedBit(int item);
+
 /* What the Time Bombs add to the items. */
 std::vector<int> Bombs(const TerraRandoSettings &s)
 {
@@ -1740,6 +1742,24 @@ std::vector<int> Bombs(const TerraRandoSettings &s)
 bool Filler(int item)
 {
     return (item & kGems) || item == kMagirock || (item >= 0x10 && item <= 0x13);
+}
+
+/* A "fair" price is 100 to 1000 Gems. What the seed needs costs 100 to 300: Ark may have
+ * to buy it when all he can do for money is to fight, with little to fight with. */
+const int kNeededMost = 300;
+void Cheapen(std::vector<Place> *places, const TerraRandoSettings &s)
+{
+    if (s.shop_prices != TERRA_PRICES_FAIR)
+        return;
+    for (Place &p : *places) {
+        const bool needed = NeedBit(p.item) || p.item == kPortal || p.item == kShip || p.item == kBox ||
+                            p.item == kCrySpear || p.item == kStarstone || p.item == kTimeBomb ||
+                            p.item == kTimeBombs || (p.item > kOurs && p.item <= kOurs + 5);
+        if (p.kind != kShopWare || !needed)
+            continue;
+        const int tens = std::atoi(Format("%X", p.price).c_str()) / 10;     /* 10 to 100 */
+        p.price = Bcd(10 * (10 + (tens - 10) * (kNeededMost / 10 - 10) / 90));
+    }
 }
 
 /* What an excluded place may hold. */
@@ -3414,6 +3434,7 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
                           : "these settings leave no room for an item");
         return false;
     }
+    Cheapen(&places, s);
     if ((seed_path && !SaveText(seed_path, SeedText(places, slots, su, seed))) ||
         (spoiler_path && !SaveText(spoiler_path, SpoilerText(places, su, seed)))) {
         std::snprintf(error, error_size, "cannot write %s", seed_path);

@@ -12,6 +12,7 @@
 
 #define FLAG_YOMI     0x19C
 #define ITEM_LEAVES   0x7C
+#define FLAG_GOODBYE  0x1B7     /* Storkolm: Meilin has said goodbye */
 
 /* A text box and, but for the last one, the wait for it. */
 typedef struct Box {
@@ -123,6 +124,9 @@ static const Cut kCut[] = {
     /* The way from the overworld to the chickens (map 118) ends on a post of their
      * pen, and one step up Ark is locked in: two tiles to the right. */
     {0x81EF70, 1, {0x80}, {0xA0}},
+    /* Norfest, the entrance: nobody stands there who warns Ark of the forest, with
+     * the Protect Bell or without. He opens nothing. */
+    {0x89DFC2, 6, {0x02, 0x47, 0x61, 0x10, 0x99, 0x82}, {0x02, 0xA7, 0x6B, 0xEA, 0xEA, 0xEA}},
     /* The pause after a boss, which seven scenes call: two seconds, till Ark is done
      * with what he does, one second, and up to ten more for a button. The explosion
      * keeps a second, and Ark still finishes his move. */
@@ -270,6 +274,11 @@ void TerraSkipPoll(void)
     Plank();
     if (TerraSeedActive() && TerraInvCount(ITEM_LEAVES) > 0 && !TerraFlag(FLAG_YOMI))
         TerraSetFlag(FLAG_YOMI, true);
+    /* Storkolm: with the Portrait Meilin says goodbye at the end of the village,
+     * and until then its entrance is walled off ($91:8820). In a seed Ark may
+     * have it before he ever gets there. */
+    if (TerraSeedActive() && !TerraFlag(FLAG_GOODBYE))
+        TerraSetFlag(FLAG_GOODBYE, true);
     /* Dragoon Castle: the chain is down, what came before it counts as seen.
      * Meilin's scolding ($0C3), the throne room ($0BC), her words upstairs
      * ($0C2); $002 lets the one in the cell stop. */
