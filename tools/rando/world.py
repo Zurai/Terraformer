@@ -34,6 +34,8 @@ NEW_DOCKS = [(215, 133, True), (199, 132, False), (192, 126, False), (201, 107, 
              (63, 123, False)]
 
 
+# The bridge at Colorado, built from the east: the tiles beside it.
+BANK_EAST, BANK_WEST = (195, 107), (191, 107)
 TOWER_SEA = (253, 159)      # the ship sails right into the Mermaid Tower, from the south
 
 
@@ -120,10 +122,11 @@ class Overworld:
                     queue.append(n)
         return seen
 
-    def travel(self, start, present, docks, humans=False, plane=False):
+    def travel(self, start, present, docks, humans=False, plane=False, bridge=False):
         """Tiles Ark gets to; present: continents that are there; docks: the
         jetties, empty without the ship; humans: the passes are open; plane:
-        he flies from one airfield to another."""
+        he flies from one airfield to another; bridge: it stands at Colorado
+        once he has been on its east bank."""
         runways = self.runways if plane else set()
         land = {(x, y) for x, y, _ in docks}
 
@@ -136,7 +139,8 @@ class Overworld:
             near = {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)}
             if (x, y) in land:
                 seen.add(TOWER_SEA)
-            for n in near | (land if (x, y) in land else set()) | (runways if (x, y) in runways else set()):
+            for n in near | (land if (x, y) in land else set()) | (runways if (x, y) in runways else set()) | \
+                    ({BANK_WEST} if bridge and (x, y) == BANK_EAST else set()):
                 n = (n[0] % 256, n[1])
                 if n not in seen and 0 <= n[1] < 256 and dry(*n) and n not in self.doors and \
                         (n in land or n in runways or self.walkable(*n) or humans and n in self.passes):

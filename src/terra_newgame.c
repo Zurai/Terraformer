@@ -18,6 +18,7 @@
 #include "terra_skip.h"
 #include "terra_quest.h"
 #include "terra_star.h"
+#include "terra_bridge.h"
 #include "terra_tower.h"
 #include "terra_town.h"
 #include "terra_ui.h"
@@ -103,6 +104,7 @@ void TerraNewGamePoll(void)
     TerraTowerInit();
     TerraReviveInit();
     TerraStarInit();
+    TerraBridgeInit();
     TerraShopInit();
     TerraGearInit();
     TerraSkipInit();
