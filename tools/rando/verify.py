@@ -854,6 +854,10 @@ def verify(rom, overworld, all_starts, all_places, seed):
         all(count[i] == bombs.count(i) for i in bombs), "time bombs"
     town = town_items(seed)
     vital = {*stars, *bombs, *OURS, CRYSPEAR, SHIP, PLANE, *REVIVALS, *keys, *town}
+    if seed.settings["shop_prices"] == "fair":
+        for p, i in result.items():
+            assert p.kind != "shop" or i not in vital or seed.prices[p.key][0] <= 300, \
+                f"{label(rom, i)} is needed and costs {seed.prices[p.key][0]}"
     for p, i in result.items():
         if p.key == AIRSHIP:
             assert i not in vital and (p in out or not filler(i)), f"{label(rom, i)} in the airship"
