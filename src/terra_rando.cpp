@@ -12,7 +12,8 @@
  * Logic: what has to be found only goes where Ark gets without it.
  *   Start       the two chests in the elder's room (opened by "skip crysta")
  *               and the two in the sealed chest room. The box and the
- *               CrySpear are here unless Ark has them from the start: the
+ *               CrySpear are here unless Ark has them from the start or
+ *               starts on the overworld with the revivals (FreeGear): the
  *               spear is the first weapon, and without the box there is no
  *               menu to equip it.
  *   Underworld  needs the box and the CrySpear. Tower chests, crystals and
@@ -29,8 +30,8 @@
  * shut the entrances of kGate until they are found, and some places need them
  * or one of the key items in kKeyItem. Ship and airplane are then always items.
  * All of these, the continents and the portal are shuffled together (FillWorld).
- * A start on the overworld with neither the box nor the spear counts on peaceful
- * places only until Ark gets to Crysta. A start by chance has at least three
+ * There a start on the overworld shuffles the box and the CrySpear as well, and
+ * counts on peaceful places only until Ark has both. A start by chance has at least three
  * places that are open right away; one that was chosen may get the ship and
  * more continents as a present if nothing else helps.
  * With "starstones" the same goes for the five Starstones, and the places
@@ -566,6 +567,9 @@ const std::set<int> kSkipInside = {
 /* The game puts Ark on a post of the chickens' pen: one step up and he is locked in.
  * Two tiles to the right the way is open (the entrance: terra_skip.c). */
 const int kChicken = 118, kChickenX = 0xA0;
+/* People in there, though no gate of ours keeps Ark out: the chickens' farmer, Lhasa,
+ * Dragoon Castle, the farm. No start by chance while the humans are an item. */
+const std::set<int> kPeople = {kChicken, 121, 1054, 1096};
 const std::set<int> kSkipOutside = {938, 939};   /* Ark walks straight into the town */
 /* Mu, which only the story raises: a start by chance may be there, never one
  * that is chosen. Such a seed has Mu from the beginning, and the ship lies in
@@ -596,6 +600,8 @@ const std::map<int, int> kShoreRock = {
 const std::set<int> kPeaceful = {121, 149, 910, 937, 938, 942, 956, 968, 1004, 1036};
 /* And where there are plenty, with gems. */
 const int kHunting[] = {kLumina, kGrecliff, 350, kEklemata, kLouran, kNorfest, kSylvain, kLakes, kLab, kLabtower};
+/* What a place may need and still be open without the box. */
+const Need kAlive = NEED_PLANTS | NEED_BIRDS | NEED_WIND | NEED_ANIMALS | NEED_HUMANS | NEED_MU | NEED_POLYNESIA;
 /* Overworld checks that come only after a fight: the bosses, and Lily's room in
  * the Ra Tree, whose chest and find are there once she is saved. A seed counts
  * on the first weapon in Crysta; the tracker wants it in Ark's hand. */
@@ -1435,7 +1441,7 @@ Setup MakeSetup(const TerraRandoSettings &settings, const std::string &key,
     if (where == "all" || where == "underworld") {
         std::vector<const Start *> list;
         for (const Start &s : s_starts) {
-            if (settings.shuffle_revivals && s.inside && kGate.count(s.owner))
+            if (settings.shuffle_revivals && s.inside && (kGate.count(s.owner) || kPeople.count(s.owner)))
                 continue;       /* nobody is there yet */
             if (s.out_map == kUnderworld || (where == "all" && good(s)))
                 list.push_back(&s);
@@ -1705,7 +1711,8 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
                 for (const auto &t : kTownGift)
                     if (p.key == t.key && p.kind == (t.kind == 'e' ? kEvent : kGift))
                         know(&p, t.door, t.need);
-            p.calm = p.kind != kShopWare && (p.shore || kPeaceful.count(p.door));
+            /* Somebody may want to see an item in Ark's hand, and that takes the box. */
+            p.calm = p.kind != kShopWare && (p.shore || kPeaceful.count(p.door)) && !(p.need & ~kAlive);
             if (kGate.count(p.shore))
                 p.shore = 0;
         }
@@ -1969,23 +1976,22 @@ Need GateOf(int door)
     return gate == kGate.end() ? 0 : gate->second;
 }
 
-/* Is this place open? Two chests in Crysta hold the box and the first weapon if
- * Ark has not got them: before that only peaceful places count, and shops do
- * once there are enemies with gems in reach. */
+/* Is this place open? Before Ark has the box and the first weapon only peaceful
+ * places count, and shops do once there are enemies with gems in reach. */
 bool Open(const Place &p, const Bag &bag, const Seen &seen)
 {
     if (p.need & ~bag.have)
         return false;
+    const bool fights = bag.box && bag.spear;
     if (p.region != kRegionSurface)
-        return seen.below;
+        return seen.below && (fights || p.region == kRegionStart);
     if (!p.door || !seen.doors.count(p.door))
         return false;
-    const bool fights = seen.below || (bag.box && bag.spear);
-    if (p.kind != kShopWare || seen.below)
+    if (p.kind != kShopWare)
         return p.calm || fights;
-    return fights && std::any_of(std::begin(kHunting), std::end(kHunting), [&](int door) {
+    return fights && (seen.below || std::any_of(std::begin(kHunting), std::end(kHunting), [&](int door) {
         return seen.doors.count(door) && !(GateOf(door) & ~bag.have);
-    });
+    }));
 }
 
 Bag Beginning(const Setup &su)
@@ -2009,6 +2015,13 @@ int FreePlaces(const std::vector<Place> &places, const Setup &su)
     });
 }
 
+/* The box and the CrySpear may lie anywhere: Ark starts far from Crysta, and what
+ * can be reached without them is known. */
+bool FreeGear(const Setup &su)
+{
+    return su.Above() && su.settings.shuffle_revivals;
+}
+
 /* Everything that opens something: the continents, the portal, ship and
  * airplane, what brings life back, the key items, and what the goal asks for.
  * Each goes where Ark gets without it, when he has everything else that is
@@ -2021,6 +2034,9 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
             left.push_back(item);
     for (int item : {kPortal, kShip, kOurs | 1, kOurs | 2, kOurs | 3, kOurs | 4, kOurs | 5})
         if (!su.Has(item))
+            left.push_back(item);
+    for (int item : {kBox, kCrySpear})
+        if (FreeGear(su) && !su.Has(item))
             left.push_back(item);
     if (su.settings.shuffle_key_items)
         for (const auto &k : kKeyItem)
@@ -2035,7 +2051,7 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
      * what Ark can do for the towns. */
     auto own = [&](const Bag &bag, const Seen &seen) {
         Need more = 0;
-        if (!seen.below && !(bag.box && bag.spear))
+        if (!(bag.box && bag.spear))
             return more;
         more = Facts(bag.have, Towns(su.settings), [&](int door) { return seen.doors.count(door) != 0; },
                      [&](int item) { return Shuffled(su.settings, item); }, GateOf);
@@ -2046,6 +2062,11 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
         return more;
     };
     rng->Shuffle(left);
+    /* What is placed late ends up near the start, and without the ship Ark gets so
+     * little done that it nearly always would. So in three of four seeds it goes first (from the back),
+     * to any place that he can get to with all the rest. */
+    if (su.Above() && rng->Below(4) < 3)
+        std::stable_partition(left.begin(), left.end(), [](int item) { return item != kShip; });
     std::vector<char> got(places->size());
     while (!left.empty()) {
         const int item = left.back();
@@ -2202,7 +2223,7 @@ bool Fill(std::vector<Place> *places, Setup *setup, Map *map, const std::string 
             return std::any_of(places->begin(), places->end(), [&](const Place &p) { return p.item == item; });
         };
         for (int item : {kBox, kCrySpear})
-            if (!su.Has(item) && (!Put(places, item, kRegionStart, &rng) || !Remove(&pool, item)))
+            if (!FreeGear(su) && !su.Has(item) && (!Put(places, item, kRegionStart, &rng) || !Remove(&pool, item)))
                 return false;
         if (std::any_of(places->begin(), places->end(), [](const Place &p) { return p.rocks; })) {
             /* Where the Magirocks are says what can be bought. */

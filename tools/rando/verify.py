@@ -9,7 +9,9 @@ reach, missing or doubled.
 Logic: what has to be found early only goes where Ark gets without anything
 else.
   Start       the two chests in the elder's room and the two in the sealed
-              chest room; nothing is needed
+              chest room; nothing is needed. The box and the CrySpear are here
+              unless a start on the overworld with "shuffle_revivals" shuffles
+              them as well
   Underworld  tower chests and tower ends; needs the box (the menu) and the
               CrySpear (the first weapon)
   Surface     everything else; also needs the portal and all continents
@@ -140,6 +142,8 @@ SAFE_GIFTS = {
 GATES = {PLANTS: {350, 418, 73}, BIRDS: {149, *range(1045, 1050)}, ANIMALS: {83, 370, 530, 73},
          HUMANS: {113, 115, 136, 140, 144, 156, 190, 843, 910, 937, 938, 939, 942, 956, 968, 1004,
                   1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293, 470}}
+# People, but no gate: no start by chance there without the humans.
+PEOPLE = {118, 121, 1054, 1096}
 # Areas without story on the way: maps -> entrance, what Ark needs inside.
 AREAS = [
     ([318, 319], 70, {LEAVES}), (range(300, 321), 70, set()),
@@ -624,7 +628,7 @@ def check_settings(seed, far, all_starts):
     assert seed.gates == (GATES if "shuffle_revivals" in on else {}), "gates"
     if "shuffle_revivals" in on and where in ("all", "underworld"):
         assert not seed.start or not seed.start.inside or \
-            not any(seed.start.owner in shut for shut in GATES.values()), "start in an empty town"
+            not any(seed.start.owner in shut for shut in (*GATES.values(), PEOPLE)), "start in an empty town"
     assert [i for i in seed.have if i & GEMS] == ([GEMS | int(str(gems), 16)] if gems else []), "gems"
     assert ("towers" in seed.skip) == ("open_towers" in on), "towers"
     assert {"crysta", "intro"} - seed.skip == (set() if "skip_scenes" in on else {"crysta", "intro"}), "scenes"
@@ -733,25 +737,24 @@ def in_reach(overworld, seed, far, have):
     seen, below = travel(overworld, seed, at, have) if above else set(), not above
     if PORTAL in have and (below or cave in seen):
         seen, below = seen | travel(overworld, seed, cave, have), True
-    safe = below or armed
 
     def door(m):
         return m not in shut and overworld.at_door(seen, m)
     in_reach.door = door
     # Not shuffled: each waits in its area.
-    keys = set() if seed.settings["shuffle_key_items"] == "yes" or not safe else {
+    keys = set() if seed.settings["shuffle_key_items"] == "yes" or not armed else {
         i for i, m in KEY_HOME.items() if door(m)} | ({CAPE} if below else set())
     if SAPPHIRE in keys and TOWERKEY not in keys | have:
         keys -= {SAPPHIRE, TOPAZ}
     if CLAWS in keys and ROCSPEAR not in keys | have:
         keys.discard(CLAWS)
-    if seed.settings["shuffle_key_items"] != "yes" and BELL in keys | have and safe and door(418):
+    if seed.settings["shuffle_key_items"] != "yes" and BELL in keys | have and armed and door(418):
         keys.add(WHISTLE)
     if RING in keys and door(539):
         keys |= {HERB, ANCHOR} if LEAVES in keys | have else {HERB}
-    if safe:
+    if armed:
         keys = grow(seed, have | keys, door)
-    rich = below or armed and any(door(m) for m in HUNTING)
+    rich = armed and (below or any(door(m) for m in HUNTING))
 
     def inside(p):
         if here(p):
@@ -764,7 +767,7 @@ def in_reach(overworld, seed, far, have):
             return below and needs(SURFACE, above) <= have
         if not door(p.door) or not p.need <= have | keys:
             return False
-        return rich if p.kind == "shop" else safe or p.door in PEACE or (p.kind, p.key) in SHORE
+        return rich if p.kind == "shop" else armed or p.door in PEACE or (p.kind, p.key) in SHORE
     return inside
 
 

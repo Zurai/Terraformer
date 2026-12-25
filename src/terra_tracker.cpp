@@ -265,8 +265,8 @@ void Look(bool playing)
         s_have[i].count = playing ? TerraInvCount(i) : 0;
         s_have[i].lit = s_have[i].count > 0 || (!(i >= 0x10 && i <= 0x1A) && (found[i] || (seed && TerraSeedHas((uint16_t)i))));
     }
-    if (seed && TerraItemCollected(TERRA_ITEM_BOX) == 1)
-        s_have[BOX].lit = true;
+    if (seed)       /* its item is in every pack, what opens it is the seed's */
+        s_have[BOX].lit = TerraFlag(0x0FE);
     s_stars = std::max(found[STARSTONE], s_have[STARSTONE].count);
     s_bombs = std::max(found[TIME_BOMB], s_have[TIME_BOMB].count);
     if (seed && TerraItemCollected(TERRA_ITEM_BOMBS) == 1)
