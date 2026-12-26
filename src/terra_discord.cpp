@@ -168,6 +168,8 @@ std::string Quoted(const std::string &text)
     return out + '"';
 }
 
+#define kPicture "https://cdn.discordapp.com/app-icons/1586318825396113493/ef8c306e5c1edacad97d96bb3140c90a.png"
+
 std::string Activity(const Shown &s)
 {
     static unsigned nonce;
@@ -176,6 +178,8 @@ std::string Activity(const Shown &s)
         a += ",\"state\":" + Quoted(s.state);
     if (s.start)
         a += ",\"timestamps\":{\"start\":" + std::to_string(s.start) + "}";
+    /* Without a picture of its own Discord shows none in the profile: that of the application. */
+    a += ",\"assets\":{\"large_image\":\"" kPicture "\",\"large_text\":\"Terraformer\"}";
     a += ",\"instance\":false}";
     return "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(GetCurrentProcessId()) +
            ",\"activity\":" + a + "},\"nonce\":\"" + std::to_string(++nonce) + "\"}";

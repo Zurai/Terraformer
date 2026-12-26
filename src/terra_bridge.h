@@ -11,7 +11,7 @@
  * that becomes $2B1, the bridge stands, and behind it lies crystal $55.
  *
  * In every seed: the humans ($161) open the way, the man is always there, and he
- * takes all nine at once.
+ * takes all nine at once, without a question, and the bridge stands right after it.
  *
  * In a seed with "chest 0F2" and "chest 0F3": what the two creatures leave are two
  * places, each once, and the logs are two items, $4015 (four) and $4016 (five).

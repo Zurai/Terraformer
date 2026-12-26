@@ -557,6 +557,8 @@ static const char *TowerName(int n)
     return name;
 }
 
+static bool s_says_aside;
+
 /* Shown by the script of the tower top while Ark holds the item up, before it is his. */
 void TerraTowerShow(const char *from, uint16_t item)
 {
@@ -568,6 +570,13 @@ void TerraTowerShow(const char *from, uint16_t item)
         snprintf(msg, sizeof msg, "%s: %d gems", from, Bcd(item & 0x7FFF));
     else
         snprintf(msg, sizeof msg, "%s: %s", from, TerraItemName(item));
+    /* A potion that will make room for it goes into the same box. */
+    const char *aside = TERRA_ITEM_IS_OURS(item) || (item & TERRA_ITEM_GEMS) ? NULL : TerraPackWould(item);
+    s_says_aside = aside != NULL;
+    if (aside) {
+        const size_t n = strlen(msg);
+        snprintf(msg + n, sizeof msg - n, ". %s set aside for now.", aside);
+    }
     TerraBoxTowerText(msg);
     const int picture = item & TERRA_ITEM_GEMS ? item : TerraShopPicture(item);
     TerraBoxTowerPicture(picture ? picture : TERRA_ITEM_GEMS);
@@ -588,6 +597,9 @@ void TerraGiveItemSilent(const char *from, uint16_t item)
     s_silent = true;
     TerraGiveItem(from, item);
     s_silent = false;
+    if (s_says_aside && TerraPackAside())
+        TerraPackTold();
+    s_says_aside = false;
 }
 
 void TerraDevItemGive(uint16_t item)
@@ -651,7 +663,9 @@ void TerraTowerPoll(void)
             }
         }
     }
-    if (map != s_last_map && s_patched)
+    if (map != s_last_map)
+        s_says_aside = false;
+    if (s_patched)              /* all the time: what he uses up there makes room */
         for (int n = 1; n <= 5; n++)
             if (map == kTowers[n].top_map[0] || map == kTowers[n].top_map[1])
                 TowerText(n);

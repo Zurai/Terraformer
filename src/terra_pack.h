@@ -23,6 +23,16 @@ extern "C" {
 bool TerraPackMakeRoom(uint16_t item);
 /* One that found no slot. False: not of that kind, or he has nine of it. */
 bool TerraPackKeep(uint16_t item);
+/* The potion that was set aside and of which nothing has been said, else NULL; and it has. */
+const char *TerraPackAside(void);
+void TerraPackTold(void);
+/* The potion that would go for this item, else NULL. */
+const char *TerraPackWould(uint16_t item);
+/* Behind "... obtained <item>!" of a gift (COP 1C) stands the text that closes the window, for
+ * all of them $88:DEE1. Ours can say more. Seen from the COP 60 on that the gift is given with. */
+#define TERRA_PACK_TAIL 0x98E420u
+void TerraPackInit(void);
+void TerraPackGift(uint32_t site);
 /* Once per frame. */
 void TerraPackPoll(void);
 

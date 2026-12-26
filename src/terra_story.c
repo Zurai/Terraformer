@@ -198,6 +198,8 @@ void TerraStoryGiftTexts(void)
 /* What is said before a gift, in fewer words. With a site the text names its item. All
  * end with $D4: the window stays for what follows. */
 static const struct { uint32 text, site; int room; uint16 item; const char *line; } kGiftTalk[] = {
+    {0x8CE135, 0xCCE030, 360, 0x5D, "{C4 01 DA}Please take these/letters to people/in other towns.|{D2 00} "},   /* Nirlake */
+    {0x9683B1, 0, 291, 0, "{C4 01 C1}I am the origin of/all plants. Take/this gift.|"},     /* the Ra Tree's spirit */
     {0x939FDC, 0, 312, 0, "{C4 01 C1 C6 04}Nana{6F C6 00}/Please find Servas/at the Great Lakes.|Take this with you."},
     {0x8C80B6, 0xCC806F, 164, 0x0F, "{C4 01 DA}Thank you!/Take this.|{D2 00} "},    /* two mermaids */
 };
@@ -205,11 +207,11 @@ static const struct { uint32 text, site; int room; uint16 item; const char *line
 
 static void GiftTalks(void)
 {
-    static uint8 vanilla[GIFT_TALKS][312];
+    static uint8 vanilla[GIFT_TALKS][364];
     for (int i = 0; i < GIFT_TALKS; i++) {
         uint8 *p = RomPtr(kGiftTalk[i].text), code[TEXT_MAX];
         if (!vanilla[i][0]) {
-            if (p[0] != 0xC4 || p[kGiftTalk[i].room - 1] != 0xD4) {
+            if ((p[0] != 0xC4 && p[0] != 0xC0) || p[kGiftTalk[i].room - 1] != 0xD4) {
                 fprintf(stderr, "[terra] gift talk: unexpected bytes at $%06X, left alone\n", (unsigned)kGiftTalk[i].text);
                 continue;
             }
@@ -404,6 +406,9 @@ static bool Patch(const RomPatch *r, bool on)
  * any seed. */
 static const struct { uint32 addr; const char *text; bool always; } kShort[] = {
     {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!", false},     /* Amanda */
+    /* Eddy in the grown town, right away what he wants (terra_skip.c). */
+    {0x8BA4A5, "{C4 01 DA}You're back! Press/the switch left of/the machine.", true},
+    {0x8CEBCA, "{C4 01 DA}Nine good logs!/Thank you! Here is/your bridge.", true},     /* Colorado */
     /* The rooms of Mu and Polynesia, second page. The original asks for the five
      * continents, but its script ($97:BD99) checks $109, the end of tower 5. */
     {0x97BF53, "Return only when/you have cleared/Tower 5.", true},
@@ -434,12 +439,14 @@ static void ShortTexts(bool scenes)
  * the Magirock crystals. Our text goes into unused zero bytes behind the
  * chest list of map 33. */
 #define CHEST_TEXT_PTR   0x8794C2u
+#define CHEST_ITEM_PTR   0x87950Bu    /* that of an item of the game */
 #define ROCK_TEXT_PTR    0x84DE46u
 #define CHEST_TEXT_BANK  0x99
 #define CHEST_TEXT_LOW   0xFF10u
 #define CHEST_TEXT_ROOM  0x48   /* $FF5A holds a stray byte */
 
-static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *words, const char *name)
+/* aside: a potion that made room, named on a second page. -> all of it is there */
+static bool ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *words, const char *name, const char *aside)
 {
     static const uint8 kOurs[3] = {CHEST_TEXT_BANK, CHEST_TEXT_LOW & 0xFF, CHEST_TEXT_LOW >> 8};
     static bool checked, usable;
@@ -456,37 +463,51 @@ static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *words
         }
     }
     if (!usable || (memcmp(ptr, kVanilla, 3) != 0 && memcmp(ptr, kOurs, 3) != 0))
-        return;
+        return false;
     memcpy(ptr, kVanilla, 3);
     if (!name)
-        return;
+        return false;
     /* As the vanilla texts: window, "<Ark> obtained", colour, jingle. */
     char line[128];
     uint8 code[CHEST_TEXT_ROOM];
-    snprintf(line, sizeof line, "{C4 01 DA}%s/{C6 04 CA 05 9F 1B}%s{C6 00}!", words, name);
-    const int len = TextEncode(line, code, CHEST_TEXT_ROOM);
+    static const char *const kAside[] = {"|%s/set aside for now.", "|%s/set aside."};
+    int len = -1, said = 0;
+    for (unsigned i = 0; i < 3 && (len < 0 || len > CHEST_TEXT_ROOM); i++) {
+        int n = snprintf(line, sizeof line, "{C4 01 DA}%s/{C6 04 CA 05 9F 1B}%s{C6 00}!", words, name);
+        said = aside && i < 2;
+        if (said)
+            snprintf(line + n, sizeof line - (size_t)n, kAside[i], aside);
+        len = TextEncode(line, code, CHEST_TEXT_ROOM);
+    }
     if (len < 0 || len > CHEST_TEXT_ROOM)
-        return;
+        return false;
     memcpy(text, code, len);
     memcpy(ptr, kOurs, 3);
+    return said != 0;
 }
 
 void TerraStoryChestText(const char *name)
 {
     static const uint8 kGems[3] = {0x92, 0x31, 0x81};
-    ItemText(CHEST_TEXT_PTR, kGems, "{ark} obtained", name);
+    ItemText(CHEST_TEXT_PTR, kGems, "{ark} obtained", name, NULL);
 }
 
 void TerraStoryChestFull(const char *name)
 {
     static const uint8 kGems[3] = {0x92, 0x31, 0x81};
-    ItemText(CHEST_TEXT_PTR, kGems, "No room for another", name);
+    ItemText(CHEST_TEXT_PTR, kGems, "No room for another", name, NULL);
 }
 
-void TerraStoryRockText(const char *name)
+bool TerraStoryChestItem(const char *name, const char *aside)
+{
+    static const uint8 kItem[3] = {0x92, 0x51, 0x81};
+    return ItemText(CHEST_ITEM_PTR, kItem, "{ark} obtained", name, aside);
+}
+
+bool TerraStoryRockText(const char *name, const char *aside)
 {
     static const uint8 kMagirock[3] = {0x84, 0x83, 0xDE};
-    ItemText(ROCK_TEXT_PTR, kMagirock, "{ark} obtained", name);
+    return ItemText(ROCK_TEXT_PTR, kMagirock, "{ark} obtained", name, aside);
 }
 
 /* ---- two chests instead of the sealed box ------------------------------ */

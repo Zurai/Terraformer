@@ -7,7 +7,7 @@ runs: continue
 
 ## Game
 - A chest with an item of which Ark can carry no more stays open instead of shutting again
-- The first altar in Zue leads straight out to the world map, before the water could lock Ark in
+- The first altar in Zue: no words and no picture of the rain. Without the Giant Leaves it leads straight out to the world map, before the water could lock Ark in
 - The scene in the wind room of Windvale is short, and Ark holds up its item right there
 - Eddy's two scenes and the children's house in Freedom are much shorter
 - The gulls fly everywhere only once the wind is back

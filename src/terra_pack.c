@@ -3,6 +3,7 @@
 #include "terra_pack.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "common_rtl.h"
 #include "terra_box.h"
@@ -10,6 +11,7 @@
 #include "terra_run.h"
 #include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_story.h"
 #include "types.h"
 
 /* + item - FIRST. In the save like those of terra_shop.c, behind terra_run.c's. */
@@ -33,6 +35,11 @@ static const uint8 kOrder[POTIONS - FIRST] = {0x15, 0x17, 0x18, 0x19, 0x1A, 0x14
 enum { NOTHING, FOLLOWS, SET_ASIDE, BACK };
 static uint8 s_tell[END - FIRST];
 static int s_tell_wait;
+
+/* The slot that was made free is for the item to come: a chest gives it only behind its text, and
+ * asks again and again if a potion was faster. So long, in frames Ark can move, none comes back. */
+#define HOLD 180
+static int s_hold;
 
 static void Tell(int item, int what)
 {
@@ -80,7 +87,86 @@ bool TerraPackMakeRoom(uint16_t item)
     if (i == KINDS)
         return false;
     SetAside(kOrder[i]);
+    s_hold = HOLD;
     return true;
+}
+
+static int s_aside;         /* that potion */
+
+const char *TerraPackAside(void)
+{
+    s_aside = 0;
+    for (int i = 0; i < POTIONS - FIRST && !s_aside; i++)
+        if (s_tell[i] == SET_ASIDE)
+            s_aside = FIRST + i;
+    return s_aside ? TerraItemName(s_aside) : NULL;
+}
+
+void TerraPackTold(void)
+{
+    if (s_aside)
+        s_tell[s_aside - FIRST] = NOTHING;
+    s_aside = 0;
+}
+
+const char *TerraPackWould(uint16_t item)
+{
+    if (!TerraSeedActive() || !Shares(item) || TerraInvCount(item) > 0 || Room(item))
+        return NULL;
+    const int i = First();
+    return i == KINDS ? NULL : TerraItemName(kOrder[i]);
+}
+
+/* ---- the end of a gift's text --------------------------------------------- */
+
+static const uint8 kTheirs[] = {0x02, 0x1C, 0x88, 0xE1, 0xDE};
+static const uint8 kOurs[] = {0x02, 0x1C, (uint8)(TERRA_PACK_TAIL >> 16), (uint8)TERRA_PACK_TAIL,
+                              (uint8)(TERRA_PACK_TAIL >> 8)};
+#define TAIL_ROOM 64
+
+static void Tail(const char *text)
+{
+    static const uint8 kClose[] = {0xD7, 0xD3};     /* as $88:DEE1 */
+    uint8 code[TAIL_ROOM];
+    const int len = text ? TerraStoryEncode(text, code, TAIL_ROOM) : 0;
+    if (len > 0 && len <= TAIL_ROOM)
+        memcpy(RomPtr(TERRA_PACK_TAIL), code, (size_t)len);
+    else
+        memcpy(RomPtr(TERRA_PACK_TAIL), kClose, sizeof kClose);
+}
+
+void TerraPackInit(void)
+{
+    static const uint32 kEnd[] = {      /* behind a COP 60 */
+        0x89D42D, 0x8AD4BD, 0x8AF3E4, 0x8B806D, 0x8BD057, 0x8BE285, 0x8C8079, 0x8CA317, 0x8CCB05, 0x8CE03A,
+        0x8CF8C0, 0x94AF37, 0x968330, 0x89ED9E, 0x8AB635, 0x8AC902, 0x8ADE25, 0x8AE88D, 0x8B87F1,
+    };
+    const bool on = TerraSeedActive();
+    Tail(NULL);
+    for (unsigned i = 0; i < sizeof kEnd / sizeof kEnd[0]; i++) {
+        uint8 *at = RomPtr(kEnd[i]);
+        if (!memcmp(at, kTheirs, sizeof kTheirs) || !memcmp(at, kOurs, sizeof kOurs))
+            memcpy(at, on ? kOurs : kTheirs, sizeof kOurs);
+        else
+            fprintf(stderr, "[terra] pack: unexpected bytes at $%06X, left alone\n", (unsigned)kEnd[i]);
+    }
+}
+
+void TerraPackGift(uint32_t site)
+{
+    Tail(NULL);
+    const char *aside = TerraPackAside();
+    const uint8 *at = RomPtr(site);
+    if (!aside)
+        return;
+    for (int i = 6; i < 24; i++)
+        if (!memcmp(at + i, kOurs, sizeof kOurs)) {
+            char line[64];
+            snprintf(line, sizeof line, "|%s/set aside for now.", aside);
+            Tail(line);
+            TerraPackTold();
+            return;
+        }
 }
 
 bool TerraPackKeep(uint16_t item)
@@ -169,6 +255,10 @@ void TerraPackPoll(void)
     if (TerraBoxFreeFrames() < 12)
         return;
     TellNext();
+    if (s_hold) {
+        s_hold--;
+        return;
+    }
     if (++frames < WAIT)
         return;
     frames = 0;

@@ -105,6 +105,9 @@ static uint32 GiftHook(CpuState *cpu, const char *kind, uint32 past)
     if (!room && past == TEXT_GIVEN && source[0] == 's')
         TerraPackKeep(given);
 
+    if (past == TEXT_GIVEN)
+        TerraPackGift(GiftSite(cpu));
+
     FILE *log = TerraItemLog();
     if (log) {
         fprintf(log, "gift %s site=$%02X:%04X item=%04X given=%04X (%s)\n",

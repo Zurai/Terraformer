@@ -657,7 +657,7 @@ const Dock kNewDock[] = {
     {215, 133, true},                       /* north coast by the portal cave */
     {199, 132, false}, {192, 126, false},   /* Central America */
     {201, 107, false},                      /* Freedom, beside the airfield */
-    {214, 40, true},                        /* Greenland */
+    {213, 39, true},                        /* Greenland */
     {32, 100, false},                       /* Litz */
     {73, 112, false}, {87, 116, false},     /* Indus, India */
     {63, 123, false},                       /* East Africa */

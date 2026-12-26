@@ -406,13 +406,30 @@ static bool TownHidden(int i)
     return (s_hidden & TerraSeedGate(kTown[i].map)) != 0;
 }
 
-/* $2800: the four 8x8 pictures of each tile of the world. The game's jetty has grass around
- * it; ours for Greenland is snow and the half of the jetty that has no grass, twice. */
+/* $2800: the four 8x8 pictures of each tile of the world. The game's jetty lies in grass, with
+ * the sea to the south; ours for Greenland is a pier from the snow out into the sea to the
+ * north. Its two pictures are those of a railway bridge (tiles $40, $41) that no map has:
+ * water, as the sea has it, and five planks on each half. */
+#define PIER_LEFT  0x6E
+#define PIER_RIGHT 0x7E
 static void SnowJetty(void)
 {
-    static const uint8 kJetty[4] = {0x03, 0x03, 0x68, 0x69}, kSnow[4] = {4, 4, 4, 4}, kOurs[4] = {4, 4, 0x69, 0x69};
-    if (!memcmp(g_ram + 0x2800 + JETTY * 4, kJetty, 4) && !memcmp(g_ram + 0x2800 + JETTY_SNOW * 4, kSnow, 4))
-        memcpy(g_ram + 0x2800 + JETTY_SNOW * 4, kOurs, 4);
+    static const uint8 kJetty[4] = {0x03, 0x03, 0x68, 0x69}, kSnow[4] = {4, 4, 4, 4},
+                       kOurs[4] = {PIER_LEFT, PIER_RIGHT, PIER_LEFT, PIER_RIGHT};
+    static const uint8 kPlank[4][2] = {{0x26, 0x25}, {0x25, 0x24}, {0x25, 0x24}, {0x23, 0x23}};
+    uint8 *mine = g_ram + 0x2800 + JETTY_SNOW * 4;
+    const uint8 *sea = g_ram + 0x2800 + SHELF * 4;
+    if (memcmp(g_ram + 0x2800 + JETTY * 4, kJetty, 4) || (memcmp(mine, kSnow, 4) && memcmp(mine, kOurs, 4)))
+        return;
+    memcpy(mine, kOurs, 4);
+    for (int half = 0; half < 2; half++)
+        for (int i = 0; i < 64; i++) {
+            const int x = half ? 7 - (i & 7) : i & 7;       /* from the outside to the middle */
+            uint16 *to = &g_ppu->vram[(half ? PIER_RIGHT : PIER_LEFT) * 64 + i];
+            const uint8 color = x < 3 ? (uint8)(g_ppu->vram[sea[half] * 64 + i] >> 8)
+                              : x == 3 ? 0x22 : kPlank[i >> 3 & 3][half];
+            *to = (uint16)((*to & 0xFF) | color << 8);
+        }
 }
 
 static void Rebuild(void)
@@ -427,9 +444,10 @@ static void Rebuild(void)
     for (int i = 0; i < s_dock_count; i++) {
         const TerraDock *d = &s_dock[i];
         uint8 *sea = &s_original[Tile(d->x, d->north ? d->y - 1 : d->y + 1)];
-        s_original[Tile(d->x, d->y)] = s_rom[Tile(d->x, d->y)] == SNOW ? JETTY_SNOW : JETTY;
+        const bool snow = d->north && s_rom[Tile(d->x, d->y + 1)] == SNOW;
+        s_original[Tile(d->x, d->y)] = snow ? JETTY_SNOW : JETTY;
         if (*sea < 0xA0 || *sea > 0xBF)
-            *sea = SHORE;
+            *sea = snow ? SHELF : SHORE;
     }
     if (s_cave >= 0)
         s_original[s_cave] = CAVE;
@@ -481,9 +499,15 @@ void TerraWorldSetCave(int x, int y)
 
 void TerraWorldSetDocks(const TerraDock *docks, int count)
 {
-    if (count == s_dock_count && memcmp(docks, s_dock, (size_t)count * sizeof *docks) == 0)
+    TerraDock dock[TERRA_MAX_DOCKS];
+    memcpy(dock, docks, (size_t)count * sizeof *docks);
+    /* Older seeds have Greenland's inland, one tile from the coast. */
+    for (int i = 0; i < count; i++)
+        if (dock[i].x == 214 && dock[i].y == 40)
+            dock[i].x = 213, dock[i].y = 39;
+    if (count == s_dock_count && memcmp(dock, s_dock, (size_t)count * sizeof *docks) == 0)
         return;
-    memcpy(s_dock, docks, (size_t)count * sizeof *docks);
+    memcpy(s_dock, dock, (size_t)count * sizeof *docks);
     s_dock_count = count;
     Rebuild();
 }
