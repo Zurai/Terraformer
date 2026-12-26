@@ -69,6 +69,7 @@ TIME_BOMB, TIME_BOMBS = 0x48, 0x4014
 LOGS = {0x4015, 0x4016}     # four and five, for the bridge at Colorado
 GUMIN, LOG_CHESTS = 722, {(19, 8): (0x0F2, 0x4015), (12, 17): (0x0F3, 0x4016)}     # flags of ours
 BRIDGE_ROCK = 0x55
+FLOWER, FLOWER_GIRL, FAMILY_ROCK = 0x5A, 0xCAA7F6, 0x50      # Loire; for the silent girl, whose family is in Yunkou
 CRYSPEAR = 0x81
 CONTINENTS = {0x4001: "Eurasia", 0x4002: "South America", 0x4003: "Africa",
               0x4004: "North America", 0x4005: "Australia"}
@@ -243,6 +244,7 @@ TOWNS = {
     "magic 2": [({"Freedom"}, {540}), ({"big Freedom"}, set())],
     "Yunkou": [(WILL, {539})],                                      # $12B
     "bird": [({"Freedom"}, {843})],                                 # $258, for gems
+    "family": [({FLOWER}, {136, 968})],                             # $0ED-$0EF, $200, $201
 }
 GROWING = {"Bell", "Loire", "big Loire", "Freedom", "big Freedom", "Litz", "fire", "new Nirlake", "Suncoast",
            "magic 1", "magic 2", "Yunkou"}
@@ -489,6 +491,11 @@ def places(rom, settings):
                              frozenset(need | {i for i, shut in GATES.items() if door in shut})))
     def behind(door, need):
         return door, frozenset(need | {i for i, shut in GATES.items() if door in shut})
+    if quest:
+        o = FLOWER_GIRL & 0x3FFFFF
+        assert tuple(rom.d[o:o + 3]) == (0x02, 0x54, FLOWER), "flower girl"
+        out.append(Place("gift", FLOWER_GIRL, SURFACE, "Loire - flower girl", FLOWER,
+                         *(behind(190, set()) if alive else (None, None))))
     if town:
         for site, (item, door, need) in TOWN_GIFTS.items():
             o = site & 0x3FFFFF
@@ -514,6 +521,8 @@ def places(rom, settings):
             door, need = area(m, stars) if alive and region == SURFACE else (None, None)
             if n == BRIDGE_ROCK and not quest:
                 door, need = None, None
+            if n == FAMILY_ROCK:
+                door, need = behind(968, {"family"}) if quest and alive else (None, None)
             if n in ROCK_NEEDS and need is not None:
                 need |= ROCK_NEEDS[n]
             if alive and n in GROWN_ROCKS:
@@ -901,6 +910,9 @@ def verify(rom, overworld, all_starts, all_places, seed):
     town = town_items(seed)
     logs = LOGS if seed.settings["shuffle_quest_items"] == "yes" else set()
     assert all(count[i] == (i in logs) for i in LOGS), "logs"
+    if logs:
+        assert count[FLOWER] == 1, "flower"
+        logs = {*logs, FLOWER}
     vital = {*stars, *bombs, *logs, *OURS, CRYSPEAR, SHIP, PLANE, *REVIVALS, *keys, *town}
     if seed.settings["shop_prices"] == "fair":
         for p, i in result.items():

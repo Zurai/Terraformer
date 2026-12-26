@@ -104,6 +104,9 @@ const int kQuestItem[] = {0x34, kPortrait, 0x50};
  * they get one of ours (terra_bridge.h). */
 const int kLogs4 = 0x4015, kLogs5 = 0x4016;
 const int kGumin = 722, kLogChest = 0x0F2, kBridge = 120, kBridgeRock = 0x55;
+/* And the Pretty Flower: the flower girl in Loire sells something else then (terra_flower.h),
+ * and what the family of the silent girl has in Yunkou is a place that counts. */
+const int kFlower = 0x5A, kFlowerSite = 0xCAA7F6, kFamilyRock = 0x50;
 /* The man stands on the east bank, and no way on foot leads there from the west. So
  * it takes a door on his side: that of Freedom. */
 const int kEastBank = 843;
@@ -181,6 +184,8 @@ enum : Need {
     NEED_MU = 1ull << 56, NEED_POLYNESIA = 1ull << 57,
     NEED_SHOES = 1ull << 58,
     NEED_LOGS4 = 1ull << 59, NEED_LOGS5 = 1ull << 60, NEED_LOGS = NEED_LOGS4 | NEED_LOGS5,
+    NEED_FLOWER = 1ull << 61,
+    IS_FAMILY = 1ull << 62,                             /* the silent girl is back with her family */
 };
 /* Maps whose entrances stay shut until this is revived. */
 const std::map<int, Need> kGate = {
@@ -346,6 +351,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'c', 0x00D, 714, 0}, {'c', 0x00E, 714, 0}, {'c', 0x00F, 714, 0}, {'c', 0x010, 910, 0},
     {'c', 0x0DC, 701, 0}, {'c', 0x0DD, 701, 0}, {'c', 0x0DE, 702, 0}, {'c', 0x0DF, 702, 0},
     {'c', kLogChest, kGumin, 0}, {'c', kLogChest + 1, kGumin, 0}, {'r', kBridgeRock, kEastBank, NEED_LOGS},
+    {'g', kFlowerSite, 190, 0}, {'r', kFamilyRock, 968, IS_FAMILY},
     {'c', 0x0E0, 703, 0}, {'c', 0x0E1, 707, 0}, {'c', 0x0E2, 707, 0}, {'c', 0x0E3, 708, 0}, {'c', 0x0D2, 708, 0},
     {'c', 0x0E4, 709, NEED_LEAVES}, {'c', 0x0E5, 709, NEED_LEAVES}, {'c', 0x0E7, 713, 0},
     {'c', 0x0E8, 716, 0}, {'c', 0x0E9, 716, 0}, {'c', 0x0EE, 719, 0},
@@ -439,6 +445,7 @@ const struct Fact { Need is; int towns; Need need; int doors[4]; int item; } kFa
     {IS_LATER2, kGrow, IS_FREEDOM, {kMermaids}, 0}, {IS_LATER2, kGrow, IS_FREEDOM2, {}, 0},
     {IS_YUNKOU, kGrow, IS_RESCUED, {}, 0},
     {IS_BIRD, kAny, IS_FREEDOM, {843}, 0},
+    {IS_FAMILY, kAny, NEED_FLOWER, {136, 968}, 0},      /* to and fro between the nomads and Yunkou */
     {NEED_PORTRAIT, kAny, NEED_BELL | NEED_WHISTLE, {kNorfest}, kPortrait},
     {NEED_TIN, kAny, 0, {942}, kTinSheet},
     {NEED_SARDINES, kAny, NEED_TIN, {910}, kSardines},
@@ -484,6 +491,7 @@ const struct { Need is; int flag; const char *town; bool stage = false; } kFactF
     {IS_LATER2, 0x25E, "Opens in the grown Freedom, after a gift of the mermaids"},
     {IS_YUNKOU, 0x12B, "Opens once Will is saved in the Great Lakes"},
     {IS_BIRD, 0x258, "Buy the King of Birds at the black market of the grown Freedom, for 1000 gems"},
+    {IS_FAMILY, 0x201, ""},
 };
 const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_BELL, 0x202, "ask Bell in Freedom"}, {IS_BELL, 0x203, "tell Amanda in Nirlake"},
@@ -534,7 +542,7 @@ const struct { char kind; int key, door; Need need; int flag; bool sure; const c
     {'r', 0x055, 120, NEED_HUMANS, 0x2B1, true,
      "Nine logs for the man at the bridge, he takes them all at once. Then leave, and it stands. The logs come from Gumin Forest, unless they are items of the seed (4 and 5)"},
     {'r', 0x050, 968, 0, 0x201, true,
-     "Buy the Pretty Flower in Loire, give it to the silent girl at the nomads, then talk to the family"},
+     "Talk to the family, give the Pretty Flower to the silent girl at the nomads and talk to the family again. Then to the woman next to the girl's place, and once more to the family. The flower girl in Loire has the flower, unless it is an item of the seed"},
     {'c', 0x0EA, 730, NEED_MU, 0x11F, true, kOnMu}, {'c', 0x0EB, 730, NEED_MU, 0x11F, true, kOnMu},
     {'c', 0x013, kLumina, NEED_LEAVES | NEED_DEWDROP | NEED_ANIMALS, 0x3D8, true,
      "Lumina grows once nothing is left in the Ra Tree"},
@@ -1753,6 +1761,8 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
                 out.push_back({kRock, r.n, r.map >= 257 && r.map < 292 ? kRegionUnder : kRegionSurface,
                                "Crystal: " + MapName(r.map) + Format(" (%d,%d)", r.x, r.y), kMagirock, -1,
                                kShoreRock.count(r.n) ? kShoreRock.at(r.n) : 0, 0, 0, r.map});
+    if (settings.shuffle_quest_items)
+        out.push_back({kGift, kFlowerSite, kRegionSurface, "Loire - flower girl", kFlower, -1, 0});
     if (settings.town_quest_items)
         for (const auto &t : kTownGift)
             out.push_back({t.kind == 'e' ? kEvent : kGift, t.key, kRegionSurface, t.name, t.item, -1, 0, t.door, t.need});
@@ -1804,7 +1814,7 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
                 if (p.kind == kGift && p.key == s.site)
                     know(&p, s.door, s.need);
             for (const auto &k : kKnown) {
-                if ((k.door == kAstarica && !settings.starstones) || (k.kind == 'r' && k.key == kBridgeRock && !settings.shuffle_quest_items))
+                if ((k.door == kAstarica && !settings.starstones) || (k.kind == 'r' && (k.key == kBridgeRock || k.key == kFamilyRock) && !settings.shuffle_quest_items))
                     continue;
                 if (p.key == k.key && p.kind == (k.kind == 'c' ? kChest : k.kind == 'g' ? kGift :
                                                  k.kind == 'r' ? kRock : kEvent))
@@ -2016,7 +2026,7 @@ int Towns(const TerraRandoSettings &s)
 /* Is it an item of the seed, or where the game has it? */
 bool Shuffled(const TerraRandoSettings &s, int item)
 {
-    return item == kPortrait || item == kLogs4 || item == kLogs5 ? s.shuffle_quest_items
+    return item == kPortrait || item == kLogs4 || item == kLogs5 || item == kFlower ? s.shuffle_quest_items
          : item == kCaravanCrystal ? s.town_quest_items && s.shopsanity : s.town_quest_items;
 }
 
@@ -2048,6 +2058,8 @@ Need NeedBit(int item)
         return NEED_PLANE;
     if (item == kLogs4 || item == kLogs5)
         return item == kLogs4 ? NEED_LOGS4 : NEED_LOGS5;
+    if (item == kFlower)
+        return NEED_FLOWER;
     if (item == kMu || item == kPolynesia)
         return item == kMu ? NEED_MU : NEED_POLYNESIA;
     return item > kRevival && item <= kRevival + 5 ? Need(1) << (item - kRevival) : 0;
@@ -2200,7 +2212,7 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
     const std::vector<int> town = TownItems(su.settings);
     left.insert(left.end(), town.begin(), town.end());
     if (su.settings.shuffle_quest_items)
-        left.insert(left.end(), {kLogs4, kLogs5});
+        left.insert(left.end(), {kLogs4, kLogs5, kFlower});
     /* What needs no item of the seed: key items in their own places, and what
      * Ark can do for the towns. */
     auto own = [&](const Bag &bag, const Seen &seen) {
@@ -3208,7 +3220,7 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     for (const auto &k : kKeyItem)
         if (now->has(k.item))
             have |= k.need;
-    for (int item : {kPlane, kMu, kPolynesia, kLogs4, kLogs5, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
+    for (int item : {kPlane, kMu, kPolynesia, kLogs4, kLogs5, kFlower, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
         if (now->has(item))
             have |= NeedBit(item);
     for (const auto &t : kTownItem)
@@ -3353,8 +3365,9 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
             if (q.kind != c.kind || q.key != c.key)
                 continue;
             c.hint = q.hint;
-            if (q.door == kBridge && now->shuffled(kLogs4))
-                break;              /* a place like others, with the logs of the seed */
+            const int brings = q.door == kBridge ? kLogs4 : q.kind == 'r' && q.key == kFamilyRock ? kFlower : 0;
+            if (brings && now->shuffled(brings))
+                break;              /* a place like others, with what the seed has */
             if (opened(q.door, q.need))
                 c.state = q.flag && !now->flag(q.flag) ? TERRA_CHECK_QUEST
                         : q.sure ? TERRA_CHECK_OPEN : TERRA_CHECK_UNSURE;

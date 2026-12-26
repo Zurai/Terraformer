@@ -39,6 +39,7 @@
 
 #include "mod_hook.h"
 #include "terra_gear.h"
+#include "terra_pack.h"
 #include "terra_revive.h"
 #include "terra_run.h"
 #include "terra_seed.h"
@@ -94,8 +95,15 @@ static uint32 GiftHook(CpuState *cpu, const char *kind, uint32 past)
         given = seeded;
         source = "seed";
     }
-    TerraReviveGift(site);
-    TerraRunGift(site);
+    /* COP $54 turns him away with a full pack, and he may ask again; COP $60 gives
+     * all the same, and the game would lose it. */
+    const bool room = TERRA_ITEM_IS_OURS(given) || TerraPackRoom(given);
+    if (room || past == TEXT_GIVEN) {
+        TerraReviveGift(site);
+        TerraRunGift(site);
+    }
+    if (!room && past == TEXT_GIVEN && source[0] == 's')
+        TerraPackKeep(given);
 
     FILE *log = TerraItemLog();
     if (log) {
