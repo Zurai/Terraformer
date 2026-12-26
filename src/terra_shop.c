@@ -10,6 +10,7 @@
 #include "terra_gear.h"
 #include "terra_icon.h"
 #include "terra_places.h"
+#include "terra_pack.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_tower.h"
@@ -592,11 +593,14 @@ uint32 TerraShopRoom(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
     const TerraShopPlace *p = TerraSeedShop(CheckAt(WareOf(cpu->X)));
-    if (!p)
+    if (!p) {
+        TerraPackMakeRoom((uint16)(cpu->A & 0xFF));
         return 0;
+    }
     const uint16 item = TerraGearNext(p->item);
     if (NoItem(item))
         return 0x92E7A0u;
+    TerraPackMakeRoom(item);
     cpu->A = item;              /* it may be shown as another */
     return 0;
 }
