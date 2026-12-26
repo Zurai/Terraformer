@@ -12,6 +12,7 @@
 #include "terra_icon.h"
 #include "terra_maps.h"
 #include "terra_rando.h"
+#include "terra_pack.h"
 #include "terra_seed.h"
 #include "terra_shop.h"
 #include "terra_state.h"
@@ -298,7 +299,7 @@ uint32 TerraRockTouch(CpuState *cpu, uint32 pc24)
     uint16 item;
     char name[40];
     if (!RockItem(cpu, &item) || item == TERRA_ITEM_MAGIROCK) {
-        TerraStoryRockText(NULL);
+        TerraStoryRockText(NULL, NULL);
         return 0;
     }
     item = TerraGearNext(item);
@@ -308,7 +309,12 @@ uint32 TerraRockTouch(CpuState *cpu, uint32 pc24)
         snprintf(name, sizeof name, "%X Gems", item & 0x7FFFu);
     else
         snprintf(name, sizeof name, "%s", TerraItemName(item));
-    TerraStoryRockText(name);
+    /* Room for it now and not when it is his, so that the text can name the potion. */
+    if (!TERRA_ITEM_IS_OURS(item) && !(item & TERRA_ITEM_GEMS))
+        TerraPackMakeRoom(item);
+    const char *aside = TerraPackAside();
+    if (TerraStoryRockText(name, aside) && aside)
+        TerraPackTold();
     return 0;
 }
 

@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_box.h"
+#include "terra_maps.h"
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_tower.h"
@@ -14,6 +16,8 @@
 #define ITEM_LOG      0x5E
 #define LOGS          9
 #define FLAG_PROMISED 0x0E9     /* the man has them */
+#define FLAG_STANDS   0x2B1     /* the bridge is there */
+#define MAP_COLORADO  120
 #define FLAG_NINE     0x3FD     /* ours: all nine are in the pack; $3E8-$3FB are the gifts (terra_run.c) */
 #define NOP           0xEA
 
@@ -33,6 +37,9 @@ static const Patch kPatch[] = {
     /* COP 58, a log in Ark's hand, and COP 08, has he asked before? Now: are there nine? */
     {0x8CE96C, 11, {0x02, 0x58, 0x5E, 0x90, 0xE9, 0x02, 0x08, 0x05, 0x82, 0x82, 0xE9},
      {0x02, 0x08, FLAG_NINE & 0xFF, FLAG_NINE >> 8 | 0x80, 0x90, 0xE9, NOP, NOP, NOP, NOP, NOP}, false},
+    /* No question whether he may have them, and no answer. */
+    {0x8CE990, 6, {0x02, 0x1B, 0xF9, 0xE9, 0x02, 0x1F}, {0x4C, 0xAF, 0xE9, NOP, NOP, NOP}, false},
+    {0x8CE9B5, 6, {0x02, 0x1B, 0xF6, 0xEA, 0x02, 0x1F}, {NOP, NOP, NOP, NOP, NOP, NOP}, false},
     /* COP 55 takes one, then he counts. Now: on to his thanks, the poll takes the others. */
     {0x8CE9BB, 5, {0x02, 0x55, 0x5E, 0x02, 0x4D}, {0x02, 0x55, 0x5E, 0x80, 0x28}, false},
     /* What the creatures leave is a chest without a flag of its own. */
@@ -73,6 +80,12 @@ void TerraBridgePoll(void)
     const bool promised = TerraFlag(FLAG_PROMISED);
     if (promised && have)
         TerraInvSet(ITEM_LOG, 0);
+    /* He builds it at once: the picture fades, and Ark comes in from the east, where he came
+     * from, over the bridge. The game waits until Ark is on the world map. */
+    if (promised && !TerraFlag(FLAG_STANDS) && TerraMapsCurrent() == MAP_COLORADO && TerraBoxFreeFrames() > 1) {
+        TerraSetFlag(FLAG_STANDS, true);
+        TerraMapsWarpToAt(MAP_COLORADO, 464, 112, 0, 7);
+    }
     if (TerraFlag(FLAG_NINE) != (have >= LOGS && !promised))
         TerraSetFlag(FLAG_NINE, have >= LOGS && !promised);
 

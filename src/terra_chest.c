@@ -80,6 +80,7 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         cpu->ram[(uint16)(cpu->D + 2)] &= (uint8)~0x18;
 
     s_picture = 0;
+    TerraStoryChestItem(NULL, NULL);
     if (TERRA_ITEM_IS_OURS(given)) {
         s_picture = TerraShopPicture(given);
         /* A continent or the portal is no item the game knows: the chest
@@ -99,6 +100,9 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         TerraStoryChestText(NULL);
         if (!(given & TERRA_ITEM_GEMS))
             TerraPackMakeRoom(given);
+        const char *aside = TerraPackAside();
+        if (aside && TerraStoryChestItem(TerraItemName(given), aside))
+            TerraPackTold();
     }
 
     cpu->A = given;
