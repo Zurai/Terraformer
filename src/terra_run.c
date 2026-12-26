@@ -124,6 +124,14 @@ void TerraRunGift(uint32_t site)
             TerraSetFlag(GiftFlag(i), true);
 }
 
+int TerraRunGiftFlag(uint32_t site)
+{
+    for (int i = 0; i < GIFTS && TerraSeedGiftSite(i); i++)
+        if (TerraSeedGiftSite(i) == site)
+            return GiftFlag(i);
+    return -1;
+}
+
 /* Every place of the seed that gave its item adds to found[item]; n: all of them
  * but the excluded ones. */
 static int Found(int *found, int count)
@@ -366,29 +374,35 @@ void TerraRunReset(void)
     Save();
 }
 
+static bool s_playing;
+
+bool TerraRunPlaying(void)
+{
+    return s_playing;
+}
+
 void TerraRunPoll(void)
 {
     static int last_map, last_hp, last_air;
     static uint32_t last_exp;
-    static bool playing;
     if (!TerraSeedActive()) {
         s_shown = 0;
-        playing = false;
+        s_playing = false;
         return;
     }
     LastScreen();
 
     const int map = Word(MAP_NOW), hp = Word(HP), air = Word(ACTIONS) & JUMPS;
     const uint32_t exp = (uint32_t)Word(EXP) | (uint32_t)g_ram[EXP + 2] << 16;
-    const bool was = playing && !s_fresh;
+    const bool was = s_playing && !s_fresh;
     s_fresh = false;
-    playing = map >= MAP_OVERWORLD && map != MAP_SAVE_SCREEN && map != MAP_ENDING &&
+    s_playing = map >= MAP_OVERWORLD && map != MAP_SAVE_SCREEN && map != MAP_ENDING &&
               map != MAP_THE_END && Word(MAX_HP) > 0;
     if (map == MAP_ENDING && last_map != map) {
         Save();
         WriteCredits();
     }
-    if (playing) {
+    if (s_playing) {
         s_run.frames++;
         s_changed = true;
         if (was) {
@@ -399,7 +413,7 @@ void TerraRunPoll(void)
             s_run.rooms += map != last_map;
         }
     }
-    if (s_changed && (s_run.frames % SAVE_EVERY == 0 || !playing))
+    if (s_changed && (s_run.frames % SAVE_EVERY == 0 || !s_playing))
         Save();
     last_map = map;
     last_hp = hp;

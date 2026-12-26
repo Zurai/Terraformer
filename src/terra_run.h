@@ -51,6 +51,10 @@ bool TerraRunDone(char kind, int key);
 void TerraRunTime(char *out, size_t size);
 /* Ark got the gift at this address of a script (terra_gift.c). */
 void TerraRunGift(uint32_t site);
+/* The flag that says so, -1: no gift of the seed. */
+int TerraRunGiftFlag(uint32_t site);
+/* A seed is on and Ark is somewhere in the world. */
+bool TerraRunPlaying(void);
 
 #ifdef __cplusplus
 }

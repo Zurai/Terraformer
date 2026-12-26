@@ -43,7 +43,9 @@
 #include "terra_quest.h"
 #include "terra_star.h"
 #include "terra_bridge.h"
+#include "terra_flower.h"
 #include "terra_king.h"
+#include "terra_pack.h"
 #include "terra_state.h"
 #include "terra_story.h"
 #include "terra_scale.h"
@@ -85,6 +87,8 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraStarPoll();
     TerraBridgePoll();
     TerraKingPoll();
+    TerraPackPoll();
+    TerraFlowerPoll();
     TerraShopPoll();
     TerraRockPoll();
     TerraRunPoll();

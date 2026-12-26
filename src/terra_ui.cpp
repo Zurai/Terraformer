@@ -101,6 +101,7 @@ extern "C" {
 #include "terra_quest.h"
 #include "terra_star.h"
 #include "terra_bridge.h"
+#include "terra_flower.h"
 #include "terra_king.h"
 #include "terra_tower.h"
 #include "terra_town.h"
@@ -749,7 +750,9 @@ void NewGamePage()
                      "place of the seed. The seed may need the Portrait for the election in Loire,\n"
                      "never the other two. So can the logs for the bridge at Colorado, four and\n"
                      "five of them: the two creatures in Gumin Forest are places, and what lies\n"
-                     "behind the bridge counts.");
+                     "behind the bridge counts. And so can the Pretty Flower for the silent girl\n"
+                     "at the nomads: the flower girl in Loire sells one thing of the seed, once,\n"
+                     "and what lies in the apartment of the family in Yunkou counts.");
     ImGui::EndDisabled();
     changed |= Slide("Starstones", &r->starstones, 0, 5, r->starstones ? "%d of 5" : "Off",
         "The goal. The five Starstones can be anywhere, and whoever had one gives\n"
@@ -1806,6 +1809,7 @@ void SavePage()
         TerraStarInit();
         TerraBridgeInit();
         TerraKingInit();
+        TerraFlowerInit();
         TerraShopInit();
         TerraGearInit();
         TerraSkipInit();
@@ -2691,6 +2695,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraStarInit();
     TerraBridgeInit();
     TerraKingInit();
+    TerraFlowerInit();
     TerraShopInit();
     TerraGearInit();
     TerraSkipInit();

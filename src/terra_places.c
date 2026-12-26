@@ -204,6 +204,7 @@ static TerraPlaceName s_place[] = {
     {'s', 0xA8, "Loire", "Magic shop, ware 4"},
     {'s', 0xA9, "Loire", "Magic shop, ware 5"},
     {'s', 0xAA, "Loire", "Magic shop, ware 6"},
+    {'g', 0xCAA7F6, "Loire", "Flower girl"},
     {'g', 0xCADFE7, "Loire", "After the election, winemaker"},
     {'g', 0xCAE90B, "Loire", "After the election, Marily the tailor"},
     {'g', 0xCAC9FB, "Loire", "After the election, Matis the painter"},

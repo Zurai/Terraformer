@@ -12,6 +12,7 @@
 #include "terra_msg.h"
 #include "terra_revive.h"
 #include "terra_rock.h"
+#include "terra_pack.h"
 #include "terra_run.h"
 #include "terra_seed.h"
 #include "terra_shop.h"
@@ -599,6 +600,7 @@ void TerraDevItemGive(uint16_t item)
 void TerraGiveItem(const char *from, uint16_t item)
 {
     char msg[96];
+    bool kept = false;      /* which has told him */
     item = TerraGearNext(item);
     if (TERRA_ITEM_IS_OURS(item)) {
         /* Nothing for the inventory: the place's flag is what counts. */
@@ -612,12 +614,14 @@ void TerraGiveItem(const char *from, uint16_t item)
         int have = TerraInvCount(item);
         if (have < TerraInvMaxCount(item) && TerraInvSet(item, have + 1))
             snprintf(msg, sizeof msg, "%s: %s", from, TerraItemName(item));
-        else
+        else {
             snprintf(msg, sizeof msg, "%s: %s (no room)", from, TerraItemName(item));
+            kept = TerraPackKeep(item);
+        }
     } else {
         snprintf(msg, sizeof msg, "%s: unknown item $%04X", from, item);
     }
-    if (!s_silent)
+    if (!s_silent && !kept)
         TerraMsgItem(msg, 5000);
     FILE *log = TerraItemLog();
     if (log) {

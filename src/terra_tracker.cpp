@@ -59,12 +59,13 @@ const int kLines = 240;             /* of a window at scale 1 (host_main.c) */
 const int kLeast = 60;              /* a panel is at least this wide */
 const int kOverLeast = 5, kOverMost = 30;       /* an icon over the picture, in lines */
 
-enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, ROCSPEAR = 0x83, ELLECAPE = 0xBF, BOMBS = 7, LOG = 0x5E, LOGS = 9 };
+enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, ROCSPEAR = 0x83, ELLECAPE = 0xBF, BOMBS = 7, LOG = 0x5E, LOGS = 9,
+       FLOWER = 0x5A };
 
 /* What opens the way through a seed: always shown. */
 const int kKeys[] = {BOX, 0x7C, 0x3F, ROCSPEAR, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x37, 0x38, 0x39, 0x3A,
                      0x4A, 0x7E, 0x49, 0x4B, 0x32, ELLECAPE,
-                     STARSTONE, TIME_BOMB, LOG};
+                     STARSTONE, TIME_BOMB, LOG, FLOWER};
 
 /* Items of the randomizer stand behind the game's as if they were $60 on, which
  * do not exist. */
@@ -278,6 +279,8 @@ void Look(bool playing)
         s_logs = 4 * (TerraItemCollected(TERRA_ITEM_LOGS4) == 1) + 5 * (TerraItemCollected(TERRA_ITEM_LOGS5) == 1);
         s_have[LOG].lit = s_logs > 0;
     }
+    if (seed && TerraItemCollected(FLOWER) == 1)                    /* and the silent girl that */
+        s_have[FLOWER].lit = true;
     if (seed)
         s_have[ROCSPEAR].lit = TerraGearBreaksRocks();
 
@@ -300,6 +303,8 @@ bool InGame(int item)
         return s_ours[ours];
     if (item == TIME_BOMB && TerraSeedActive() && !TerraSeedBombs() && !s_have[item].lit)
         return false;               /* they lie in the airship */
+    if (item == FLOWER)             /* else it is for sale */
+        return TerraSeedActive() && TerraItemCollected(FLOWER) >= 0;
     if (item == LOG)                /* else they grow in the forest */
         return TerraSeedActive() && TerraItemCollected(TERRA_ITEM_LOGS4) >= 0;
     return !(item == STARSTONE && TerraSeedActive() && !TerraSeedStars() && !s_have[item].lit);

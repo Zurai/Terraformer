@@ -14,7 +14,7 @@
 #define ITEM_LOG      0x5E
 #define LOGS          9
 #define FLAG_PROMISED 0x0E9     /* the man has them */
-#define FLAG_NINE     0x3FB     /* ours: all nine are in the pack */
+#define FLAG_NINE     0x3FD     /* ours: all nine are in the pack; $3E8-$3FB are the gifts (terra_run.c) */
 #define NOP           0xEA
 
 typedef struct Patch {
