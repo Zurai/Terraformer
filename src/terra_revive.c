@@ -12,6 +12,7 @@
 #include "terra_maps.h"
 #include "terra_msg.h"
 #include "terra_rock.h"
+#include "terra_run.h"
 #include "terra_seed.h"
 #include "terra_shop.h"
 #include "terra_star.h"
@@ -52,6 +53,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define FLAG_STORKOLM     0x3E1   /* Ark was in Storkolm */
 #define ITEM_PORTRAIT     0x3B
 #define ITEM_DOG_WHISTLE  0x43
+#define FLAG_OURS         0x3D0   /* from here on */
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
 #define FLAG_GULLS        0x3FC   /* humans and wind: the gulls fly anywhere */
@@ -329,6 +331,11 @@ void TerraReviveGifts(void)
 
 static void OncePoll(void)
 {
+    /* For one build the bridge at Colorado took away the flag of the 20th gift of a seed
+     * ($3FB): whoever remembers by a flag of ours that he gave has given. */
+    for (int i = 0; i < ONCES; i++)
+        if (s_once[i] && kOnce[i].flag >= FLAG_OURS && TerraFlag(kOnce[i].flag) && !TerraRunDone('g', (int)kOnce[i].site))
+            TerraRunGift(kOnce[i].site);
     for (int i = 0; i < ONCES; i++) {
         const Once *o = &kOnce[i];
         if (!s_once[i] || !o->ask)
