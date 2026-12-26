@@ -2,6 +2,7 @@
  * Terranigma — game state for the overlay's Save Editor (see terra_state.h).
  */
 
+#include "terra_pack.h"
 #include "terra_state.h"
 
 #include <stdio.h>
@@ -203,6 +204,9 @@ bool TerraInvSet(int item, int count)
     if (at < 0) {
         for (int o = start; o < end; o += 2)
             if (Slot(o)[0] == 0) { at = o; break; }
+        if (at < 0 && TerraPackMakeRoom((uint16)item))
+            for (int o = start; o < end; o += 2)
+                if (Slot(o)[0] == 0) { at = o; break; }
         if (at < 0)
             return false;
     }

@@ -38,6 +38,7 @@
 #include "common_rtl.h"
 #include "mod_hook.h"
 #include "terra_gear.h"
+#include "terra_pack.h"
 #include "terra_seed.h"
 #include "terra_shop.h"
 #include "terra_state.h"
@@ -96,6 +97,8 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         source = "seed, no room";
     } else {
         TerraStoryChestText(NULL);
+        if (!(given & TERRA_ITEM_GEMS))
+            TerraPackMakeRoom(given);
     }
 
     cpu->A = given;

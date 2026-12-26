@@ -97,7 +97,7 @@ static uint32 GiftHook(CpuState *cpu, const char *kind, uint32 past)
     }
     /* COP $54 turns him away with a full pack, and he may ask again; COP $60 gives
      * all the same, and the game would lose it. */
-    const bool room = TERRA_ITEM_IS_OURS(given) || TerraPackRoom(given);
+    const bool room = TERRA_ITEM_IS_OURS(given) || TerraPackMakeRoom(given);
     if (room || past == TEXT_GIVEN) {
         TerraReviveGift(site);
         TerraRunGift(site);
@@ -140,7 +140,10 @@ uint32 TerraGiftText(CpuState *cpu, uint32 pc24)
 uint32 TerraGiftAsks(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
-    return cpu->A ? 0 : ASKS_ROOM;
+    if (!cpu->A)
+        return ASKS_ROOM;
+    TerraPackMakeRoom(cpu->A);
+    return 0;
 }
 
 void TerraGiftInstall(void)
