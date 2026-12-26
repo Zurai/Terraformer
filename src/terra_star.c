@@ -288,6 +288,11 @@ static int HeldUp(void)
     return n;
 }
 
+int TerraStarCount(void)
+{
+    return TerraInvCount(ITEM_STARSTONE) + HeldUp();
+}
+
 static int Bombs(void)
 {
     int n = TerraInvCount(ITEM_TIME_BOMB);
@@ -324,7 +329,7 @@ static void GiveBack(int item, int have, int found, int *missing)
 static void KeepThem(void)
 {
     static int stars, bombs;
-    GiveBack(ITEM_STARSTONE, TerraInvCount(ITEM_STARSTONE) + HeldUp(), TerraRunFound(ITEM_STARSTONE), &stars);
+    GiveBack(ITEM_STARSTONE, TerraStarCount(), TerraRunFound(ITEM_STARSTONE), &stars);
     if (TerraSeedBombs())
         GiveBack(ITEM_TIME_BOMB, Bombs(),
                  TerraRunFound(ITEM_TIME_BOMB) + (TerraFlag(FLAG_BOMBS_GIVEN) ? BOMBS : 0), &bombs);
@@ -335,7 +340,7 @@ static void Count(void)
 {
     static int stars = 99, bombs = 99;
     char msg[80];
-    const int n = TerraInvCount(ITEM_STARSTONE) + HeldUp(), b = Bombs();
+    const int n = TerraStarCount(), b = Bombs();
     if (n == stars + 1 && !TerraFlag(FLAG_STARS)) {
         snprintf(msg, sizeof msg, "Starstones: %d of %d", n, s_stars);
         TerraMsgHint(msg, 5000);

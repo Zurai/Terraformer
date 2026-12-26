@@ -30,6 +30,7 @@
 #include "terra_box.h"
 #include "terra_bug.h"
 #include "terra_cliff.h"
+#include "terra_discord.h"
 #include "terra_look.h"
 #include "terra_music.h"
 #include "terra_maps.h"
@@ -100,6 +101,7 @@ static void AfterRunFrame(const SnesDesktopHostFrameStats *stats)
     TerraBoxPoll();
     TerraPausePoll();
     TerraBugPoll();
+    TerraDiscordPoll();
 }
 
 static const SnesDesktopHostGame kGameHost = {

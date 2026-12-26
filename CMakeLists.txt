@@ -93,6 +93,7 @@ add_executable(Terraformer
     src/terra_checks.c
     src/terra_checklist.cpp
     src/terra_testplan.cpp
+    src/terra_discord.cpp
     src/gen_stubs.c
 )
 
