@@ -483,7 +483,7 @@ const struct { Need is; int flag; const char *town; bool stage = false; } kFactF
     {IS_LATER, 0x25E, "Opens after a gift of the mermaids, or when Freedom grows"},
     {IS_LATER2, 0x25E, "Opens in the grown Freedom, after a gift of the mermaids"},
     {IS_YUNKOU, 0x12B, "Opens once Will is saved in the Great Lakes"},
-    {IS_BIRD, 0x258, "Buy the King of Birds at the black market of the grown Freedom, for 5000 gems"},
+    {IS_BIRD, 0x258, "Buy the King of Birds at the black market of the grown Freedom, for 1000 gems"},
 };
 const struct { Need is; int flag; const char *what; } kStep[] = {
     {IS_BELL, 0x202, "ask Bell in Freedom"}, {IS_BELL, 0x203, "tell Amanda in Nirlake"},
