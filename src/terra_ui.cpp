@@ -78,6 +78,7 @@ extern "C" {
 #include "keybinds.h"
 #include "snes_osd.h"
 #include "terra_cop_trace.h"
+#include "terra_discord.h"
 #include "terra_look.h"
 #include "terra_music.h"
 #include "terra_skip.h"
@@ -132,6 +133,7 @@ struct Settings {
     bool quit_to_start = false; /* no title screen then */
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
     bool widescreen = false; /* 16:9, terra_wide.h */
+    bool discord = true; /* terra_discord.h */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
 };
@@ -221,6 +223,8 @@ void SaveSettings()
         "\n"
         "[Menu]\n"
         "PauseWhileOpen = %d\n"
+        "# Discord shows the area, the Starstones and the time of the run\n"
+        "Discord = %d\n"
         "ShowMapNumber = %d\n"
         "# Of the randomizer at the top edge: none, items (only what no text box names), all\n"
         "Messages = %s\n"
@@ -236,6 +240,7 @@ void SaveSettings()
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
         s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0,
         s_settings.less_slowdown ? 1 : 0, s_settings.widescreen ? 1 : 0, g_terra_enemies ? 1 : 0, s_settings.pause ? 1 : 0,
+        s_settings.discord ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
         PadKeyOrDash(TERRA_PADKEY_MENU), PadKeyOrDash(TERRA_PADKEY_STATES), PadKeyOrDash(TERRA_PADKEY_BUG));
     TerraKeySettingsWrite(f);
@@ -264,6 +269,7 @@ void LoadSettings()
             continue;
         const int value = std::atoi(text);
         if (!std::strcmp(key, "PauseWhileOpen"))      s_settings.pause = value != 0;
+        else if (!std::strcmp(key, "Discord"))        s_settings.discord = value != 0;
         else if (!std::strcmp(key, "ArmorColors"))    /* until Ark had colors of his own */
             s_settings.ark_look = value ? TERRA_LOOK_ARMOR : TERRA_LOOK_ORIGINAL;
         else if (!std::strcmp(key, "ArkColors")) {
@@ -1274,6 +1280,12 @@ void GeneralPage()
     if (Check("Pause the game while the menu is open", &s_settings.pause,
               "Off: the game goes on behind the menu. The controller is the game's then."))
         SaveSettings();
+    if (Check("Show the game in Discord", &s_settings.discord,
+              "Your profile there shows Terraformer with the area, the Starstones and the time of the run.\n"
+              "Only if Discord runs on this computer and shares your activity.")) {
+        TerraDiscordSetEnabled(s_settings.discord);
+        SaveSettings();
+    }
     int now = 0;
     for (int i = 0; i < IM_ARRAYSIZE(kScales); i++)
         if (kScales[i] == s_settings.scale_pct)
@@ -2718,6 +2730,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraPauseSetEnabled(s_settings.save_and_quit);
     TerraPauseSetStay(s_settings.quit_to_start);
     TerraSpeedSetEnabled(s_settings.less_slowdown);
+    TerraDiscordSetEnabled(s_settings.discord);
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
     s_open_on_first_frame = open && open[0] == '1';
@@ -2760,6 +2773,7 @@ extern "C" void TerraUiShutdown(void)
 {
     /* GL objects go with the host's context; settings are saved on change. */
     s_open = false;
+    TerraDiscordStop();
     MapTrackerClose();
     TrackerWindowsClose();
 }
