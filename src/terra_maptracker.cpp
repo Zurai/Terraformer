@@ -480,8 +480,8 @@ void MakeBoxes()
         box.y = TERRA_SPOT_Y(c.spot) + 0.5f;
         if ((", " + box.title + ", ").find(", " + std::string(c.area) + ", ") == std::string::npos)
             box.title += (box.title.empty() ? "" : ", ") + std::string(c.area);
-        if (box.name.empty()) {     /* of the wilds the place itself: "Mu, lower chest" */
-            box.name = std::strncmp(c.area, "Wilds", 5) ? c.area : c.label;
+        if (box.name.empty()) {     /* of the wilds and Greenland the place itself: "Mu, lower chest" */
+            box.name = std::strncmp(c.area, "Wilds", 5) && std::strcmp(c.area, "Greenland") ? c.area : c.label;
             box.name.resize(std::min(box.name.size(), box.name.find(", ")));
         }
         box.here |= here == c.area;
@@ -735,16 +735,21 @@ bool Enter(float x, float y)
     return area >= 0 && Open(area);
 }
 
-/* Of the areas with this name the one Ark went into: the nearest to where he was last seen outside. */
-int AreaOf(const char *name, int world, float x, float y)
+/* Of the areas with this name the one Ark went into: the nearest to where he was last seen outside.
+ * Not seen there yet, as after a save state: map is where he is now, else 0. The rooms behind
+ * an entrance have numbers close to its own. */
+int AreaOf(const char *name, int world, float x, float y, int map)
 {
     MakeAreas();
     int best = -1;
     float least = 0.0f;
     for (int i = 0; i < (int)s_areas.size(); i++) {
         const Area &a = s_areas[i];
-        const float away = std::hypot(a.x - x, a.y - y) + (a.world == world ? 0.0f : 1000.0f);
-        if (a.name == name && (best < 0 || away < least)) {
+        if (a.name != name)
+            continue;
+        const float away = map ? (float)std::abs(Behind(a) - map)
+                               : std::hypot(a.x - x, a.y - y) + (a.world == world ? 0.0f : 1000.0f);
+        if (best < 0 || away < least) {
             least = away;
             best = i;
         }
@@ -808,7 +813,8 @@ void Follow(bool playing)
     if (world_map || map >= 10) {
         const std::string in = world_map ? "" : TerraPlaceAreaOf(map);
         if (in != was_in && g_tracker.map_follow && g_tracker.map_inside) {
-            const int area = in.empty() ? -1 : AreaOf(in.c_str(), outside.world < 0 ? s_here : outside.world, outside.x, outside.y);
+            const int area = in.empty() ? -1 : AreaOf(in.c_str(), outside.world, outside.x, outside.y,
+                                                         outside.world < 0 ? map : 0);
             if (area < 0 || !Open(area)) {
                 if (s_area >= 0)
                     Switch(-1, 0);

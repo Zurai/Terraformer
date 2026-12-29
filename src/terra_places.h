@@ -36,8 +36,8 @@ extern const int kPlaceNames;
 
 /* The area this map belongs to, "" if it has no name. */
 const char *TerraPlaceAreaOf(int map);
-/* The same for the overworld: continent 1-5, 0 = Antarctica and the sea; x: the tile. */
-const char *TerraPlaceWilds(int continent, int x);
+/* The same for the overworld: continent 1-5, 0 = Antarctica and the sea; x, y: the tile. */
+const char *TerraPlaceWilds(int continent, int x, int y);
 
 /* NULL if it has none. */
 const TerraPlaceName *TerraPlaceNameOf(char kind, int key);

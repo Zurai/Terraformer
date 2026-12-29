@@ -221,7 +221,7 @@ const char *TerraChecksHere(void)
     if (map != 2 && map != 5)
         return TerraPlaceAreaOf(map);
     const int x = (g_ram[0x966] | g_ram[0x967] << 8) >> 4, y = (g_ram[0x968] | g_ram[0x969] << 8) >> 4;
-    return TerraPlaceWilds(TerraWorldContinentAt(x & 255, y & 255), x & 255);
+    return TerraPlaceWilds(TerraWorldContinentAt(x & 255, y & 255), x & 255, y & 255);
 }
 
 /* "Shop, also in Freedom and Nirlake": the other towns of a shop that several have. A name
