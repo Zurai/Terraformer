@@ -19,11 +19,15 @@ extern "C" {
 #include "snes_rewind.h"
 #include "terra_enemy.h"
 #include "terra_maps.h"
+#include "terra_newgame.h"
 #include "terra_run.h"
 #include "terra_seed.h"
 bool RtlLoadSnapshot(const char *filename);
 bool RtlSaveSnapshot(const char *filename);
 int RtlWriteSram(void);
+void RtlReset(int mode);
+extern uint8 *g_sram;
+extern int g_sram_size;
 void RtlSetSaveRoot(const char *root);
 const char *RtlSaveRoot(void);
 }
@@ -35,6 +39,9 @@ const char kResults[] = "testplan/results.txt";
 
 const char kPlayDir[] = "testplan/play";
 const char kOwn[] = "testplan/play/own.sav";
+const char kWaits[] = "testplan/play/own.waits";    /* there: the player has not gone back to it */
+
+enum { MAP_TITLE = 1, MAP_SAVE_SCREEN = 4 };
 
 enum { OPEN, PASSED, FAILED };
 
@@ -48,6 +55,8 @@ SDL_Time s_read;                /* the plan's time when it was read */
 int s_chosen;
 std::string s_load, s_current;
 bool s_testing, s_back;
+bool s_waits;                   /* kWaits is there */
+bool s_been;                    /* in the test, since it was loaded: past the title */
 std::string s_own_root;         /* the own game's save folder, while testing */
 
 std::vector<std::string> Split(std::string line)
@@ -155,20 +164,56 @@ bool Enter(bool testing, const char *state)
     return ok;
 }
 
-/* The game was closed in a test: the own one is newer than its last battery save. Only
- * on the title screen, later it would undo what was played since. */
+void SetWaits(bool waits)
+{
+    s_waits = waits;
+    if (!waits)
+        SDL_RemovePath(kWaits);
+    else if (FILE *f = std::fopen(kWaits, "w"))
+        std::fclose(f);
+}
+
+/* The test was left by the title screen or by closing the game. Only on the title
+ * screen, later it would undo what was played since. */
 bool LeftBehind()
 {
-    static int left = -1;
-    if (left < 0) {
-        SDL_PathInfo own, save;
-        left = SDL_GetPathInfo(kOwn, &own) &&
-               (!SDL_GetPathInfo((std::string(RtlSaveRoot()) + "/save.srm").c_str(), &save) ||
-                own.modify_time > save.modify_time);
+    return s_waits && !s_testing && TerraMapsCurrent() <= MAP_TITLE;
+}
+
+/* The player's own battery save, in place of the tests'. False if it cannot be read:
+ * then the tests' must not get into its file. */
+bool ReadOwnSram()
+{
+    const std::string path = s_own_root + "/save.srm";
+    std::vector<char> own(g_sram_size, 0);
+    SDL_PathInfo info;
+    if (SDL_GetPathInfo(path.c_str(), &info)) {
+        std::ifstream f(path, std::ios::binary);
+        if (!f.read(own.data(), g_sram_size))
+            return false;
     }
-    if (s_testing)
-        left = 0;
-    return left == 1 && TerraMapsCurrent() <= 1;
+    std::memcpy(g_sram, own.data(), own.size());
+    return true;
+}
+
+/* On the title screen, before the list of saves is shown: whatever is started or loaded
+ * from there is the player's own game, in the player's own three saves. */
+void EndAtTitle()
+{
+    if (!ReadOwnSram()) {
+        snes_osd_push("Still in the test: your own save.srm cannot be read", 8000);
+        return;
+    }
+    TerraRunFlush();
+    Redirect(false);
+    TerraRunInit();
+    snes_rewind_shutdown();     /* it would lead back into the test */
+    snes_rewind_configure();
+    TerraEnemyTest(nullptr);
+    std::fprintf(stderr, "[terra] test %s: left by the title screen\n", s_current.c_str());
+    std::fflush(stderr);
+    snes_osd_push(("Test " + s_current + " is over, these are your own saves").c_str(), 6000);
+    s_current.clear();
 }
 
 void Paragraph(const char *head, const std::string &text)
@@ -255,11 +300,27 @@ void TestPlanBar(void)
 
 bool TestPlanPoll(void)
 {
-    static int last_map;
+    static bool looked;
+    if (!looked) {
+        SDL_PathInfo info;
+        looked = true;
+        s_waits = SDL_GetPathInfo(kWaits, &info) && SDL_GetPathInfo(kOwn, &info);
+    }
     const int map = TerraMapsCurrent();
-    if (s_testing && map == 1 && last_map > 1)
-        snes_osd_push(("Still in test " + s_current + ". Your own game: Back to my game, in the menu").c_str(), 6000);
-    last_map = map;
+    /* in a game: not the title, the save screen or the rooms of the opening */
+    const bool past = map > MAP_TITLE && map != MAP_SAVE_SCREEN && !(map >= 34 && map <= 37);
+    if (s_testing) {
+        s_been |= past;
+        if (TerraNewGameWaiting()) {
+            s_been = true;      /* a new game from the tests' saves: by the title instead */
+            RtlReset(1);
+        } else if (s_been && map == MAP_TITLE) {
+            s_been = false;     /* once, also if it fails */
+            EndAtTitle();
+        }
+    } else if (s_waits && past) {
+        SetWaits(false);        /* the player went on without it */
+    }
     static const char *back = std::getenv("TERRA_TEST_BACK");
     static int tested;
     if (back && s_testing && ++tested >= std::atoi(back)) {
@@ -290,6 +351,7 @@ bool TestPlanPoll(void)
             snes_osd_push("Your own game does not load. It is still in testplan/play/own.sav", 8000);
             return false;
         }
+        SetWaits(false);
         TerraEnemyTest(nullptr);
         s_current.clear();
         snes_osd_push("Back in your own game", 3000);
@@ -298,20 +360,27 @@ bool TestPlanPoll(void)
     const std::string id = s_load;
     s_load.clear();
     const Test *t = Find(id);
-    if (!s_testing && (!SDL_CreateDirectory(kPlayDir) || !RtlSaveSnapshot(kOwn))) {
+    /* From the title screen after another test own.sav is still the player's game. */
+    const bool keep = !s_testing && !s_waits;
+    if (keep && (!SDL_CreateDirectory(kPlayDir) || !RtlSaveSnapshot(kOwn))) {
         std::fprintf(stderr, "[terra] test %s: could not keep the own game\n", id.c_str());
         snes_osd_push("Could not put your own game aside, so the test was not loaded", 6000);
         return false;
     }
+    if (keep)
+        SetWaits(true);
     const bool ok = t && !t->state.empty() && Enter(true, ("testplan/" + t->state).c_str());
     std::fprintf(stderr, "[terra] test %s: %s\n", id.c_str(), ok ? "loaded" : "FAILED to load");
     std::fflush(stderr);
     if (!ok) {
+        if (keep)
+            SetWaits(false);
         snes_osd_push(("Test " + id + ": the save state does not load").c_str(), 5000);
         return false;
     }
     TerraEnemyTest(t->enemies.c_str());
     s_current = id;
+    s_been = false;
     RtlWriteSram();             /* the tests' battery save is this one's */
     snes_osd_push(("Test " + id + " loaded").c_str(), 3000);
     return true;
