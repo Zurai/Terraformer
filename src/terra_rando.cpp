@@ -43,8 +43,8 @@
  * hands out where no seed leads (kExtra).
  * With "shuffle_quest_items" some things join that only somebody's quest needs.
  * With "progressive_weapons" every weapon is the same item, "the next better
- * one" (terra_gear.h); three of them are as good as the RocSpear. The armor
- * likewise.
+ * one" (terra_gear.h), but for the RocSpear, which stays an item of its own: only
+ * that one opens the rocks of Grecliff. The armor likewise.
  * Without "shuffle_revivals" nobody knows what a place on the surface needs.
  * Then the portal and all continents are in Start or the Underworld, and for a
  * start on the overworld also in the few places that are proven (FillVoyage:
@@ -82,7 +82,7 @@ const int kExitMaps = 1110;
 
 const int kGems = 0x8000, kOurs = 0x4000;
 const int kPortal = 0x4010, kBox = 0x4011, kShip = 0x4012, kPlane = 0x4013, kMagirock = 0x4020, kCrySpear = 0x81;
-const int kAnyWeapon = 0x4021, kAnyArmor = 0x4022, kToRocSpear = 3;    /* so many of them */
+const int kAnyWeapon = 0x4021, kAnyArmor = 0x4022;
 const int kRevival = 0x4030, kLeaves = 0x7C, kDewdrop = 0x3F, kClaws = 0x7D, kSnowgrass = 0x33;
 const int kHolySeal = 0x35, kProtectBell = 0x36, kDogWhistle = 0x43, kTowerKey = 0x3E;
 const int kRing = 0x4A, kAirHerb = 0x7E, kAnchor = 0x49, kSewerKey = 0x4B;
@@ -1894,11 +1894,11 @@ bool Small(int item)
     return item == kFillers[0] || item == kCure || ((item & kGems) && (item & ~kGems) <= kSmallMoney);
 }
 
-/* What a weapon or an armor is in this seed. The first weapon and the cape are
- * things of their own. */
+/* What a weapon or an armor is in this seed. The first weapon, the RocSpear and
+ * the cape are things of their own. */
 int Gear(const TerraRandoSettings &s, int item)
 {
-    if (s.progressive_weapons && item >= 0x80 && item < 0xA0 && item != kCrySpear)
+    if (s.progressive_weapons && item >= 0x80 && item < 0xA0 && item != kCrySpear && item != kRocSpear)
         return kAnyWeapon;
     if (s.progressive_armor && item >= 0xA0 && item < 0xC0 && item != kCape)
         return kAnyArmor;
@@ -2099,7 +2099,6 @@ struct Bag {
     Need have = 0;
     unsigned up = 0;
     bool ship = false, portal = false, box = false, spear = false;
-    int weapons = 0;
     bool airfields_wait = false;    /* "airfields_need_plans" */
     void Add(int item)
     {
@@ -2110,9 +2109,6 @@ struct Bag {
         portal |= item == kPortal;
         box |= item == kBox;
         spear |= item == kCrySpear;
-        weapons += item == kAnyWeapon;
-        if (weapons >= kToRocSpear)
-            have |= NEED_ROCSPEAR;
     }
     Way Moves() const
     {
@@ -2210,7 +2206,7 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
             left.push_back(item);
     if (su.settings.shuffle_key_items)
         for (const auto &k : kKeyItem)
-            left.insert(left.end(), Gear(su.settings, k.item) == k.item ? 1 : kToRocSpear, Gear(su.settings, k.item));
+            left.push_back(k.item);
     if (su.settings.starstones)
         left.insert(left.end(), std::size(kStar), kStarstone);
     const std::vector<int> bombs = Bombs(su.settings);
@@ -2280,7 +2276,6 @@ bool FillWorld(std::vector<Place> *places, std::vector<int> *pool, const Setup &
  * place; -1: all are needed. */
 int Spare(const std::vector<int> &pool, Rng *rng)
 {
-    const bool weapons = std::count(pool.begin(), pool.end(), kAnyWeapon) > kToRocSpear;
     auto rank = [&](int item) {
         if (item & kGems)
             return item & ~kGems;           /* small money first */
@@ -2291,7 +2286,7 @@ int Spare(const std::vector<int> &pool, Rng *rng)
             return most + 2;
         if (item >= 0x14 && item <= 0x1A)   /* potions */
             return most + 3;
-        if (item == kAnyArmor || (item == kAnyWeapon && weapons) ||
+        if (item == kAnyArmor || item == kAnyWeapon ||
             (item >= 0x80 && item < 0xC0 && item != kCrySpear && item != kRocSpear && item != kCape))
             return most + 4;
         return INT_MAX;
@@ -2477,7 +2472,7 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
     if (su.settings.starstones)
         out += Format("stars %d\n", su.settings.starstones);
     if (su.settings.strong_weapons)
-        out += "rocks strong\n";
+        out += "rocks all\n";
     if (su.settings.skip_dryvale)
         out += "skip dryvale\n";
     if (su.settings.time_bombs)
@@ -2567,8 +2562,7 @@ std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const
                                       kRevival | 4, kRevival | 5};
         if (su.settings.shuffle_key_items)
             for (const auto &k : kKeyItem)
-                if (Gear(su.settings, k.item) == k.item)
-                    important.push_back(k.item);
+                important.push_back(k.item);
         for (int item : TownItems(su.settings))
             important.push_back(item);
         for (int item : important) {
@@ -2644,7 +2638,7 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
         if (std::none_of(places.begin(), places.end(), [&](const Place &p) { return p.item == item; }))
             s_found.insert(item);
     tower5 = false;
-    int rocks = 0, weapons = 0;
+    int rocks = 0;
     for (bool more = true; more;) {
         more = false;
         /* Not all from the start: what is behind them may pay for a ware. */
@@ -2682,12 +2676,9 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
         for (const Place *p : found) {
             left.erase({kKindLetter[p->kind], p->key});
             s_found.insert(p->item);
-            weapons += p->item == kAnyWeapon;
             tower5 |= p->kind == kTower && p->key == 5;
             more = true;
         }
-        if (weapons >= kToRocSpear)
-            s_found.insert(kRocSpear);
     }
     const std::vector<int> town = TownItems(su.settings);
     for (const auto &l : left) {
@@ -2873,7 +2864,7 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
         s->airfields_need_plans = false;
     if (s->towns_fully_grown)
         s->loire_needs_vote = false;
-    if (s->progressive_weapons)         /* it may skip the RocSpear */
+    if (s->progressive_weapons)         /* the RocSpear is soon too weak to be wielded */
         s->strong_weapons = true;
     if (s->shuffle_world) {
         s->skip_scenes = true;      /* the box may be in the elder's room */

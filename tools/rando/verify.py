@@ -37,7 +37,8 @@ in the game.
 With "shuffle_key_items" two places of the Underworld want something, too: the
 orb at the top of tower 5 the ElleCape, and Elle the Crystal Thread.
 With "shuffle_quest_items" five things join that only somebody's quest needs.
-With "progressive_weapons" the third weapon found is as good as the RocSpear.
+With "progressive_weapons" the RocSpear stays an item of its own, and only that one
+opens the rocks of Grecliff.
 With "excluded_checks" those places hold a small filler; what has no place then
 is the least useful there is (RANKS), and never anything that counts.
 
@@ -351,7 +352,7 @@ def area(m, stars=True):
 
 def gear(settings, item):
     """What it is in a seed with progressive weapons or armor."""
-    if settings["progressive_weapons"] == "yes" and item in range(0x80, 0xA0) and item != CRYSPEAR:
+    if settings["progressive_weapons"] == "yes" and item in range(0x80, 0xA0) and item not in (CRYSPEAR, ROCSPEAR):
         return ANY_WEAPON
     if settings["progressive_armor"] == "yes" and item in range(0xA0, 0xC0) and item != CAPE:
         return ANY_ARMOR
@@ -579,7 +580,8 @@ def read(text, all_starts):
         elif word == "scale":
             scale = SCALES[int(v[0])]
         elif word == "rocks":
-            rocks_strong = v == ["strong"]
+            assert v == ["all"], "rocks"
+            rocks_strong = True
         elif word == "town":
             towns = v[0]
         elif word == "world":
@@ -827,7 +829,7 @@ def spheres(overworld, result, seed, far):
     """Collect everything in reach, round by round. -> list of rounds;
     places never reached are missing."""
     have, left, rounds = {*seed.have, *seed.up}, dict(result), []
-    weapons = rocks = 0
+    rocks = 0
     while left:
         can = in_reach(overworld, seed, far, have)
         now = [p for p in left if can(p)]
@@ -844,10 +846,7 @@ def spheres(overworld, result, seed, far):
             break
         rounds.append(now)
         for p in now:
-            weapons += left[p] == ANY_WEAPON
             have.add(left.pop(p))
-        if weapons >= 3:
-            have.add(ROCSPEAR)
     return rounds
 
 

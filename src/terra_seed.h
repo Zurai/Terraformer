@@ -48,8 +48,10 @@
  *   stars <n>               the goal: so many Starstones open the airship
  *                           (terra_star.h)
  *
- *   rocks strong            what is better than the RocSpear breaks its rocks, too
- *                           (terra_gear.h)
+ *   rocks all               once Ark has the RocSpear, every weapon breaks its rocks, and
+ *                           a progressive weapon never is the RocSpear (terra_gear.h)
+ *   rocks strong            older seeds: what is better than the RocSpear breaks them, too,
+ *                           with or without it; it is one of the progressive ones
  *
  *   bombs <mode>            the Time Bombs for the airship are items of the seed:
  *                           1 all seven in one place, 2 each on its own
@@ -148,7 +150,8 @@ int TerraSeedTowns(void);
 int TerraSeedWorld(void);
 bool TerraSeedSkipDryvale(void);
 bool TerraSeedAirfieldsWait(void);
-bool TerraSeedStrongRocks(void);
+enum { TERRA_ROCKS_VANILLA, TERRA_ROCKS_STRONG, TERRA_ROCKS_ALL };
+int TerraSeedRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives
  * (its address, 0 past the end). */
 int TerraSeedPlaceCount(void);      /* without the excluded ones */

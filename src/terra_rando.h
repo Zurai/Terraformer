@@ -40,7 +40,7 @@ typedef struct TerraRandoSettings {
     bool shuffle_key_items; /* kKeyItem: Giant Leaves, Holy Seal, ... */
     bool shuffle_quest_items;   /* Mushroom, Red Scarf, Portrait: for their quests */
     bool progressive_weapons, progressive_armor;    /* each is the next better one (terra_gear.h) */
-    bool strong_weapons;    /* what is better than the RocSpear breaks its rocks, too */
+    bool strong_weapons;    /* once Ark has the RocSpear, every weapon breaks its rocks */
     int starstones;         /* 0-5: so many open the airship (terra_star.h); 0: no goal */
     bool skip_dryvale;      /* having them is enough, nobody holds them up */
     int time_bombs;         /* TERRA_BOMBS_...: the seven for the airship are items */
