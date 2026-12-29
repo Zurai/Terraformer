@@ -92,6 +92,9 @@ int main(int argc, char **argv)
                 in >> word;
                 now.open_towers |= word == "towers";
                 now.airfields_wait |= word == "airfields";
+            } else if (word == "dock") {
+                in >> a >> b;
+                now.jetty |= a == 216 && b == 60;
             } else if (word == "portal") {
                 in >> a >> b;
                 now.portal = b << 8 | a;

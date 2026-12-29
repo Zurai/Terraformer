@@ -743,6 +743,10 @@ void NewGamePage()
                      "are items, too. The airplane starts and lands at an airfield with A,\n"
                      "L goes down, R up.");
     ImGui::BeginDisabled(!r->shuffle_revivals);
+    changed |= Check("Jetty in Greenland", &r->greenland_jetty,
+                     "The ship can land on the southwest coast of Greenland, it takes nothing else.\n"
+                     "Off: no jetty, as in the vanilla game. The gull in South America flies there\n"
+                     "once the birds and the wind are back.");
     changed |= Check("Key items", &r->shuffle_key_items,
                      "Giant Leaves, Ra Dewdrop, RocSpear, Sharp Claws, Snowgrass Leaf, Holy Seal,\n"
                      "Protect Bell, Dog Whistle, Tower Key, the four jewels of Sylvain Castle,\n"
@@ -2301,7 +2305,7 @@ const struct { const char *name, *label; } kCodeLabel[] = {
     {"portal_near_start", "Portal near the start"}, {"start_continents", "Continents"}, {"start_gems", "Gems"},
     {"open_towers", "All towers open"}, {"skip_scenes", "Skip scenes"}, {"scale_enemies", "Strength of enemies"},
     {"starstones", "Starstones"}, {"time_bombs", "Time Bombs"}, {"skip_dryvale", "Skip holding them up in Dryvale"},
-    {"shuffle_world", "Towers, continents, portal and box"},
+    {"shuffle_world", "Towers, continents, portal and box"}, {"greenland_jetty", "Jetty in Greenland"},
     {"shuffle_revivals", "Plants, birds, wind, animals and humans"}, {"shuffle_key_items", "Key items"},
     {"shuffle_quest_items", "Quest items"}, {"shuffle_gifts", "Gifts"}, {"shuffle_magirocks", "Magirocks"},
     {"progressive_weapons", "Progressive weapons"}, {"progressive_armor", "Progressive armor"},

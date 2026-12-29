@@ -193,6 +193,8 @@ typedef struct TerraDock {
 #define TERRA_MAX_DOCKS 40
 int TerraSeedDockCount(void);
 const TerraDock *TerraSeedDocks(void);
+/* One of them is Greenland's, wherever older seeds have it. */
+bool TerraSeedGreenlandJetty(void);
 
 typedef struct TerraWare {
     uint32_t addr;

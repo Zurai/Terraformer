@@ -618,13 +618,19 @@ def read(text, all_starts):
                 dict(gates), stars, bombs, prices, towns, {(kinds[k], n) for k, n in excluded}, gone, rings_free)
 
 
+def docks_of(overworld, seed):
+    """All jetties there are with these settings."""
+    ours = set(Wo.NEW_DOCKS)
+    return overworld.docks | (ours if seed.settings["greenland_jetty"] == "yes" else ours - {Wo.GREENLAND})
+
+
 def voyage(overworld, seed):
     """The cave stays in South America and Ark has to get there."""
     if not seed.start or seed.start.out_map != S.OVERWORLD or seed.settings["portal_near_start"] == "yes":
         return False
     at = seed.start.out_x // 16, seed.start.out_y // 16
     mu = {(*at, False)} if on_mu(seed) else set()
-    coast = CAVE_DOOR in overworld.travel(at, {0, 2, seed.start.region}, overworld.docks | set(Wo.NEW_DOCKS) | mu)
+    coast = CAVE_DOOR in overworld.travel(at, {0, 2, seed.start.region}, docks_of(overworld, seed) | mu)
     # Inland: some starts are good enough until the humans open the passes.
     return coast or bool(seed.gates) and seed.portal is None
 
@@ -726,11 +732,13 @@ def travel(overworld, seed, at, have):
     there = frozenset({0} | {c & 7 for c in CONTINENTS if c in have})
     plane = PLANE in have and ("airfields" not in seed.skip or PLANS in have)
     bridge = HUMANS in have and LOGS <= have
-    key = at, there, SHIP in have, HUMANS in have, plane, bridge, PLANTS in have
+    gull = {BIRDS, WIND} <= have
+    key = at, there, SHIP in have, HUMANS in have, plane, bridge, PLANTS in have, gull, frozenset(seed.docks)
     if key not in REACHED:
         dry = overworld.continent[at[1] * 256 + at[0]] in there
         docks = (seed.docks | ({(*at, False)} if at == mu_sea(seed) else set())) if SHIP in have else set()
-        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, plane, bridge, PLANTS in have) if dry else set()
+        REACHED[key] = overworld.travel(at, there, docks, HUMANS in have, plane, bridge, PLANTS in have,
+                                        gull) if dry else set()
     return REACHED[key]
 
 
@@ -779,7 +787,7 @@ def in_reach(overworld, seed, far, have):
         if not far:
             return lambda p: here(p) or needs(p.region, above) <= have and \
                 (p.region != UNDERWORLD or p.need is None or p.need <= have)
-        seen = travel(overworld, seed, at, have - {HUMANS, PLANE, PLANTS})
+        seen = travel(overworld, seed, at, have - {HUMANS, PLANE, PLANTS, BIRDS})
         below = CAVE_DOOR in seen
         return lambda p: here(p) or (below and needs(p.region, above) <= have and
                                      (p.region != UNDERWORLD or p.need is None or p.need <= have)) or \
@@ -950,7 +958,7 @@ def verify(rom, overworld, all_starts, all_places, seed):
         assert seed.portal == (None if far else overworld.portal_tile(*at)), f"portal at {seed.portal}"
     else:
         assert seed.portal is None, "portal moved"
-    assert seed.docks == (overworld.docks | set(Wo.NEW_DOCKS) if far or alive else set()), "docks"
+    assert seed.docks == (docks_of(overworld, seed) if far or alive else set()), "docks"
     return result
 
 

@@ -39,6 +39,9 @@ NO_ICEBERG = (215, 61)
 BANK_EAST, BANK_WEST = (195, 107), (191, 107)
 # Guiana, by vine and ledges between South and North America: in front of it.
 GUIANA_EAST, GUIANA_WEST = (205, 132), (202, 132)
+GREENLAND = (216, 60, False)     # with "greenland_jetty" only
+# The gulls between South America and Greenland: where Ark comes out (maps 1046, 1048).
+GULL_SOUTH, GULL_GREENLAND = (209, 166), (225, 43)
 TOWER_SEA = (253, 159)      # the ship sails right into the Mermaid Tower, from the south
 
 
@@ -127,11 +130,12 @@ class Overworld:
                     queue.append(n)
         return seen
 
-    def travel(self, start, present, docks, humans=False, plane=False, bridge=False, vine=False):
+    def travel(self, start, present, docks, humans=False, plane=False, bridge=False, vine=False, gull=False):
         """Tiles Ark gets to; present: continents that are there; docks: the
         jetties, empty without the ship; humans: the passes are open; plane:
         he flies from one airfield to another; bridge: it stands at Colorado
-        once he has been on its east bank; vine: it grows in Guiana."""
+        once he has been on its east bank; vine: it grows in Guiana;
+        gull: it flies between South America and Greenland."""
         runways = self.runways if plane else set()
         land = {(x, y) for x, y, _ in docks}
 
@@ -146,7 +150,8 @@ class Overworld:
                 seen.add(TOWER_SEA)
             for n in near | (land if (x, y) in land else set()) | (runways if (x, y) in runways else set()) | \
                     ({BANK_WEST} if bridge and (x, y) == BANK_EAST else set()) | \
-                    ({GUIANA_EAST, GUIANA_WEST} if vine and (x, y) in (GUIANA_EAST, GUIANA_WEST) else set()):
+                    ({GUIANA_EAST, GUIANA_WEST} if vine and (x, y) in (GUIANA_EAST, GUIANA_WEST) else set()) | \
+                    ({GULL_SOUTH, GULL_GREENLAND} if gull and (x, y) in (GULL_SOUTH, GULL_GREENLAND) else set()):
                 n = (n[0] % 256, n[1])
                 if n not in seen and 0 <= n[1] < 256 and dry(*n) and n not in self.doors and \
                         (n in land or n in runways or self.walkable(*n) or humans and n in self.passes):

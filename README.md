@@ -85,6 +85,7 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 
 - **Seeds are made in the game**, with a spoiler log (*Randomizer > This game*)
 - **Shuffled**: chests, tower rewards, Magirock crystals, NPC gifts, shops
+- **Jetty in Greenland** (optional): the ship lands there; else the gull flies to it with birds and wind
 - **The world as items**: the continents, Mu and Polynesia rise from the sea
   when found; the portal between Underworld and surface, the box (the game's menu), the ship and
   the airplane have to be found

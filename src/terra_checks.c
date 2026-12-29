@@ -286,7 +286,8 @@ void TerraChecksUpdate(void)
     int x, y;
     bool labtower;
     TerraRandoNow now = {Has, Flag, -1, -1, TerraSeedSkipTowers(), TerraSeedStars() > 0,
-                         TerraSeedTowns(), Shuffled, false, Gate, TerraSeedAirfieldsWait()};
+                         TerraSeedTowns(), Shuffled, false, Gate, TerraSeedAirfieldsWait(),
+                         TerraSeedGreenlandJetty()};
     if (start && start->out_map == 2)
         now.start = (start->out_y / 16) << 8 | (start->out_x / 16);
     if (TerraSeedPortal(&x, &y))
