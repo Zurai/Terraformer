@@ -9,6 +9,7 @@
 #include "terra_maps.h"
 #include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_story.h"
 #include "types.h"
 
 #define FLAG_YOMI     0x19C
@@ -79,7 +80,7 @@ static const uint8 kYomiOurs[5] = {0xEA, 0xEA, 0xEA, 0xEA, 0xEA};
 typedef struct Cut {
     uint32 at;
     uint8 len;
-    uint8 vanilla[12], ours[12];
+    uint8 vanilla[28], ours[28];
 } Cut;
 static const Cut kCut[] = {
     /* Dragoon Castle, the trap in the dungeon: once Ark is caught ($29F) Fyda
@@ -139,6 +140,24 @@ static const Cut kCut[] = {
     {0x8CE08E, 6, {0x02, 0x1B, 0xE9, 0xE0, 0x02, 0x1F}, {0x4C, 0xA7, 0xE0, 0xEA, 0xEA, 0xEA}},
     {0x8BA1A6, 6, {0x02, 0x1B, 0x79, 0xA4, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
     {0x8BA1DE, 2, {0x02, 0x33}, {0xEA, 0xEA}},
+    /* ... and the bed is free at once, not only after the talk with Meilin and her mother ($053). */
+    {0x89BF0C, 4, {0x02, 0x48, 0x53, 0x00}, {0xEA, 0xEA, 0xEA, 0xEA}},
+    /* Louran, the night in the inn: Ark is awake at once, no walking corpses, no Yomi. */
+    {0x938496, 7, {0x02, 0x48, 0x32, 0x81, 0x02, 0x07, 0x32}, {0x02, 0x07, 0x32, 0x81, 0x02, 0xA7, 0x6B}},
+    /* Eklemata, the cave under the avalanche: Ark gets up, and the goat has said it all
+     * ($297: the avalanche lies outside; $16C, $29C, $16D: its later scenes). */
+    {0x90E651, 24, {0x02, 0xDF, 0xA2, 0xE7, 0x90, 0x02, 0xC1, 0x78, 0x00, 0x02, 0x1B, 0xAA, 0xE7, 0x02, 0x1F, 0x02, 0xDF, 0xA0, 0xF8, 0x90, 0x02, 0xC1, 0x0F, 0x00},
+     {0x02, 0x07, 0x97, 0x82, 0x02, 0x07, 0x6C, 0x81, 0x02, 0x07, 0x9C, 0x82, 0x02, 0x07, 0x6D, 0x81, 0x02, 0xCB, 0x01, 0xC1, 0x87, 0x84, 0x80, 0x20}},
+    {0x90E689, 3, {0x07, 0x97, 0x82}, {0x02, 0xA7, 0x6B}},
+    /* Suncoast, the rancher: no question, no speech, just what he gives. */
+    {0x8CF8F7, 12, {0x02, 0x1B, 0xE0, 0xFB, 0x02, 0x1F, 0x02, 0x1A, 0x02, 0x18, 0xF9, 0x6B},
+     {0x4C, 0x25, 0xF9, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    {0x8CF92B, 6, {0x02, 0x1B, 0x57, 0xF9, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    /* The window that his speech had opened. */
+    {0x8CF93C, 1, {0xE6}, {0xE4}},
+    {0x8CF9E4, 3, {0xD5, 0xD4, 0xC0}, {0xC4, 0x01, 0xDA}},
+    /* ... the mayor: one box (MAYOR), and he has the Airfield Plans. */
+    {0x8CF0F6, 5, {0x02, 0x1A, 0x02, 0x0A, 0xF1}, {0x4C, 0x1D, 0xF1, 0xEA, 0xEA}},
     /* The pause after a boss, which seven scenes call: two seconds, till Ark is done
      * with what he does, one second, and up to ten more for a button. The explosion
      * keeps a second, and Ark still finishes his move. */
@@ -228,6 +247,25 @@ static void Fanfare(bool on)
         memcpy(RomPtr(kFanfare[i].at), on ? kFanfare[i].ours : kFanfare[i].vanilla, kFanfare[i].len);
 }
 
+/* What the mayor of Suncoast says as he gets the plans, in place of a longer text. */
+#define MAYOR 0x8CF2B4u
+static void Mayor(bool on)
+{
+    static uint8 was[128];
+    static bool in;
+    uint8 text[sizeof was];
+    if (in)
+        memcpy(RomPtr(MAYOR), was, sizeof was);
+    in = false;
+    const int len = TerraStoryEncode("{C4 01 DA}Airfield Plans?/Thank you!|The stone up there/is yours once the/town has grown.",
+                                     text, (int)sizeof text);
+    if (!on || len < 1 || len > (int)sizeof text)
+        return;
+    memcpy(was, RomPtr(MAYOR), sizeof was);
+    memcpy(RomPtr(MAYOR), text, (size_t)len);
+    in = true;
+}
+
 static void Cuts(bool on)
 {
     for (unsigned i = 0; i < sizeof kCut / sizeof kCut[0]; i++) {
@@ -240,6 +278,7 @@ static void Cuts(bool on)
     }
     for (unsigned i = 0; i < sizeof kCut / sizeof kCut[0]; i++)
         memcpy(RomPtr(kCut[i].at), on ? kCut[i].ours : kCut[i].vanilla, kCut[i].len);
+    Mayor(on);
 }
 
 void TerraSkipInit(void)

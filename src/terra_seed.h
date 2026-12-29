@@ -150,6 +150,9 @@ int TerraSeedTowns(void);
 int TerraSeedWorld(void);
 bool TerraSeedSkipDryvale(void);
 bool TerraSeedAirfieldsWait(void);
+/* Eklemata: no avalanche without the Sharp Claws, terra_cliff.c. Seeds from before may have
+ * them behind it. */
+bool TerraSeedAvalancheWaits(void);
 enum { TERRA_ROCKS_VANILLA, TERRA_ROCKS_STRONG, TERRA_ROCKS_ALL };
 int TerraSeedRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives

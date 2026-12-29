@@ -130,6 +130,21 @@ void TerraBoxTowerPicture(int item)
     RomPtr(HOLD_CODE)[HOLD_ITEM + 1] = (uint8)(item >> 8);
 }
 
+void TerraBoxHoldCode(int item, unsigned char out[TERRA_BOX_HOLD_SIZE])
+{
+    /* The towers may have put their picture there already: it stays, ours is in A. */
+    const uint32 at = HOLD_CODE + HOLD_ITEM + 2;
+    if (memcmp(RomPtr(HOLD_CODE), kHold, HOLD_ITEM) != 0)
+        memcpy(RomPtr(HOLD_CODE), kHold, sizeof kHold);
+    memcpy(out, kHold, HOLD_ITEM);
+    out[HOLD_ITEM] = (uint8)item;
+    out[HOLD_ITEM + 1] = (uint8)(item >> 8);
+    out[HOLD_ITEM + 2] = 0x22;
+    out[HOLD_ITEM + 3] = (uint8)at;
+    out[HOLD_ITEM + 4] = (uint8)(at >> 8);
+    out[HOLD_ITEM + 5] = (uint8)(at >> 16);
+}
+
 void TerraBoxTowerCode(int tower, const unsigned char *jump, unsigned char *out_jml)
 {
     const uint32 at = TOWER_CODE + TOWER_SIZE * (uint32)(tower - 1);
@@ -177,8 +192,24 @@ int TerraBoxFreeFrames(void)
     return s_free;
 }
 
+/* A state saved while a box was open runs on in SAY_CODE, but what stood there was not
+ * saved. Until the first message, a harmless one is there, and Ark goes back to standing. */
+static void Prepare(void)
+{
+    static const uint8 kCode[11] = {0x02, 0x1B, (uint8)SAY_TEXT, (uint8)(SAY_TEXT >> 8), 0x02, 0x1F,
+                                    0x02, 0x06, 0xE3, 0xB7, 0x84};
+    static bool ready;
+    if (ready)
+        return;
+    ready = true;
+    memset(RomPtr(SAY_TEXT), 0xD3, SAY_ROOM);       /* the end of a text */
+    Write("Welcome back!", SAY_TEXT, SAY_ROOM);
+    memcpy(RomPtr(SAY_CODE), kCode, sizeof kCode);
+}
+
 void TerraBoxPoll(void)
 {
+    Prepare();
     const int map = TerraMapsCurrent();
     /* Dev switch TERRA_SAY="text": says it on every map that can show it. */
     static int said = -1;

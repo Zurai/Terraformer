@@ -107,6 +107,7 @@ KEY_GIFTS = {0xD7C2DD: (DEWDROP, 318, "Ra Tree - spring"), 0xD0A844: (CLAWS, 325
              0xD1A4CE: (OPAL, 481, "Sylvain Castle - fireplace"),
              0xD1A5F1: (TOPAZ, 471, "Sylvain Castle - serpent")}
 ELLE, COLUMBUS = 0xC8C9C8, 0xD7F136   # the second one is made by src/terra_quest.c
+GRAVE = 0xD8F12B    # made by src/terra_grave.c, 500 Gems in the game
 # Up to the nest the rocks of map 340 are in the way (map 329 is in two halves,
 # and the cave joins them); what else is on that map is above a wall to climb. The jewels: below the acid that the statue in the east tower
 # drains; up behind the east door.
@@ -146,16 +147,17 @@ SAFE_GIFTS = {
 # Entrances of the overworld that stay shut until this is revived: map behind.
 GATES = {PLANTS: {350, 418, 73}, BIRDS: {149, *range(1045, 1050)}, ANIMALS: {370, 530, 73},
          HUMANS: {113, 115, 136, 140, 144, 156, 190, 843, 910, 937, 938, 939, 942, 956, 968, 1004,
-                  1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293, 470}}
+                  1036, 1098, 1102, 97, 420, 519, 539, 540, 984, 293, 470, 1054}}
 # People, but no gate: no start by chance there without the humans.
-PEOPLE = {120, 118, 121, 1054, 1096}
+PEOPLE = {120, 118, 121, 1096}
 # Areas without story on the way: maps -> entrance, what Ark needs inside.
 AREAS = [
     ([318, 319], 70, {LEAVES}), (range(300, 321), 70, set()),
     ([72], 72, {LEAVES, DEWDROP, ANIMALS}),
     ([335, 343], 327, set()), ([328], 327, {ROCSPEAR}), ([329], 327, set()), ([340, 341], 327, {ROCSPEAR}), (range(325, 348), 327, {CLAWS}),
     ([352], 350, set()), ([356], 350, {CLAWS}), (range(350, 369), 350, {CLAWS, LEAVES}),
-    ([370, 383, 386], 370, set()), ([373, 374, 377, 379, 381], 370, {SNOWGRASS}),
+    ([370, 383, 386], 370, set()), ([373, 374, 379], 370, {SNOWGRASS}),
+    ([377, 381], 370, {SNOWGRASS, CLAWS}),      # behind the avalanche
     ([709], 709, {LEAVES}), ([732], 732, {LEAVES}),
     ([424, 460, 461, 462, 464, 466], 420, {SEAL}), (range(421, 456), 420, set()), ([108], 420, set()),
     ([174, 185], 156, set()), ([404], 418, set()), (range(406, 417), 418, {BELL}),
@@ -171,7 +173,7 @@ AREAS = [
     ([GUMIN], GUMIN, set()), ([120], 843, LOGS),     # the two creatures; the man at the bridge, on Freedom's bank
     ([717], 730, {MU}),         # the ship gets to its jetty from there
     ([150], 149, set()), ([731], 730, set()), ([948], 942, set()), ([1053], 937, set()),
-    ([1051], 938, set()), ([959], 956, set()), ([968], 968, set()), ([1016], 1004, set()),
+    ([1051], 938, set()), ([959], 956, set()), ([968], 968, set()), ([1016, 1029], 1004, set()),
     ([1044], 1036, set()),
     *(([m], m, set()) for m in (149, 293, 634, 701, 702, 703, 707, 708, 713, 714, 716, 719, 723, 725,
                                 726, 727, 736, 910)),
@@ -184,7 +186,7 @@ GIFT_NEEDS = {0xCFA6E8: (539, {RING, LEAVES, HERB, ANCHOR}), 0xCC806F: (540, set
               0xD68324: (70, {DEWDROP, PLANTS})}
 # The five deeds: entrance, needs. The wind room is reached from Sanctuar.
 DEEDS = {1: (70, {DEWDROP}), 2: (327, {CLAWS}), 3: (76, {BIRDS}),
-         4: (350, {CLAWS, LEAVES}), 5: (370, {SNOWGRASS})}
+         4: (350, {CLAWS, LEAVES}), 5: (370, {SNOWGRASS, CLAWS})}
 
 # Shops by the first address of their list -> entrance (None: Crysta), needs.
 # The others only stand in a town that has grown, or late in the story.
@@ -211,7 +213,7 @@ GROWN = {
 }
 # Freedom's first shop has the same list as those of Litz and the old Nirlake.
 ALSO = {0xD19C: (910, 942)}
-GROWN_ROCKS = {0x4E: (843, {"Freedom"}), 0x4F: (910, {"Litz"}), 0x60: (910, {"Litz"}), 0x4B: (942, {"new Nirlake"}),
+GROWN_ROCKS = {0x4E: (843, {"Freedom"}), 0x4F: (910, {"Litz"}), 0x60: (910, {"Litz"}), 0x4B: (942, {"new Nirlake"}), 0x56: (1004, {"Suncoast"}),
                0x63: (76, {BIRDS, "bird"})}
 BELLS_ROCK = 0x54
 # Who hands out something, and what for: site or number -> item, entrance, needs.
@@ -513,6 +515,10 @@ def places(rom, settings):
             if door:
                 need = frozenset(need | {i for i, shut in GATES.items() if door in shut})
             out.append(Place("gift", site, SURFACE, f"Gift {decode_name(rom, item)}", item, door, need))
+    if settings["shuffle_gifts"] == "yes":
+        o = 0x89C987 & 0x3FFFFF     # who took his money along, and what is found then
+        assert tuple(rom.d[o:o + 4]) == (0x02, 0x48, 0x2C, 0x02) and rom.d[0x9C99A + 1] == 0x1B, "grave"
+        out.append(Place("gift", GRAVE, SURFACE, "Louran - grave", 0x11, *(area(424) if alive else (None, None))))
     if settings["shuffle_magirocks"] == "yes":
         for n, spots in rocks(rom).items():
             if n in GHOST_ROCKS or n in GROWN_ROCKS and not grown:

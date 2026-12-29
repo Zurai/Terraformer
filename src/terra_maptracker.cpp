@@ -789,7 +789,10 @@ void Follow(bool playing)
         was = was_floor = -1;
         return;
     }
-    const float x = (g_ram[0x966] | g_ram[0x967] << 8) / 16.0f, y = (g_ram[0x968] | g_ram[0x969] << 8) / 16.0f;
+    const bool world_map = map == 2 || map == 3 || map == 5;
+    /* Round the world the pixels count on beyond its 256 tiles. */
+    const int round = world_map ? 0xFFF : 0xFFFF;
+    const float x = ((g_ram[0x966] | g_ram[0x967] << 8) & round) / 16.0f, y = ((g_ram[0x968] | g_ram[0x969] << 8) & round) / 16.0f;
     const int floor = s_area < 0 ? -1 : FloorOf(s_areas[s_area], map);
     if (floor >= 0) {
         if (floor != was_floor && was_floor >= 0 && g_tracker.map_follow && floor != s_floor) {
@@ -807,7 +810,6 @@ void Follow(bool playing)
     /* Only when he gets somewhere else: what was opened by hand stays till then. */
     static std::string was_in;
     static struct { int world; float x, y; } outside = {-1, 0.0f, 0.0f};
-    const bool world_map = map == 2 || map == 3 || map == 5;
     if (world_map)
         outside = {map == 3 ? BELOW : ABOVE, x, y};
     if (world_map || map >= 10) {

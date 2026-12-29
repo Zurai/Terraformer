@@ -138,6 +138,9 @@ const struct { int site, item; } kSafeGifts[] = {
     {kHornPin, 0x0E}, {kGrassPin, 0x0B}, {kWindPin, 0x0C},
 };
 
+/* The rich man's grave in Louran (terra_grave.c), 500 Gems in the game: a COP 54 of ours. */
+const int kGrave = 0xD8F12B;
+
 /* The two chests terra_story.c adds in map 33, with what the scene they
  * replace gives. */
 const int kSealedRoom = 33;
@@ -206,6 +209,7 @@ const std::map<int, Need> kGate = {
     {1036, NEED_HUMANS}, {1098, NEED_HUMANS}, {1102, NEED_HUMANS},  /* Mosque, Rich's, tent */
     {97, NEED_HUMANS}, {420, NEED_HUMANS}, {519, NEED_HUMANS},      /* Louran by day, by night, as sand */
     {470, NEED_HUMANS},                         /* Sylvain Castle: new seeds only, the seed file names it */
+    {1054, NEED_HUMANS},                        /* Dragoon Castle: as well */
 };
 
 const int kGrecliff = 327, kEklemata = 370, kCastle = 156, kNorfest = 418, kSylvain = 470;
@@ -308,8 +312,9 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'e', 4, 350, NEED_CLAWS | NEED_LEAVES},
     {'c', 0x0AE, 370, 0}, {'c', 0x0B0, 370, 0}, {'g', kSnowgrassSite, 370, 0},
     {'c', 0x0A9, 370, NEED_SNOWGRASS}, {'c', 0x0AA, 370, NEED_SNOWGRASS},
-    {'c', 0x0AB, 370, NEED_SNOWGRASS}, {'c', 0x0AD, 370, NEED_SNOWGRASS},
-    {'e', 5, 370, NEED_SNOWGRASS},
+    /* Behind the avalanche: from the cave under it only claws lead out (terra_cliff.c). */
+    {'c', 0x0AB, 370, NEED_SNOWGRASS | NEED_CLAWS}, {'c', 0x0AD, 370, NEED_SNOWGRASS | NEED_CLAWS},
+    {'e', 5, 370, NEED_SNOWGRASS | NEED_CLAWS},
     {'r', 0x049, kLouran, 0},           /* by day */
     {'c', 0x08F, kLouran, 0},           /* Meilin's room */
     {'c', 0x090, kLouran, 0}, {'c', 0x091, kLouran, 0}, {'c', 0x092, kLouran, 0},
@@ -318,7 +323,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'c', 0x0BE, kLouran, NEED_SEAL}, {'c', 0x0BF, kLouran, NEED_SEAL},
     {'c', 0x0FB, kLouran, NEED_SEAL}, {'r', 0x01F, kLouran, NEED_SEAL},
     {'r', 0x022, kLouran, NEED_SEAL}, {'r', 0x023, kLouran, NEED_SEAL},
-    {'r', 0x024, kLouran, NEED_SEAL},
+    {'r', 0x024, kLouran, NEED_SEAL}, {'g', kGrave, kLouran, NEED_SEAL},
     {'c', 0x00B, kCastle, 0}, {'r', 0x059, kCastle, 0}, {'r', 0x05A, kCastle, 0},
     {'c', 0x0B4, kNorfest, 0},
     {'c', 0x0C9, kNorfest, NEED_BELL}, {'c', 0x0CA, kNorfest, NEED_BELL},
@@ -366,7 +371,7 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'r', 0x014, 350, NEED_CLAWS | NEED_LEAVES}, {'r', 0x015, 350, NEED_CLAWS | NEED_LEAVES},
     {'r', 0x016, 350, NEED_CLAWS | NEED_LEAVES},
     {'r', 0x017, kEklemata, 0}, {'r', 0x018, kEklemata, NEED_SNOWGRASS},
-    {'r', 0x019, kEklemata, NEED_SNOWGRASS}, {'r', 0x01A, kEklemata, NEED_SNOWGRASS},
+    {'r', 0x019, kEklemata, NEED_SNOWGRASS | NEED_CLAWS}, {'r', 0x01A, kEklemata, NEED_SNOWGRASS},
     {'r', 0x048, 149, 0},               /* an igloo in Penginea */
     {'c', 0x011, 942, 0},               /* old Nirlake, a crystal in the new one (terra_town.c) */
     {'c', 0x00C, 942, 0},               /* Will's house, behind every Nirlake */
@@ -375,7 +380,8 @@ const struct { char kind; int key, door; Need need; } kKnown[] = {
     {'r', 0x04F, 910, IS_LITZ}, {'r', 0x060, 910, IS_LITZ}, {'r', 0x04B, 942, IS_NIRLAKE},
     {'r', 0x063, 76, NEED_BIRDS | IS_BIRD},
     {'c', 0x012, 937, 0},               /* the ship in Litz's harbour */
-    {'r', 0x04A, 938, 0}, {'r', 0x057, 956, 0}, {'r', 0x058, 968, 0}, {'r', 0x056, 1004, 0},
+    {'r', 0x04A, 938, 0}, {'r', 0x057, 956, 0}, {'r', 0x058, 968, 0},
+    {'r', 0x056, 1004, IS_SUNCOAST},    /* on the mayor's shelf (1016), and only that of the grown town (1029) is in reach */
     {'r', 0x062, 1036, 0},
     /* Dragoon Castle. The guard lets Ark pass (terra_revive.c), no
      * door on the way asks for the story, and who is caught may come again. */
@@ -536,7 +542,7 @@ const struct { char kind; int key, door; Need need; int flag; bool sure; const c
     {'r', 0x05F, 73, 0, 0x24A, true, "Prize of the maze"},
     {'r', 0x05D, 83, NEED_HUMANS, 0x248, true, "Prize of the game in the cave"},
     {'r', 0x05E, 189, NEED_HUMANS, 0x249, true,
-     "Prize of the eating contest. It starts once Loire Castle is empty and Ark was in Toll"},
+     "Prize of the eating contest. First the story of the King: Storkolm with the Dog Whistle, the Portrait for him, a night in the inn of Loire. After that a visit to Toll, and nothing may be left in Loire Castle"},
     {'r', 0x05C, 956, 0, 0x24B, true, "Prize of Cream-a-Cat"},
     {'r', 0x05B, kNeotokio, 0, 0x24C, true, "Prize of the noodle contest"},
     {'r', 0x055, 120, NEED_HUMANS, 0x2B1, true,
@@ -610,7 +616,7 @@ const std::set<int> kSkipInside = {
 const int kChicken = 118, kChickenX = 0xA0;
 /* People in there, though no gate of ours keeps Ark out: the chickens' farmer, Lhasa,
  * Dragoon Castle, the farm. No start by chance while the humans are an item. */
-const std::set<int> kPeople = {kChicken, kBridge, 121, 1054, 1096};
+const std::set<int> kPeople = {kChicken, kBridge, 121, 1096};
 const std::set<int> kSkipOutside = {938, 939};   /* Ark walks straight into the town */
 /* Mu, which only the story raises: a start by chance may be there, never one
  * that is chosen. Such a seed has Mu from the beginning, and the ship lies in
@@ -1756,9 +1762,11 @@ std::vector<Place> Places(const TerraRandoSettings &settings, const std::vector<
         out.push_back({kChest, c.flag, r, MapName(c.map) + Format(" (%d,%d)", c.x, c.y), c.item, -1,
                        shore == kShoreChest.end() ? 0 : shore->second, 0, 0, c.map});
     }
-    if (settings.shuffle_gifts)
+    if (settings.shuffle_gifts) {
         for (const auto &g : kSafeGifts)
             out.push_back({kGift, g.site, kRegionSurface, "Gift " + ItemName(g.item), g.item, -1, 0});
+        out.push_back({kGift, kGrave, kRegionSurface, "Louran - grave", kFillers[1], -1, 0});
+    }
     if (settings.shuffle_key_items) {
         for (const auto &k : kKeyItem)
             if (k.site)
@@ -2465,6 +2473,7 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
         out += "skip crysta\nskip intro\n";
     if (su.settings.open_towers)
         out += "skip towers\n";
+    out += "skip avalanche   # until the Sharp Claws are found\n";
     if (su.settings.airfields_need_plans)
         out += "skip airfields   # until the Airfield Plans are found\n";
     if (su.settings.scale_enemies)

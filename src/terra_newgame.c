@@ -21,6 +21,7 @@
 #include "terra_bridge.h"
 #include "terra_pack.h"
 #include "terra_flower.h"
+#include "terra_grave.h"
 #include "terra_king.h"
 #include "terra_tower.h"
 #include "terra_town.h"
@@ -111,6 +112,7 @@ void TerraNewGamePoll(void)
     TerraPackInit();
     TerraKingInit();
     TerraFlowerInit();
+    TerraGraveInit();
     TerraShopInit();
     TerraGearInit();
     TerraSkipInit();

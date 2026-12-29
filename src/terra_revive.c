@@ -80,9 +80,9 @@ static const Deed kDeed[TERRA_REVIVALS + 1] = {
     {"Wind", "The wind is back!",
      "Shut until the wind is back", 0, 0, {0x040}},
     {"Animals", "The animals are back!",
-     "Shut until the animals are back", 368, 350, {0x160, 0x401, 0x2C4}},
+     "Shut until the animals are back", 368, 350, {0x160, 0x401}},
     {"Humans", "The humans are back!",
-     "Shut until the humans are back", 395, 370, {0x161, 0x2C3, 0x400}},
+     "Shut until the humans are back", 395, 370, {0x161, 0x400}},
 };
 
 const char *TerraReviveName(int n)
@@ -715,6 +715,12 @@ void TerraRevivePoll(void)
     }
     if (!s_on || map <= 1)
         return;
+    /* These two also take away the way to the boss: the vine in Eklemata (377), the passage
+     * in Zue (363). So they wait until he is beaten, whoever is back by then. */
+    static const struct { int deed, flag; } kWay[] = {{ANIMALS, 0x2C4}, {HUMANS, 0x2C3}};
+    for (int i = 0; i < 2; i++)
+        if (TerraFlag(kWay[i].flag) != TerraReviveDone(kWay[i].deed))
+            TerraSetFlag(kWay[i].flag, TerraReviveDone(kWay[i].deed));
     for (int n = 1; n <= TERRA_REVIVALS; n++) {
         const Deed *d = &kDeed[n];
         if (d->boss_map && prev == d->boss_map && map == d->out_map && !TerraReviveDone(n))
