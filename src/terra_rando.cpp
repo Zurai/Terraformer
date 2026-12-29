@@ -663,11 +663,16 @@ const Dock kNewDock[] = {
     {215, 133, true},                       /* north coast by the portal cave */
     {199, 132, false}, {192, 126, false},   /* Central America */
     {201, 107, false},                      /* Freedom, beside the airfield */
-    {216, 60, false},                       /* Greenland */
+    {216, 60, false},                       /* Greenland, with "greenland_jetty" */
     {32, 100, false},                       /* Litz */
     {73, 112, false}, {87, 116, false},     /* Indus, India */
     {63, 123, false},                       /* East Africa */
 };
+bool InGreenland(const Dock &d) { return d.x == 216 && d.y == 60; }
+/* The gulls between South America and Greenland, once the birds and the wind are back: where
+ * Ark comes out of their stopovers (1046, 1048). The gate of the birds is on the way in. With
+ * the humans they fly on to all other places, which the logic does not count on. */
+const int kGullSouth = 166 * 256 + 209, kGullGreenland = 43 * 256 + 225;
 const int kCaveDoor = 142 * 256 + 208;      /* in front of the portal cave */
 
 std::vector<uint8_t> s_rom;
@@ -1126,9 +1131,10 @@ const int kTowerSea = 159 << 8 | 253;
  * ship also by sea, with the humans through the passes, with the airplane from
  * one airfield to the others, with the humans and all logs over the bridge at
  * Colorado, which is built from the east, with the plants through Guiana
- * between South and North America. */
+ * between South and North America, with the birds and the wind by gull between
+ * South America and Greenland. jetty: the ship lands in Greenland, too. */
 std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, bool plane = false, bool bridge = false,
-                        bool vine = false)
+                        bool vine = false, bool gull = false, bool jetty = false)
 {
     std::vector<char> in(0x10000, 0), dock(0x10000, 0), pass(0x10000, 0), runway(0x10000, 0);
     if (plane)
@@ -1136,7 +1142,7 @@ std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, b
             for (int i = 0; i < r.length; i++)
                 runway[At(r.x, r.y + i)] = 1;
     for (const Dock &d : s_world.docks)
-        dock[At(d.x, d.y)] = 1;
+        dock[At(d.x, d.y)] = jetty || !InGreenland(d);
     if (from == s_mu_sea)
         dock[from] = 1;     /* Mu's own jetty: the ship waits there once he has it */
     if (humans)
@@ -1163,12 +1169,15 @@ std::vector<char> Reach(int from, unsigned up, bool ship, bool humans = false, b
             ship = false;       /* one voyage goes everywhere */
             in[kTowerSea] = 1;
             for (const Dock &d : s_world.docks)
-                go(At(d.x, d.y));
+                if (jetty || !InGreenland(d))
+                    go(At(d.x, d.y));
         }
         if (bridge && t == kBankEast)
             go(kBankWest);
         if (vine && (t == kGuianaEast || t == kGuianaWest))
             go(kGuianaEast + kGuianaWest - t);
+        if (gull && (t == kGullSouth || t == kGullGreenland))
+            go(kGullSouth + kGullGreenland - t);
         if (plane && runway[t]) {
             plane = false;
             for (const auto &r : kRunway)
@@ -1196,10 +1205,11 @@ bool ReachDoor(const std::vector<char> &in, int map)
 /* What of the world Ark has: continents (bit n = continent n) and how he moves. */
 struct Way {
     unsigned up;
-    bool ship, portal, humans, plane, bridge, vine;
+    bool ship, portal, humans, plane, bridge, vine, gull, jetty;
     unsigned Key() const
     {
-        return up | ship | portal << 6 | humans << 7 | plane << 8 | bridge << 9 | vine << 10;
+        return up | ship | portal << 6 | humans << 7 | plane << 8 | bridge << 9 | vine << 10 |
+               gull << 11 | jetty << 12;
     }
 };
 
@@ -1212,7 +1222,8 @@ bool Travel(int start, int portal, const Way &way, std::vector<char> *in)
         const int c = s_world.continent[tile];
         if (c && !(way.up >> c & 1))
             return;
-        const std::vector<char> more = Reach(tile, way.up, way.ship, way.humans, way.plane, way.bridge, way.vine);
+        const std::vector<char> more = Reach(tile, way.up, way.ship, way.humans, way.plane, way.bridge, way.vine,
+                                             way.gull, way.jetty);
         for (size_t t = 0; t < more.size(); t++)
             (*in)[t] |= more[t];
     };
@@ -1385,13 +1396,13 @@ void FindStarts()
 /* ---- settings ------------------------------------------------------------ */
 
 enum {
-    SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD,
+    SET_START, SET_SPEAR, SET_BOX, SET_PORTAL, SET_NEAR, SET_CONTINENTS, SET_GEMS, SET_WORLD, SET_JETTY,
     SET_REVIVALS, SET_KEYS, SET_QUESTS, SET_WEAPONS, SET_ARMOR, SET_STRONG, SET_STARS, SET_DRYVALE, SET_BOMBS, SET_GIFTS,
     SET_MAGIROCKS, SET_GROWTH, SET_TOWN_QUESTS, SET_AIRFIELDS, SET_TOWNS_FULL, SET_LOIRE, SET_SHOPS, SET_RINGS, SET_RING_COST, SET_RING_GEMS, SET_PRICES, SET_TOWERS, SET_SCENES, SET_SCALE, SET_EXCLUDED, SET_COUNT
 };
 const char *const kSettingName[SET_COUNT] = {
     "random_start", "start_with_spear", "start_with_box", "start_with_portal", "portal_near_start",
-    "start_continents", "start_gems", "shuffle_world", "shuffle_revivals", "shuffle_key_items",
+    "start_continents", "start_gems", "shuffle_world", "greenland_jetty", "shuffle_revivals", "shuffle_key_items",
     "shuffle_quest_items",
     "progressive_weapons", "progressive_armor", "strong_weapons", "starstones",
     "skip_dryvale", "time_bombs", "shuffle_gifts",
@@ -1411,6 +1422,7 @@ bool *SettingSwitch(TerraRandoSettings *s, int i)
     case SET_PORTAL: return &s->start_with_portal;
     case SET_NEAR: return &s->portal_near_start;
     case SET_WORLD: return &s->shuffle_world;
+    case SET_JETTY: return &s->greenland_jetty;
     case SET_REVIVALS: return &s->shuffle_revivals;
     case SET_KEYS: return &s->shuffle_key_items;
     case SET_QUESTS: return &s->shuffle_quest_items;
@@ -1492,10 +1504,10 @@ void ToMu(Setup *su)
 
 /* Ark can get from there to the portal cave: with the revivals by any means, else
  * on foot or by sea. quest: the logs for the bridge are in the seed. */
-bool HasCoast(const Start &s, bool revivals, bool quest = false)
+bool HasCoast(const Start &s, bool jetty, bool revivals, bool quest = false)
 {
     const unsigned up = revivals ? 0x3E : 1u << s.region | 1u << 2;
-    return Reach(Outside(s), up, true, revivals, revivals, quest, revivals)[kCaveDoor] != 0;
+    return Reach(Outside(s), up, true, revivals, revivals, quest, revivals, revivals, jetty)[kCaveDoor] != 0;
 }
 
 Setup MakeSetup(const TerraRandoSettings &settings, const std::string &key,
@@ -1528,7 +1540,7 @@ Setup MakeSetup(const TerraRandoSettings &settings, const std::string &key,
 
     /* A chosen start deep inland, with nothing to find there, gets the portal. */
     su.voyage = su.Above() && !settings.portal_near_start &&
-                (HasCoast(*su.start, false) || (settings.shuffle_revivals && good(*su.start)));
+                (HasCoast(*su.start, settings.greenland_jetty, false) || (settings.shuffle_revivals && good(*su.start)));
 
     if (settings.start_with_spear)
         su.have.push_back(kCrySpear);
@@ -1974,7 +1986,8 @@ void FillVoyage(std::vector<Place> *places, Setup *su, Rng *rng)
         for (int n = 1; n <= 5; n++)
             if (has(kOurs | n))
                 up |= 1u << n;
-        const std::vector<char> in = Reach(from, up, has(kShip));
+        const std::vector<char> in = Reach(from, up, has(kShip), false, false, false, false, false,
+                                           su->settings.greenland_jetty);
         if (has(kPortal) && in[kCaveDoor])
             return -1;
         int count = 0;
@@ -2100,6 +2113,7 @@ struct Bag {
     unsigned up = 0;
     bool ship = false, portal = false, box = false, spear = false;
     bool airfields_wait = false;    /* "airfields_need_plans" */
+    bool jetty = false;             /* "greenland_jetty" */
     void Add(int item)
     {
         have |= NeedBit(item);
@@ -2114,7 +2128,8 @@ struct Bag {
     {
         return {up, ship, portal, (have & NEED_HUMANS) != 0,
                 (have & NEED_PLANE) && (!airfields_wait || (have & NEED_PLANS)),
-                (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS, (have & NEED_PLANTS) != 0};
+                (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS, (have & NEED_PLANTS) != 0,
+                (have & NEED_BIRDS) && (have & NEED_WIND), jetty};
     }
 };
 
@@ -2146,6 +2161,7 @@ Bag Beginning(const Setup &su)
 {
     Bag bag;
     bag.airfields_wait = su.settings.airfields_need_plans;
+    bag.jetty = su.settings.greenland_jetty;
     for (int item : su.have)
         bag.Add(item);
     for (int item : su.up)
@@ -2460,7 +2476,8 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
         out += Format("portal %X %X\n", su.portal & 255, su.portal >> 8);
     if (su.voyage || su.settings.shuffle_revivals)
         for (const Dock &d : s_world.docks)
-            out += Format("dock %X %X %d\n", d.x, d.y, d.north);
+            if (su.settings.greenland_jetty || !InGreenland(d))
+                out += Format("dock %X %X %d\n", d.x, d.y, d.north);
     if (su.settings.shuffle_revivals)
         for (const auto &g : kGate)
             for (int n = 1; n <= 5; n++)
@@ -2631,7 +2648,8 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
     settings = &su.settings;
     auto shuffled = [](int item) { return Shuffled(*settings, item); };
     TerraRandoNow now = {has, flag, su.Above() ? Outside(*su.start) : -1, su.portal, true, su.settings.starstones > 0,
-                         Towns(su.settings), shuffled, true, nullptr, su.settings.airfields_need_plans};
+                         Towns(su.settings), shuffled, true, nullptr, su.settings.airfields_need_plans,
+                         su.settings.greenland_jetty};
     s_found = std::set<int>(su.have.begin(), su.have.end());
     s_found.insert(su.up.begin(), su.up.end());
     for (int item : {kPortal, kBox, kShip, kPlane, kRevival | 1, kRevival | 2, kRevival | 3, kRevival | 4, kRevival | 5})
@@ -2646,6 +2664,7 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
             keys = false;
             Bag bag;
             bag.airfields_wait = su.settings.airfields_need_plans;
+            bag.jetty = su.settings.greenland_jetty;
             for (int item : s_found)
                 bag.Add(item);
             const Need home = KeysAtHome(su.settings, bag, map->With(bag.Moves()));
@@ -2864,6 +2883,8 @@ extern "C" void TerraRandoNormalize(TerraRandoSettings *s)
         s->airfields_need_plans = false;
     if (s->towns_fully_grown)
         s->loire_needs_vote = false;
+    if (!s->shuffle_world || !s->shuffle_revivals)      /* the ship is no item then */
+        s->greenland_jetty = false;
     if (s->progressive_weapons)         /* the RocSpear is soon too weak to be wielded */
         s->strong_weapons = true;
     if (s->shuffle_world) {
@@ -3238,7 +3259,8 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
     static unsigned long long known = ~0ull;
     const Way way = {up, now->has(kShip), now->has(kPortal), (have & NEED_HUMANS) != 0,
                      (have & NEED_PLANE) && (!now->airfields_wait || (have & NEED_PLANS)),
-                     (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS, (have & NEED_PLANTS) != 0};
+                     (have & NEED_HUMANS) && (have & NEED_LOGS) == NEED_LOGS, (have & NEED_PLANTS) != 0,
+                     (have & NEED_BIRDS) && (have & NEED_WIND), now->jetty};
     const unsigned long long state = (unsigned long long)s_world_version << 60 |
                                      (unsigned long long)(now->start + 1) << 40 |
                                      (unsigned long long)(now->portal + 1) << 20 | way.Key();
@@ -3585,8 +3607,8 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
     const int kLeast = 3, kLeastEast = 2;
     const Setup setup = MakeSetup(s, key, [&](const Start &start) {
         if (!s.shuffle_revivals)
-            return s.portal_near_start || HasCoast(start, false);
-        if (!HasCoast(start, true, s.shuffle_quest_items))     /* no way to everything else */
+            return s.portal_near_start || HasCoast(start, s.greenland_jetty, false);
+        if (!HasCoast(start, s.greenland_jetty, true, s.shuffle_quest_items))     /* no way to everything else */
             return false;
         Setup su = {s, &start, {}, {}, -1, false};
         if (start.region)
@@ -3625,7 +3647,7 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
                      ((!s.ring_magirocks && !s.shuffle_revivals) || Winnable(places, su, &map));
         }
     if (!filled) {
-        std::snprintf(error, error_size, su.Above() && s.shuffle_revivals && !HasCoast(*su.start, true, s.shuffle_quest_items)
+        std::snprintf(error, error_size, su.Above() && s.shuffle_revivals && !HasCoast(*su.start, s.greenland_jetty, true, s.shuffle_quest_items)
                                              ? "this start is cut off from the sea, choose another or turn Revivals off"
                       : std::any_of(places.begin(), places.end(), [](const Place &p) { return p.excluded; })
                           ? "too many checks are excluded for these settings"

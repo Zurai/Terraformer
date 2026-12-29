@@ -36,6 +36,7 @@ typedef struct TerraRandoSettings {
     int start_continents;   /* 0-5 */
     int start_gems;         /* 0-7999 */
     bool shuffle_world;     /* towers, continents, portal, box */
+    bool greenland_jetty;   /* the ship lands in Greenland; off: only the gull goes there */
     bool shuffle_revivals;  /* plants, birds, wind, animals, humans (terra_revive.h) */
     bool shuffle_key_items; /* kKeyItem: Giant Leaves, Holy Seal, ... */
     bool shuffle_quest_items;   /* Mushroom, Red Scarf, Portrait: for their quests */
@@ -132,6 +133,7 @@ typedef struct TerraRandoNow {
     bool diligent;          /* for tests: what Ark can do for the towns he has done */
     unsigned (*gate)(int map);      /* the seed's gates, bit n for revival n; ~0u or NULL: the generator's */
     bool airfields_wait;    /* they are there only with the Airfield Plans */
+    bool jetty;             /* the ship lands in Greenland */
 } TerraRandoNow;
 
 #define TERRA_SOLD_IN 4

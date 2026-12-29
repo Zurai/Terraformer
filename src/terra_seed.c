@@ -638,6 +638,14 @@ const TerraDock *TerraSeedDocks(void)
     return s_dock;
 }
 
+bool TerraSeedGreenlandJetty(void)
+{
+    for (int i = 0; i < s_dock_count; i++)
+        if (s_dock[i].x >= 213 && s_dock[i].x <= 216 && s_dock[i].y >= 39 && s_dock[i].y <= 60)
+            return true;
+    return false;
+}
+
 int TerraSeedWareCount(void)
 {
     return s_ware_count;

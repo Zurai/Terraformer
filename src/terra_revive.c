@@ -14,6 +14,7 @@
 #include "terra_rock.h"
 #include "terra_run.h"
 #include "terra_seed.h"
+#include "terra_story.h"
 #include "terra_shop.h"
 #include "terra_star.h"
 #include "terra_state.h"
@@ -56,7 +57,7 @@ enum { PLANTS = 1, BIRDS, WIND, ANIMALS, HUMANS };
 #define FLAG_OURS         0x3D0   /* from here on */
 #define FLAG_NANA         0x3E2   /* Nana in the Mermaid Tower gave her item */
 #define FLAG_NO_SWITCH    0x3E4   /* the last switch in the Labtower is not to be used */
-#define FLAG_GULLS        0x3FC   /* humans and wind: the gulls fly anywhere */
+#define FLAG_GULLS        0x3FC   /* humans and wind: the gulls only say "......" and fly */
 /* 0x3E3, 0x3E5, 0x3E6: terra_star.c; 0x3E7: terra_quest.c; from 0x3E8 on: terra_run.c */
 
 #define FLAG_LABTOWER     0x40A   /* the overworld shows it (condition $0A of $DA:0000) */
@@ -212,7 +213,7 @@ static const ScriptPatch kPatch[] = {
     {0x8B801A, 9, {0x02, 0x0C, 0x01, 0x11, 0x07, 0x13, 0x0B, 0x37, 0x80},
      {0x02, 0x0C, 0x7F, 0x0F, 0x06, 0x14, 0x0B, 0x37, 0x80}},
     {0x8B803C, 6, {0x02, 0x2F, 0x00, 0x08, 0x16, 0x80}, {NOP, NOP, NOP, NOP, NOP, NOP}},
-    /* The gulls fly anywhere (once the humans are back) only with the wind. */
+    /* The gulls fly without a word (once the humans are back) only with the wind. */
     {0x9898FF, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x02, 0x08, FLAG_WORD(FLAG_GULLS, 1), 0x3C, 0xA4}},
     {0x989BAC, 6, {0x02, 0x08, 0x61, 0x81, 0x3C, 0xA4}, {0x02, 0x08, FLAG_WORD(FLAG_GULLS, 1), 0x3C, 0xA4}},
     /* ... and between their two places neither: "the wind hasn't beckoned to us yet" ($98:8F6C). */
@@ -236,8 +237,8 @@ static const uint32 kSpeaker[] = {
 };
 static const uint8 kSilent[] = {0x02, 0x75, 0x61, 0x01, 0x00, 0x00}, kSpeaks[] = {0x02, 0x75, 0x00, 0x00, 0x00, 0x00};
 
-/* In front of the talk of a gull that flies between two places: humans and wind, the choice
- * of all places; no wind, no flight; else on with the talk. Unused bytes. */
+/* In front of the talk of a gull that flies between two places: humans and wind, the talk
+ * in dots; no wind, no flight; else on with the talk. Unused bytes. */
 #define GULL_CODE    0x98E3C0u
 #define GULL_SIZE    17
 static void GullCode(void)
@@ -492,6 +493,76 @@ static void GatesPoll(int map)
         told = -1;
 }
 
+/* ---- gulls and sunken land ----------------------------------------------
+ *
+ * Each gull has one place it flies to and never asks whether that is there: Ark would be put
+ * down in the sea and could not leave. While the land is missing the question ("Want to go?":
+ * COP 1B <text>, COP 1F, then the choice) becomes a refusal. With the humans back all of them
+ * ask by the same code in dots, and in Sanctuar three gulls do: 1 and 2 (COP 22) fly over the
+ * sea, the third to Windvale. */
+#define GULL_DOTS    0x98A43Cu
+#define GULL_SHUT    0x98E460u      /* unused bytes behind terra_pack.c's */
+#define GULL_TEXT    (GULL_SHUT + 32)
+enum { ASK_SIZE = 7, GULLS = 8 };
+static const struct { uint32 ask[2]; int map; uint8 x, y; } kGull[GULLS] = {
+    {{0x989002}, 0, 40, 122},                   /* Sanctuar: Safarium */
+    {{0x988FC1}, 0, 118, 98},                   /*           Kamiyo */
+    {{0x989911, 0x98993E}, 83, 180, 101},       /* Safarium: Sanctuar */
+    {{0x98A01A}, 1045, 180, 101},
+    {{0x98A139}, 1046, 225, 43},                /* South America: Greenland */
+    {{0x98A203}, 1047, 151, 64},
+    {{0x98A2C1}, 1048, 209, 166},
+    {{0x98A38B}, 1049, 122, 153},
+};
+
+/* The first bytes of the question as the game has them, or ours in their place. */
+static void GullAsk(uint32 at, uint8 was[ASK_SIZE], bool *in, const uint8 *ours)
+{
+    uint8 *p = RomPtr(at);
+    if (!*in) {
+        if (!ours || p[0] != 0x02 || p[1] != 0x1B || p[4] != 0x02 || p[5] != 0x1F || p[6] != 0x02)
+            return;
+        memcpy(was, p, ASK_SIZE);
+    }
+    memcpy(p, ours ? ours : was, ASK_SIZE);
+    *in = ours != NULL;
+}
+
+static void GullsPoll(int map)
+{
+    static uint8 s_was[GULLS + 1][2][ASK_SIZE];
+    static bool s_in[GULLS + 1][2];
+    static const uint8 kRefuse[ASK_SIZE] = {0x02, 0x1B, (uint8)GULL_TEXT, (uint8)(GULL_TEXT >> 8), 0x02, 0x1F, 0x6B};
+    static const uint8 kWhich[ASK_SIZE] = {0x5C, (uint8)GULL_SHUT, (uint8)(GULL_SHUT >> 8), (uint8)(GULL_SHUT >> 16),
+                                           NOP, NOP, 0x02};
+    enum { ASKS = 8, SAYS = 17, BASE = GULL_SHUT & 0xFFFF };
+    bool shut[GULLS], here = false;
+    for (int i = 0; i < GULLS; i++) {
+        shut[i] = TerraSeedActive() && TerraWorldSunkAt(kGull[i].x, kGull[i].y);
+        here |= shut[i] && kGull[i].map == map;
+    }
+    const bool sanctuar = (map == 77 || map == 78) && (shut[0] || shut[1]);
+    if (sanctuar) {
+        const uint16 to1 = BASE + (shut[0] ? SAYS : ASKS), to2 = BASE + (shut[1] ? SAYS : ASKS);
+        const uint8 code[] = {
+            0x02, 0x22, 0x01, 0x02, (uint8)to1, (uint8)(to1 >> 8), (uint8)to2, (uint8)(to2 >> 8),
+            0x02, 0x1B, 0x9E, 0xA4, 0x02, 0x1F, 0x4C, 0x42, 0xA4,                               /* ASKS */
+            0x02, 0x1B, (uint8)GULL_TEXT, (uint8)(GULL_TEXT >> 8), 0x02, 0x1F, 0x6B,            /* SAYS */
+        };
+        memcpy(RomPtr(GULL_SHUT), code, sizeof code);
+    }
+    uint8 text[80];
+    const int len = TerraStoryEncode("{C4 01 DA}There's no land/there yet. I'd/have to drop you/in the sea!", text,
+                                     (int)sizeof text);
+    if (len > 0 && len <= (int)sizeof text)
+        memcpy(RomPtr(GULL_TEXT), text, (size_t)len);
+    for (int i = 0; i < GULLS; i++)
+        for (int k = 0; k < 2; k++)
+            if (kGull[i].ask[k])
+                GullAsk(kGull[i].ask[k], s_was[i][k], &s_in[i][k], shut[i] ? kRefuse : NULL);
+    GullAsk(GULL_DOTS, s_was[GULLS][0], &s_in[GULLS][0], here ? kRefuse : sanctuar ? kWhich : NULL);
+}
+
 /* ---- places the story replaces ------------------------------------------ */
 
 #define FLAG_CHEST(n)     (0x500 + (n))
@@ -638,8 +709,10 @@ void TerraRevivePoll(void)
     /* As the continents: while the overworld is not on screen. */
     if (map != MAP_OVERWORLD && map != MAP_FLIGHT)
         TownsHide();
-    if (map > 1)
+    if (map > 1) {
         GatesPoll(map);
+        GullsPoll(map);
+    }
     if (!s_on || map <= 1)
         return;
     for (int n = 1; n <= TERRA_REVIVALS; n++) {
