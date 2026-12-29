@@ -32,7 +32,7 @@ static int s_gate_map[TERRA_MAX_GATES], s_gate_event[TERRA_MAX_GATES];
 static int s_gate_count;
 static int s_stars, s_bombs;
 
-static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_airfields_wait;
+static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_airfields_wait, s_avalanche_waits;
 static int s_rocks_break;       /* TERRA_ROCKS_... */
 static int s_scale;
 
@@ -89,7 +89,7 @@ static void ReadSeedFile(void)
     s_world = 0;
     s_gate_count = 0;
     s_stars = s_bombs = 0;
-    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_airfields_wait = false;
+    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_airfields_wait = s_avalanche_waits = false;
     s_rocks_break = TERRA_ROCKS_VANILLA;
     s_scale = 0;
     s_has_start = false;
@@ -231,6 +231,8 @@ static void ReadSeedFile(void)
                 s_skip_towers = true;
             else if (strcmp(what, "dryvale") == 0)
                 s_skip_dryvale = true;
+            else if (strcmp(what, "avalanche") == 0)
+                s_avalanche_waits = true;
             else if (strcmp(what, "airfields") == 0)
                 s_airfields_wait = true;
             else
@@ -504,6 +506,11 @@ bool TerraSeedGift(uint32 site, uint16 *item)
 int TerraSeedBombs(void)
 {
     return s_bombs;
+}
+
+bool TerraSeedAvalancheWaits(void)
+{
+    return s_avalanche_waits;
 }
 
 bool TerraSeedAirfieldsWait(void)

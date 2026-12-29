@@ -71,6 +71,7 @@ add_executable(Terraformer
     src/terra_revive.c
     src/terra_bridge.c
     src/terra_flower.c
+    src/terra_grave.c
     src/terra_king.c
     src/terra_pack.c
     src/terra_star.c

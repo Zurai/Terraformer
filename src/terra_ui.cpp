@@ -104,6 +104,7 @@ extern "C" {
 #include "terra_bridge.h"
 #include "terra_pack.h"
 #include "terra_flower.h"
+#include "terra_grave.h"
 #include "terra_king.h"
 #include "terra_tower.h"
 #include "terra_town.h"
@@ -786,7 +787,7 @@ void NewGamePage()
     ImGui::EndDisabled();
     changed |= Check("Magirock crystals", &r->shuffle_magirocks,
                      "The free-standing crystals give anything, Magirocks can be in any chest.");
-    changed |= Check("NPC gifts", &r->shuffle_gifts, "Five pins that people hand out.");
+    changed |= Check("NPC gifts", &r->shuffle_gifts, "Five pins that people hand out, and the grave of the rich man in Louran.");
     Group("Weapons and armor");
     changed |= Check("Progressive weapons", &r->progressive_weapons,
                      "Every weapon of the seed is the next better one than the best Ark has.\n"
@@ -1831,6 +1832,7 @@ void SavePage()
         TerraPackInit();
         TerraKingInit();
         TerraFlowerInit();
+        TerraGraveInit();
         TerraShopInit();
         TerraGearInit();
         TerraSkipInit();
@@ -2718,6 +2720,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraPackInit();
     TerraKingInit();
     TerraFlowerInit();
+    TerraGraveInit();
     TerraShopInit();
     TerraGearInit();
     TerraSkipInit();

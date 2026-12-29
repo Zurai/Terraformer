@@ -1,8 +1,9 @@
-/* The way out of the Periton's nest without claws, see terra_cliff.h. */
+/* Where Ark would be locked in without claws, see terra_cliff.h. */
 
 #include "terra_cliff.h"
 
 #include <stdbool.h>
+#include <string.h>
 
 #include "common_rtl.h"
 #include "terra_box.h"
@@ -26,11 +27,57 @@ static int Word(uint32 at)
     return g_ram[at] | g_ram[at + 1] << 8;
 }
 
+/* Eklemata: the avalanche sweeps Ark into a cave (391, 392) from which only a wall leads
+ * out. Without claws the door to it ($81:D47D, 380 to 376) leads nowhere, and who falls
+ * into the hole above that cave ($81:F20E, from 373) is back at its edge, where he would
+ * climb out. A saved state can still put him behind the door, or stand in it before the
+ * first poll shuts it: he is led out before he can set off anything, for the avalanche
+ * opens the slope to the boss for good. */
+#define MAP_CAVERN  380
+#define MAP_SLOPE   373
+#define MAP_SNOW    376       /* where the avalanche comes down */
+#define MAP_BURIED  391       /* and where Ark is then */
+#define MAP_PIT     392
+#define DOOR        0x81D47Du
+#define HOLE        0x81F20Eu
+static void Avalanche(int map)
+{
+    static const uint8 kDoor[12] = {0x17, 0x04, 0x02, 0x02, 0x78, 0x01, 0x00, 0x66, 0x58, 0x00, 0x10, 0x01};
+    static const uint8 kFall[10] = {0x1F, 0x00, 0x88, 0x01, 0x00, 0x00, 0x70, 0x00, 0x80, 0x00};
+    static const uint8 kBack[10] = {0x1F, 0x00, 0x75, 0x01, 0x00, 0x06, 0x58, 0x03, 0x78, 0x02};
+    static int told = -1;   /* the map where it was said: once a visit */
+    uint8 *door = RomPtr(DOOR), *hole = RomPtr(HOLE);
+    if (memcmp(door + 3, kDoor + 3, sizeof kDoor - 3) != 0 ||
+        (memcmp(hole, kFall, sizeof kFall) != 0 && memcmp(hole, kBack, sizeof kBack) != 0))
+        return;
+    const bool playing = map > 1;       /* on the title, a state may be loaded any moment */
+    const bool shut = !playing || (TerraSeedActive() && TerraSeedAvalancheWaits() && TerraInvCount(ITEM_CLAWS) == 0);
+    door[2] = shut ? 0 : kDoor[2];
+    memcpy(hole, shut ? kBack : kFall, sizeof kFall);
+    const int x = Word(0x0966) / 16, y = Word(0x0968) / 16;
+    const bool there = (map == MAP_CAVERN && x >= 22 && x <= 25 && y >= 3 && y <= 7) ||
+                       (map == MAP_SLOPE && x >= 51 && x <= 56 && y >= 38 && y <= 45);
+    if (playing && shut && TerraBoxFreeFrames() > 0 && !TerraMapsWarping()) {
+        if (map == MAP_SNOW)
+            TerraMapsWarpToAt(MAP_CAVERN, 376, 144, 0, 0x66);
+        else if (map == MAP_BURIED || map == MAP_PIT)
+            TerraMapsWarpToAt(MAP_SLOPE, 856, 632, 0, 6);
+    }
+    if (told != map)
+        told = -1;
+    if (shut && there && told < 0) {
+        told = map;
+        TerraBoxSay(map == MAP_CAVERN ? "Avalanche ahead! No way on without the Sharp Claws."
+                                      : "No way out of that hole without the Sharp Claws.");
+    }
+}
+
 void TerraCliffPoll(void)
 {
     static int last_map = -1, held, x, y;
     static bool tell;
     const int map = TerraMapsCurrent();
+    Avalanche(map);
     if (map != last_map) {
         tell = map == MAP_NEST && last_map == MAP_CAVE;
         last_map = map;

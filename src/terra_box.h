@@ -27,6 +27,11 @@ void TerraBoxTowerText(const char *text);
 /* What he holds up there: an item of the game, an id of TerraShopPicture() or gems. */
 void TerraBoxTowerPicture(int item);
 
+/* For a script of ours: the code after which Ark holds "item" up until its counter
+ * ($7F1020 of his actor) ends. The buttons do nothing until COP 29 50 FF. */
+enum { TERRA_BOX_HOLD_SIZE = 11 };
+void TerraBoxHoldCode(int item, unsigned char out[TERRA_BOX_HOLD_SIZE]);
+
 /* The same at the end of the scene in the wind room ($98:9E8C, terra_revive.c), but Ark stays there. */
 void TerraBoxWindCode(void);
 

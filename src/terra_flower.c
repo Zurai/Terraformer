@@ -7,10 +7,12 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_box.h"
 #include "terra_gear.h"
 #include "terra_gift.h"
 #include "terra_run.h"
 #include "terra_seed.h"
+#include "terra_shop.h"
 #include "terra_state.h"
 #include "terra_story.h"
 #include "terra_tower.h"
@@ -51,7 +53,7 @@ static uint16 Text(const char *text)
 
 static bool Build(uint16 item, int flag)
 {
-    enum { BUYS = 24, NOTHING = 56, TEXTS = 64, BASE = CODE & 0xFFFF };
+    enum { BUYS = 24, NOTHING = 56, GETS = 64, TEXTS = 108, BASE = CODE & 0xFFFF };
     char line[160];
     item = TerraGearNext(item);
     s_size = TEXTS;
@@ -59,11 +61,12 @@ static bool Build(uint16 item, int flag)
              "{C8 00 20}I'll buy it./ No.{C8 FF}", TerraGiftName(item));
     const uint16 offer = Text(line);
     s_code[s_size - 1] = 0xD4;          /* he chooses in this window */
-    snprintf(line, sizeof line, "{C4 01 DA}{ark} obtained/{C6 04}%s{C6 00}!", TerraGiftName(item));
-    const uint16 got = Text(line), nothing = Text("{C4 01 DA}Thank you!/I have nothing/else for you.");
+    snprintf(line, sizeof line, "{C0}{ark} obtained/{C6 04}%s{C6 00}!", TerraGiftName(item));
+    const uint16 got = Text(line);      /* in the window of the question: a second one stayed open */
+    const uint16 nothing = Text("{C4 01 DA}Thank you!/I have nothing/else for you.");
     if (!offer || !got || !nothing)
         return false;
-    const uint8 code[TEXTS] = {
+    uint8 code[TEXTS] = {
         0x02, 0x08, (uint8)flag, (uint8)(flag >> 8 | 0x80), LOW(BASE + NOTHING),    /* sold */
         0x02, 0x1B, LOW(offer), 0x02, 0x1F,
         0x02, 0x1A, 0x01, LOW(BASE + 18), 0x6B,
@@ -72,9 +75,21 @@ static bool Build(uint16 item, int flag)
         0x5C, 0xEE, 0xA7, 0x8A, 0xEA, 0xEA, 0xEA,                                   /* her sale */
         0x5C, 0x28, 0xA8, 0x8A,                                                     /* 36: the pack is full */
         0x5C, 0x13, 0xA8, 0x8A,                                                     /* 40: "I don't need a flower" */
-        0x02, 0x1B, LOW(got), 0x02, 0x1F, 0x6B, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,       /* 44: from $A802 */
+        0x4C, LOW(BASE + GETS), 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,   /* 44: from $A802 */
         0x02, 0x1B, LOW(nothing), 0x02, 0x1F, 0x6B, 0xEA,                           /* 56 */
     };
+    /* He holds it up as long as the text is there; a text stops him, so his arms go up
+     * one frame earlier. With more of them the window would be black until then. */
+    const uint8 rest[] = {
+        0x02, 0xC1, 0x01, 0x00,
+        0x02, 0x1B, LOW(got), 0x02, 0x1F,
+        0xDA, 0xAE, 0xEA, 0x0D, 0xA9, 0x01, 0x00, 0x9F, 0x20, 0x10, 0x7F, 0xFA,     /* the pose ends */
+        0x02, 0xC1, 0x0A, 0x00, 0x02, 0x29, 0x50, 0xFF, 0x6B,
+    };
+    _Static_assert(GETS + TERRA_BOX_HOLD_SIZE + sizeof rest <= TEXTS, "the code ends before the texts");
+    const int picture = item & TERRA_ITEM_GEMS ? item : TerraShopPicture(item);
+    TerraBoxHoldCode(picture ? picture : TERRA_ITEM_GEMS, code + GETS);
+    memcpy(code + GETS + TERRA_BOX_HOLD_SIZE, rest, sizeof rest);
     memcpy(s_code, code, sizeof code);
     return true;
 }

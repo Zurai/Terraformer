@@ -625,6 +625,7 @@ static void RemarksSkip(void)
         0x121,          /* Ra Tree: "an underground cavern", $97:C13D */
         0x1A3,          /* Zue: the rock wall, $90:B11C */
         0x1B8,          /* Eklemata: the avalanche, $90:F723 */
+        0x1A7,          /* ... the Yeti in the hot spring, $90:DBC5 and $90:DBE9; he takes the Snowgrass as before */
         0x044,          /* Safarium: no animals, $98:989F */
         0x17E,          /* Dryvale, $97:82D2 */
         0x046,          /* Gobi: sand storm, $89:B582 */
