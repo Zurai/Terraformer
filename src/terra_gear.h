@@ -15,16 +15,19 @@ extern "C" {
  * armor": the weakest one that is better than everything Ark has. Better means
  * the first number of the game's table $8D:BB5B (attack or defense, four bytes
  * for every item from $80 on). What can be bought counts as well. Once he has
- * the best, it is an L.Bulb. Never the CrySpear, which a seed has as itself:
- * so three of them always come as far as the RocSpear. The ElleCape is no armor
- * here: its place is at the top of tower 5.
+ * the best, it is an L.Bulb. Never the CrySpear and the RocSpear, which a seed has
+ * as themselves. The ElleCape is no armor here: its place is at the top of tower 5.
  *
  * The lists of the pack hold twelve weapons and twelve pieces of armor. In a
  * seed with the progressive ones the weakest goes when a list is full, but not
- * what Ark wears and not the CrySpear.
+ * what Ark wears and neither the CrySpear nor the RocSpear.
  *
- * "rocks strong": every weapon from the RocSpear's attack on breaks the rocks
- * that the vanilla game wants just that one for. It has to be equipped.
+ * "rocks all": once Ark has the RocSpear, every weapon breaks the rocks of Grecliff
+ * that the vanilla game wants just that one for, those he had before as well.
+ * Without it none does, however strong. Always so with progressive weapons.
+ *
+ * "rocks strong", in seeds from before: every weapon from the RocSpear's attack on
+ * breaks them, and the RocSpear is one of the progressive weapons.
  *
  * Auto equip (Enhancements menu, with and without a seed): a weapon or armor
  * that is new in the pack and better than what Ark wears is put on at once.

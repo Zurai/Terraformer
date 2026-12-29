@@ -786,13 +786,16 @@ void NewGamePage()
     Group("Weapons and armor");
     changed |= Check("Progressive weapons", &r->progressive_weapons,
                      "Every weapon of the seed is the next better one than the best Ark has.\n"
-                     "When his pack is full, the weakest one goes.");
+                     "When his pack is full, the weakest one goes.\n"
+                     "The RocSpear stays an item of its own.");
     changed |= Check("Progressive armor", &r->progressive_armor,
                      "The same for armor. The ElleCape stays an item of its own.");
     ImGui::BeginDisabled(r->progressive_weapons);
     bool strong = r->strong_weapons || r->progressive_weapons;
-    if (Check("Strong weapons break the rocks in Grecliff", &strong,
-              "Everything that is at least as strong as the RocSpear does what it does.\n"
+    if (Check("With the RocSpear every weapon breaks rocks", &strong,
+              "Once Ark has the RocSpear, all his weapons break the rocks in Grecliff,\n"
+              "weaker and stronger ones. Without it none does.\n"
+              "Off: he has to wield the RocSpear itself.\n"
               "Always so with progressive weapons.")) {
         r->strong_weapons = strong;
         changed = true;
@@ -2302,7 +2305,7 @@ const struct { const char *name, *label; } kCodeLabel[] = {
     {"shuffle_revivals", "Plants, birds, wind, animals and humans"}, {"shuffle_key_items", "Key items"},
     {"shuffle_quest_items", "Quest items"}, {"shuffle_gifts", "Gifts"}, {"shuffle_magirocks", "Magirocks"},
     {"progressive_weapons", "Progressive weapons"}, {"progressive_armor", "Progressive armor"},
-    {"strong_weapons", "Strong weapons break rocks"}, {"growth_checks", "Checks of grown towns"},
+    {"strong_weapons", "RocSpear: every weapon breaks rocks"}, {"growth_checks", "Checks of grown towns"},
     {"town_quest_items", "Quest items of towns"}, {"airfields_need_plans", "Airfields need the plans"},
     {"towns_fully_grown", "Towns are fully grown"},
     {"loire_needs_vote", "Loire only needs a vote"}, {"shopsanity", "Weapons and armor in shops"},

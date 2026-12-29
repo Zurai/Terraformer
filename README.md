@@ -96,7 +96,7 @@ All hotkeys can be changed under *Settings > Shortcuts*, the game buttons under
 - **Shopsanity** (on by default): every weapon and armor for sale is a check,
   optionally all rings and pins of the magic shops; random, fair or original
   prices
-- **Progressive weapons and armor** (optional)
+- **Progressive weapons and armor** (optional); the RocSpear stays an item of its own
 - **Exclude checks** (*Randomizer > Exclude checks*): checks you do not want to
   do only hold a small filler, and the location tracker leaves them out
 - **Town growth**: the quests that make the towns grow, and what the grown towns
