@@ -142,8 +142,9 @@ static TerraPlaceName s_place[] = {
     {'c', 0xAB, "Eklemata", "Cave after the avalanche, left chest"},
     {'c', 0xAD, "Eklemata", "Cave after the avalanche, right chest"},
     {'e', 0x5, "Eklemata", "Dark Morph (boss)"},
-    {'g', 0xC9EDFD, "Penginea", "Penguin"},
-    {'r', 0x48, "Penginea", "Igloo, item"},
+    {'g', 0xC9EDFD, "Greenland", "Penginea, penguin"},
+    {'r', 0x48, "Greenland", "Penginea, igloo, item"},
+    {'c', 0xEE, "Greenland", "Cave in the west, chest"},
     {'g', 0xC98429, "Lhasa", "Kumari"},
     {'s', 0x30, "Lhasa", "Shop, ware 1"},
     {'s', 0x31, "Lhasa", "Shop, ware 2"},
@@ -510,7 +511,6 @@ static TerraPlaceName s_place[] = {
     {'c', 0xF2, "Wilds: North America", "Gumin Forest, creature in the north"},
     {'c', 0xF3, "Wilds: North America", "Gumin Forest, creature in the south"},
     {'c', 0xE0, "Wilds: North America", "Ruins in Alaska, chest"},
-    {'c', 0xEE, "Wilds: North America", "Cave in Greenland, chest"},
     {'c', 0xDC, "Wilds: South America", "Ruins southwest of Liotto, lower chest"},
     {'c', 0xDD, "Wilds: South America", "Ruins southwest of Liotto, upper chest"},
     {'r', 0x2F, "Wilds: South America", "Mage shop south of Lumina, item"},
@@ -677,13 +677,14 @@ bool TerraPlaceNamesSave(const char *path)
 #define NORTH    "Wilds: North America"
 #define SOUTH    "Wilds: South America"
 #define OCEANIA  "Wilds: Australia, South Pole"
+#define GREENLAND "Greenland"
 
 /* From this map on; the areas of kPlaceName, and some that have no places. */
 static const struct { short map; const char *area; } kArea[] = {
     {0, ""}, {3, "Underworld"}, {4, ""}, {10, "Crysta"}, {34, ""}, {60, "Crysta"}, {65, ""}, {70, "Ra Tree"}, {73, SOUTH},
     {76, "Sanctuar"}, {80, "Windvale"}, {82, "Quintet"}, {83, "Safarium"}, {96, "Louran"}, {113, "Toll"},
     {115, "Molly"}, {117, "Quintet"}, {118, "Chicken"}, {120, "Colorado"}, {121, "Lhasa"},
-    {136, "Nomadic people"}, {140, "Quatros"}, {144, "Caravan"}, {148, ""}, {149, "Penginea"},
+    {136, "Nomadic people"}, {140, "Quatros"}, {144, "Caravan"}, {148, ""}, {149, GREENLAND},
     {156, "Loire Castle"}, {190, "Loire"}, {256, "Tower 1"}, {262, ""}, {263, "Tower 2"}, {270, "Tower 3"},
     {277, "Tower 4"}, {284, "Tower 5"}, {292, ""}, {293, "Astarica"}, {294, ""}, {295, "Portal"}, {297, ""}, {298, "Underworld"},
     {300, "Ra Tree"}, {325, "Grecliff"}, {350, "Zue"}, {370, "Eklemata"}, {400, "Norfest"}, {420, "Louran"},
@@ -692,7 +693,7 @@ static const struct { short map; const char *area; } kArea[] = {
     {540, "Mermaid Tower"}, {550, "Lab"}, {570, "Great Lakes"}, {590, "Neotokio"}, {600, "Labtower"},
     {630, "Sylvain Castle"}, {634, EUROPE}, {635, "Astarica"}, {640, "Dark Gaia"}, {642, ""},
     {650, "Airship"}, {663, ""}, {700, OCEANIA}, {701, SOUTH}, {702, NORTH}, {704, ""}, {707, OCEANIA},
-    {711, ""}, {713, ASIA}, {714, EUROPE}, {715, ""}, {716, EUROPE}, {717, OCEANIA}, {719, NORTH},
+    {711, ""}, {713, ASIA}, {714, EUROPE}, {715, ""}, {716, EUROPE}, {717, OCEANIA}, {719, GREENLAND},
     {720, ""}, {722, NORTH}, {723, ASIA}, {724, ""}, {725, EUROPE}, {726, OCEANIA}, {727, SOUTH},
     {728, ""}, {730, OCEANIA}, {733, ""}, {736, EUROPE}, {737, ""}, {800, "Loire"}, {808, "Quintet"},
     {815, "Loire"}, {843, "Freedom"}, {908, "Indus River"}, {910, "Litz"}, {938, "Freedom"}, {939, "Liotto"},
@@ -710,8 +711,11 @@ const char *TerraPlaceAreaOf(int map)
     return area;
 }
 
-const char *TerraPlaceWilds(int continent, int x)
+const char *TerraPlaceWilds(int continent, int x, int y)
 {
+    /* Its own coast, not the islands in front of it. */
+    if (continent == 4 && y < 80 && x >= (y < 42 ? 211 : y < 56 ? 207 : 213))
+        return GREENLAND;
     static const char *const kWilds[6] = {OCEANIA, ASIA, SOUTH, EUROPE, NORTH, OCEANIA};
     return continent < 0 || continent > 5 ? "" : continent == 1 && x < 68 ? EUROPE : kWilds[continent];
 }
