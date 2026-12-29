@@ -583,6 +583,12 @@ const struct ListFact { int at, door; Need need; bool grown; } kList[] = {
     {0xD28D, 1036, 0, false},                               /* Mosque */
 };
 const struct { int at, door; } kAlso[] = {{0xD19C, 910}, {0xD19C, 942}};
+/* Every town that sells from a list of several, for the location tracker: with this fact. In
+ * Nirlake nobody sells between the fire and the new town. */
+const struct { int at, door; Need fact; } kSoldIn[] = {
+    {0xD19C, 843, 0}, {0xD19C, 910, 0}, {0xD19C, 942, 0},
+    {0xD2A2, 1004, 0}, {0xD2A2, 843, IS_FREEDOM}, {0xD2A2, 910, IS_LITZ}, {0xD2A2, 942, IS_NIRLAKE},
+};
 
 /* "growth_checks" off: what comes with grown towns is no place of the seed. */
 const std::set<int> kGrownRock = {0x4E, 0x4F, 0x60, 0x4B, 0x63};
@@ -657,7 +663,7 @@ const Dock kNewDock[] = {
     {215, 133, true},                       /* north coast by the portal cave */
     {199, 132, false}, {192, 126, false},   /* Central America */
     {201, 107, false},                      /* Freedom, beside the airfield */
-    {213, 39, true},                        /* Greenland */
+    {216, 60, false},                       /* Greenland */
     {32, 100, false},                       /* Litz */
     {73, 112, false}, {87, 116, false},     /* Indus, India */
     {63, 123, false},                       /* East Africa */
@@ -3339,6 +3345,17 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
                     c.room = a.door;
                     c.spot = DoorSpot(false, a.door);
                 }
+        }
+        if (p.kind == kShopWare) {
+            int n = 0;
+            for (const auto &a : kSoldIn) {
+                if (a.at != slots[p.key - 1].list->at || (a.fact & ~done) || n == TERRA_SOLD_IN ||
+                    (a.door == 942 && (done & IS_BURNT) && !(done & IS_NIRLAKE)))
+                    continue;
+                c.sold[n].door = a.door;
+                c.sold[n].spot = DoorSpot(false, a.door);
+                c.sold[n++].open = opened(a.door, 0);
+            }
         }
         bool later = false;
         for (const auto &f : kFactFlag) {

@@ -30,8 +30,9 @@ DOCK_TABLE = 0x99FAF3      # where the ship lands, 14 bytes each ($C4:FA52)
 
 # The jetties the randomizer adds (src/terra_rando.cpp): x, y, ship lies north.
 NEW_DOCKS = [(215, 133, True), (199, 132, False), (192, 126, False), (201, 107, False),
-             (213, 39, True), (32, 100, False), (73, 112, False), (87, 116, False),
+             (216, 60, False), (32, 100, False), (73, 112, False), (87, 116, False),
              (63, 123, False)]
+NO_ICEBERG = (215, 61)
 
 
 # The bridge at Colorado, built from the east: the tiles beside it.
@@ -114,12 +115,14 @@ class Overworld:
         return 0 <= y < 256 and self.tiles[y * 256 + x % 256] < SOLID
 
     def ship_sails(self):
-        """Tiles of the open sea ($80:C47F: $A0-$BF), from off Liotto."""
+        """Tiles of the open sea ($80:C47F: $A0-$BF), from off Liotto. The game puts no
+        iceberg beside the jetty of Greenland (src/terra_world.c, Rebuild)."""
         seen, queue = {(224, 160)}, [(224, 160)]
         while queue:
             x, y = queue.pop()
             for n in (((x + 1) % 256, y), ((x - 1) % 256, y), (x, y + 1), (x, y - 1)):
-                if n not in seen and 0 <= n[1] < 256 and 0xA0 <= self.tiles[n[1] * 256 + n[0]] < 0xC0:
+                if n not in seen and 0 <= n[1] < 256 and (n == NO_ICEBERG or
+                                                          0xA0 <= self.tiles[n[1] * 256 + n[0]] < 0xC0):
                     seen.add(n)
                     queue.append(n)
         return seen

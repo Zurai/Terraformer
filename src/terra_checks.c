@@ -72,7 +72,9 @@ void TerraCheckSkip(int i, bool skip)
     char path[64];
     if (i < 0 || i >= s_count)
         return;
-    s_check[i].skipped = skip;
+    for (int k = 0; k < s_count; k++)       /* in every town that sells it */
+        if (s_check[k].name == s_check[i].name && s_check[k].ware == s_check[i].ware)
+            s_check[k].skipped = skip;
     if (s_check[i].name)
         s_skip[s_check[i].name - kPlaceName] = skip;
     else
@@ -199,7 +201,7 @@ static void AddWare(const TerraShopOnce *w, const TerraRandoCheck *all, int n, i
     if (s_count >= MAX_CHECKS)
         return;
     TerraCheck c = {NULL, shop, kPlaceName[shop].area, w->id, TERRA_CHECK_OPEN, "Sold only while you have none of it", -1,
-                    w->sold, s_skip_ware[w->id], "", ""};
+                    w->sold, s_skip_ware[w->id], "", "", false, NULL};
     for (int i = 0; i < n; i++)
         if (all[i].kind == 's' && all[i].key == w->first) {
             c.state = all[i].state;
@@ -222,15 +224,51 @@ const char *TerraChecksHere(void)
     return TerraPlaceWilds(TerraWorldContinentAt(x & 255, y & 255), x & 255);
 }
 
-/* Freedom's first shop sells the same in Litz and in Nirlake before its fire. While Ark is
- * in one of them it stands there. */
-#define SHOP_SHARED 0x50        /* its first ware */
-static const char *SharedArea(void)
+/* "Shop, also in Freedom and Nirlake": the other towns of a shop that several have. A name
+ * that the player gave stays. */
+static void AlsoIn(TerraCheck *c, const TerraRandoCheck *of)
 {
-    const int map = TerraMapsCurrent();
-    const char *here = map > 5 ? TerraPlaceAreaOf(map) : "";
-    const bool sold = !strcmp(here, "Litz") || (!strcmp(here, "Nirlake") && !TerraFlag(0x0EB) && !TerraFlag(0x0EC));
-    return sold ? here : NULL;
+    const char *town[TERRA_SOLD_IN];
+    int n = 0;
+    if (TerraPlaceRenamed(c->place))
+        return;
+    for (int i = 0; i < TERRA_SOLD_IN && of->sold[i].door; i++) {
+        const char *area = TerraPlaceAreaOf(of->sold[i].door);
+        if (strcmp(area, c->area) != 0)
+            town[n++] = area;
+    }
+    if (!n)
+        return;
+    int len = snprintf(c->group, sizeof c->group, "Shop, also in ");
+    for (int i = 0; i < n && len < (int)sizeof c->group; i++)
+        len += snprintf(c->group + len, sizeof c->group - (size_t)len, "%s%s", !i ? "" : i == n - 1 ? " and " : ", ", town[i]);
+}
+
+/* The lines from first on are a shop. Those of its wares that other towns sell, too, stand
+ * there as well, town by town. */
+static void OtherTowns(int first, const TerraRandoCheck *of)
+{
+    const int end = s_count;
+    if (first == end || !of || !of->sold[0].door)
+        return;
+    for (int t = 0; t < TERRA_SOLD_IN && of->sold[t].door; t++) {
+        const char *area = TerraPlaceAreaOf(of->sold[t].door);
+        if (!strcmp(area, s_check[first].area))
+            continue;
+        for (int i = first; i < end && s_count < MAX_CHECKS; i++) {
+            TerraCheck c = s_check[i];
+            c.area = area;
+            c.spot = of->sold[t].spot;
+            c.state = of->sold[t].open ? TERRA_CHECK_OPEN : TERRA_CHECK_SHUT;
+            if (s_check[i].state != TERRA_CHECK_SHUT && !of->sold[t].open)
+                c.hint = "";
+            c.copy = true;
+            AlsoIn(&c, of);
+            s_check[s_count++] = c;
+        }
+    }
+    for (int i = first; i < end; i++)
+        AlsoIn(&s_check[i], of);
 }
 
 void TerraChecksUpdate(void)
@@ -259,31 +297,35 @@ void TerraChecksUpdate(void)
     static TerraShopOnce ware[MAX_WARES];
     const int wares = TerraShopOnceWares(ware, MAX_WARES);
     /* in the order of the names */
-    const char *shared = SharedArea();
+    int shop = 0;                           /* the first line of the shop, and what is known of it */
+    const TerraRandoCheck *of = NULL;
     for (int k = 0; k < kPlaceNames; k++) {
         const TerraPlaceName *p = &kPlaceName[k];
-        const int first = s_count;
+        if (p->kind == 's' && TerraPlaceHead(k) == k) {
+            shop = s_count;
+            of = NULL;
+        }
         if (TerraSeedExcluded(p->kind, p->key))
             continue;
         for (int i = 0; i < n; i++)
             if (all[i].kind == p->kind && all[i].key == p->key && InSeed(&all[i]) && s_count < MAX_CHECKS) {
                 const TerraCheck c = {p, k, all[i].room ? TerraPlaceAreaOf(all[i].room) : p->area, 0, all[i].state, all[i].hint, all[i].spot,
-                                      TerraRunDone(all[i].kind, all[i].key), s_skip[k], "", ""};
+                                      TerraRunDone(all[i].kind, all[i].key), s_skip[k], "", "", false, NULL};
                 s_check[s_count] = c;
                 s_check[s_count].stage = all[i].stage;
                 Label(&s_check[s_count++]);
+                of = &all[i];
                 break;
             }
         if (p->kind != 's')
             continue;
         const int head = TerraPlaceHead(k);
-        if (k + 1 == kPlaceNames || TerraPlaceHead(k + 1) != head)      /* behind the last of the shop */
+        if (k + 1 == kPlaceNames || TerraPlaceHead(k + 1) != head) {    /* behind the last of the shop */
             for (int i = 0; i < wares; i++)
                 if (ware[i].first == kPlaceName[head].key)
                     AddWare(&ware[i], all, n, head);
-        if (shared && kPlaceName[head].key == SHOP_SHARED)
-            for (int i = first; i < s_count; i++)
-                s_check[i].area = shared;
+            OtherTowns(shop, of);
+        }
     }
 }
 

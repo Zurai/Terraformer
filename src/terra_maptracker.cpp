@@ -880,12 +880,14 @@ void Bar(bool playing)
         ImGui::SetItemTooltip("%d checks in reach", s_open_checks[w]);
         ImGui::SameLine();
     }
-    int done = 0;
-    for (int i = 0; i < TerraChecksCount(); i++)
-        done += TerraCheckAt(i)->done;
+    int done = 0, all = 0;
+    for (int i = 0; i < TerraChecksCount(); i++) {
+        done += TerraCheckAt(i)->done && !TerraCheckAt(i)->copy;
+        all += !TerraCheckAt(i)->copy;
+    }
     char text[64] = "No game is running";
     if (playing && TerraSeedActive())
-        std::snprintf(text, sizeof text, "%d of %d done", done, TerraChecksCount());
+        std::snprintf(text, sizeof text, "%d of %d done", done, all);
     else if (playing)
         std::snprintf(text, sizeof text, "This game has no seed");
     const float x = ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(text).x;
