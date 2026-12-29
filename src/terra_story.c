@@ -200,6 +200,8 @@ void TerraStoryGiftTexts(void)
 static const struct { uint32 text, site; int room; uint16 item; const char *line; } kGiftTalk[] = {
     {0x8CE135, 0xCCE030, 360, 0x5D, "{C4 01 DA}Please take these/letters to people/in other towns.|{D2 00} "},   /* Nirlake */
     {0x9683B1, 0, 291, 0, "{C4 01 C1}I am the origin of/all plants. Take/this gift.|"},     /* the Ra Tree's spirit */
+    {0x98975B, 0, 58, 0, "{C4 01 DA}The wind is back!/Please take this.|"},     /* the King of Birds, */
+    {0x989795, 0xD894A3, 150, 0x0C, "{C0 D2 00} "},                             /* ... what he gives */
     {0x939FDC, 0, 312, 0, "{C4 01 C1 C6 04}Nana{6F C6 00}/Please find Servas/at the Great Lakes.|Take this with you."},
     {0x8C80B6, 0xCC806F, 164, 0x0F, "{C4 01 DA}Thank you!/Take this.|{D2 00} "},    /* two mermaids */
 };
@@ -408,6 +410,8 @@ static const struct { uint32 addr; const char *text; bool always; } kShort[] = {
     {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!", false},     /* Amanda */
     /* Eddy in the grown town, right away what he wants (terra_skip.c). */
     {0x8BA4A5, "{C4 01 DA}You're back! Press/the switch left of/the machine.", true},
+    {0x8BA63E, "{C4 01 C1}Yeah, we did it!", true},     /* ... and once the light is on */
+    {0x989831, "{D7}", true},       /* the King of Birds, after his gift: nothing of the gulls, the box closes */
     {0x8CEBCA, "{C4 01 DA}Nine good logs!/Thank you! Here is/your bridge.", true},     /* Colorado */
     /* The rooms of Mu and Polynesia, second page. The original asks for the five
      * continents, but its script ($97:BD99) checks $109, the end of tower 5. */

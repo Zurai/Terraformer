@@ -737,7 +737,7 @@ static void FindLast(int count)
     static bool started;
     std::vector<std::pair<int, int>> now;
     for (int i = 0; i < count; i++)
-        if (TerraCheckAt(i)->done)
+        if (TerraCheckAt(i)->done && !TerraCheckAt(i)->copy)
             now.emplace_back(TerraCheckAt(i)->place, TerraCheckAt(i)->ware);
     std::vector<std::pair<int, int>> fresh;
     for (const auto &k : now)
@@ -925,9 +925,12 @@ static bool DrawChecks(bool playing, const ImVec4 &panel)
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(ImGui::GetFontSize() * 0.5f));
     if (BeginPanel("##checks", panel, 0)) {
         const int count = playing ? TerraChecksCount() : 0;
-        int done = 0, open = 0;
+        int done = 0, open = 0, all = 0;
         for (int i = 0; i < count; i++) {
             const TerraCheck *c = TerraCheckAt(i);
+            if (c->copy)
+                continue;
+            all++;
             done += c->done;
             open += !c->done && !c->skipped && c->state == TERRA_CHECK_OPEN;
         }
@@ -936,7 +939,7 @@ static bool DrawChecks(bool playing, const ImVec4 &panel)
         else {
             ImGui::Text("%d in reach", open);
             char text[32];
-            std::snprintf(text, sizeof text, "%d/%d", done, count);
+            std::snprintf(text, sizeof text, "%d/%d", done, all);
             const float x = ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(text).x;
             ImGui::SameLine(std::max(x, 0.0f));
             ImGui::TextDisabled("%s", text);
