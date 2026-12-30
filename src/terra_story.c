@@ -13,6 +13,7 @@
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_tower.h"
+#include "terra_cliff.h"
 #include "terra_gear.h"
 #include "terra_gift.h"
 #include "types.h"
@@ -543,6 +544,7 @@ uint32 TerraStoryMapChests(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
     const int map = cpu->ram[0x047E] | (cpu->ram[0x047F] << 8);
+    TerraCliffTiles(map);
     if (!s_room_chests || map != MAP_SEALED_ROOM)
         return 0;
     /* A map word is the tile number with the tile's attributes (solid and so

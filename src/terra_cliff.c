@@ -30,9 +30,16 @@ static int Word(uint32 at)
 /* Eklemata: the avalanche sweeps Ark into a cave (391, 392) from which only a wall leads
  * out. Without claws the door to it ($81:D47D, 380 to 376) leads nowhere, and who falls
  * into the hole above that cave ($81:F20E, from 373) is back at its edge, where he would
- * climb out. A saved state can still put him behind the door, or stand in it before the
- * first poll shuts it: he is led out before he can set off anything, for the avalanche
- * opens the slope to the boss for good. */
+ * climb out. Nothing leads back out of 380 either, so a wall of ice stands below its
+ * entrance on map 375, of the pieces that the room has elsewhere: only claws get up there.
+ * A saved state can still put him behind it, or stand in the door before the first poll
+ * shuts it: he is led to the foot of the wall before he can set off anything, for the
+ * avalanche opens the slope to the boss for good. */
+#define MAP_ASCENT  375
+#define WALL_X      3
+#define WALL_Y      29        /* up to the cave's floor */
+#define FOOT_X      64        /* pixels, below the wall */
+#define FOOT_Y      560
 #define MAP_CAVERN  380
 #define MAP_SLOPE   373
 #define MAP_SNOW    376       /* where the avalanche comes down */
@@ -40,6 +47,26 @@ static int Word(uint32 at)
 #define MAP_PIT     392
 #define DOOR        0x81D47Du
 #define HOLE        0x81F20Eu
+static bool Waits(void)
+{
+    return TerraSeedActive() && TerraSeedAvalancheWaits();
+}
+
+void TerraCliffTiles(int map)
+{
+    /* The bare ice of (8,56), but of the kind $0F as in the nest and the cave 392: that is
+     * what claws hold on. The vine next to it is $0D, and anyone climbs it. */
+    static const uint16 kIce[4] = {0x3E32, 0x3E3A, 0x3E42, 0x3E4A};
+    if (map != MAP_ASCENT || !Waits())
+        return;
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 2; x++) {
+            uint8 *p = &g_ram[0xA000 + ((WALL_Y + y) * 32 + WALL_X + x) * 2];
+            p[0] = (uint8)kIce[y];
+            p[1] = (uint8)(kIce[y] >> 8);
+        }
+}
+
 static void Avalanche(int map)
 {
     static const uint8 kDoor[12] = {0x17, 0x04, 0x02, 0x02, 0x78, 0x01, 0x00, 0x66, 0x58, 0x00, 0x10, 0x01};
@@ -51,15 +78,15 @@ static void Avalanche(int map)
         (memcmp(hole, kFall, sizeof kFall) != 0 && memcmp(hole, kBack, sizeof kBack) != 0))
         return;
     const bool playing = map > 1;       /* on the title, a state may be loaded any moment */
-    const bool shut = !playing || (TerraSeedActive() && TerraSeedAvalancheWaits() && TerraInvCount(ITEM_CLAWS) == 0);
+    const bool shut = !playing || (Waits() && TerraInvCount(ITEM_CLAWS) == 0);
     door[2] = shut ? 0 : kDoor[2];
     memcpy(hole, shut ? kBack : kFall, sizeof kFall);
     const int x = Word(0x0966) / 16, y = Word(0x0968) / 16;
-    const bool there = (map == MAP_CAVERN && x >= 22 && x <= 25 && y >= 3 && y <= 7) ||
+    const bool there = (map == MAP_ASCENT && x >= 2 && x <= 6 && y >= WALL_Y + 4 && y <= WALL_Y + 6) ||
                        (map == MAP_SLOPE && x >= 51 && x <= 56 && y >= 38 && y <= 45);
     if (playing && shut && TerraBoxFreeFrames() > 0 && !TerraMapsWarping()) {
-        if (map == MAP_SNOW)
-            TerraMapsWarpToAt(MAP_CAVERN, 376, 144, 0, 0x66);
+        if (map == MAP_SNOW || map == MAP_CAVERN)
+            TerraMapsWarpToAt(MAP_ASCENT, FOOT_X, FOOT_Y, 0, 6);
         else if (map == MAP_BURIED || map == MAP_PIT)
             TerraMapsWarpToAt(MAP_SLOPE, 856, 632, 0, 6);
     }
@@ -67,8 +94,8 @@ static void Avalanche(int map)
         told = -1;
     if (shut && there && told < 0) {
         told = map;
-        TerraBoxSay(map == MAP_CAVERN ? "Avalanche ahead! No way on without the Sharp Claws."
-                                      : "No way out of that hole without the Sharp Claws.");
+        TerraBoxSay(map == MAP_ASCENT ? "Too steep and icy. The Sharp Claws would hold here."
+                                      : "A pit under the snow! Only claws lead out.");
     }
 }
 
