@@ -1111,7 +1111,20 @@ const struct ArkPalette { const char *name; uint32_t color[TERRA_PARTS]; } kArkP
     {"Mint",   {0x30B890, 0xF0F0E0, 0xF08850}}, {"Mono",   {0x707078, 0xD8D8E0, 0xA0A0A8}},
 };
 
-/* Ark from all sides, each of his pixels a square. */
+/* Every pixel a square, 0 is left out. */
+void DrawPixels(const uint32_t *pixels, int w, int h, float left, float top, float size)
+{
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    for (int y = 0; y < h; y++, pixels += w)
+        for (int x = 0, end; x < w; x = end) {
+            for (end = x + 1; end < w && pixels[end] == pixels[x]; end++) {}
+            if (pixels[x])
+                draw->AddRectFilled(ImVec2(left + x * size, top + y * size),
+                                    ImVec2(left + end * size, top + (y + 1) * size), pixels[x]);
+        }
+}
+
+/* Ark from all sides. */
 void ArkPicture()
 {
     uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W];
@@ -1127,32 +1140,85 @@ void ArkPicture()
     draw->AddRectFilled(at, ImVec2(at.x + all.x, at.y + all.y), IM_COL32(0x4C, 0x68, 0x58, 0xFF), 4.0f);
     for (int view = 0; view < TERRA_ARK_VIEWS && TerraLookPicture(view, pixels); view++) {
         const float left = std::floor(at.x + gap + view * (size * TERRA_ARK_W + gap)), top = std::floor(at.y + gap);
-        for (int y = 0; y < TERRA_ARK_H; y++) {
-            for (int x = 0, end; x < TERRA_ARK_W; x = end) {
-                for (end = x + 1; end < TERRA_ARK_W && pixels[y][end] == pixels[y][x]; end++) {}
-                if (pixels[y][x])
-                    draw->AddRectFilled(ImVec2(left + x * size, top + y * size),
-                                        ImVec2(left + end * size, top + (y + 1) * size), pixels[y][x]);
-            }
-        }
+        DrawPixels(pixels[0], TERRA_ARK_W, TERRA_ARK_H, left, top, size);
     }
     ImGui::Dummy(all);
+}
+
+/* Every attack over and over, in the colors that he and his spear have now. */
+void SpearPicture()
+{
+    static const char *const kNames[TERRA_MOVES] = {"Thrust", "Many thrusts", "Dash", "Jump", "Dash and jump"};
+    static uint32_t pixels[TERRA_MOVE_H][TERRA_MOVE_W];
+    if (!TerraLookMove(0, 0, pixels))
+        return;
+    const float gap = ImGui::GetFontSize() * 0.4f, line = ImGui::GetTextLineHeight();
+    /* As many in a row as are still large, else three. */
+    const float room = ImGui::GetContentRegionAvail().x, best = std::max(2.0f, std::floor(ImGui::GetFontSize() / 9.0f));
+    const auto fits = [&](int n) { return std::floor((room - gap * (n - 1)) / (n * TERRA_MOVE_W)); };
+    int across = 3;
+    for (int n : {2, 3, (int)TERRA_MOVES})
+        if (fits(n) >= std::max(2.0f, best - 1.0f))
+            across = n;
+    const float size = std::clamp(fits(across), 1.0f, best);
+    const ImVec2 at = ImGui::GetCursorScreenPos(), box(size * TERRA_MOVE_W, size * TERRA_MOVE_H + line);
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    const int now = (int)(SDL_GetTicks() / 20 % 1000000);
+    for (int i = 0; i < TERRA_MOVES; i++) {
+        const float x = at.x + i % across * (box.x + gap), y = at.y + i / across * (box.y + gap);
+        draw->AddRectFilled(ImVec2(x, y), ImVec2(x + box.x, y + box.y), IM_COL32(0x4C, 0x68, 0x58, 0xFF), 4.0f);
+        TerraLookMove(i, now % TerraLookMoveTicks(i), pixels);
+        DrawPixels(pixels[0], TERRA_MOVE_W, TERRA_MOVE_H, x, y, size);
+        const float name = ImGui::CalcTextSize(kNames[i]).x;
+        draw->AddText(ImVec2(x + std::max(0.0f, (box.x - name) / 2.0f), y + size * TERRA_MOVE_H - line * 0.2f),
+                      IM_COL32(0xFF, 0xFF, 0xFF, 0xFF), kNames[i]);
+    }
+    const int rows = (TERRA_MOVES + across - 1) / across;
+    ImGui::Dummy(ImVec2(across * box.x + (across - 1) * gap, rows * box.y + (rows - 1) * gap));
+}
+
+void Split(uint32_t color, float rgb[3])
+{
+    for (int i = 0; i < 3; i++)
+        rgb[i] = (color >> (16 - 8 * i) & 255) / 255.0f;
+}
+
+uint32_t Joined(const float rgb[3])
+{
+    uint32_t color = 0;
+    for (int i = 0; i < 3; i++)
+        color = color << 8 | (uint32_t)std::lround(std::clamp(rgb[i], 0.0f, 1.0f) * 255.0f);
+    return color;
 }
 
 bool ArkColor(const char *label, uint32_t *color, const char *tip)
 {
     if (!Shown(label, tip))
         return false;
-    float rgb[3] = {(*color >> 16 & 255) / 255.0f, (*color >> 8 & 255) / 255.0f, (*color & 255) / 255.0f};
+    float rgb[3];
+    Split(*color, rgb);
     ImGui::PushID(label);
     Above(label, tip);
     const bool changed = ImGui::ColorEdit3("##color", rgb, ImGuiColorEditFlags_PickerHueWheel);
     ImGui::PopID();
-    if (changed) {
-        *color = 0;
-        for (float v : rgb)
-            *color = *color << 8 | (uint32_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f);
-    }
+    if (changed)
+        *color = Joined(rgb);
+    return changed;
+}
+
+/* The wheel stays open on the page, so that it never lies over the attacks beside it. */
+bool SpearWheel(uint32_t *color)
+{
+    static float rgb[3];        /* kept: a gray has no hue, and the wheel would jump */
+    if (Joined(rgb) != *color)
+        Split(*color, rgb);
+    ImGui::BeginGroup();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
+    const bool changed = ImGui::ColorPicker3("##spear", rgb, ImGuiColorEditFlags_PickerHueWheel |
+        ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_DisplayHex);
+    ImGui::EndGroup();
+    if (changed)
+        *color = Joined(rgb);
     return changed;
 }
 
@@ -1232,11 +1298,17 @@ void CosmeticsPage()
     bool spear = Pick("Color of the spear", &s_settings.spear, kSpears, TERRA_SPEARS,
                       "As weapon: every weapon has its own color, as in the game.\n"
                       "Custom: the color that you pick, whatever weapon he holds.");
-    if (s_settings.spear == TERRA_SPEAR_CUSTOM || !s_query.empty()) {
+    if (!s_query.empty()) {
         ImGui::BeginDisabled(s_settings.spear != TERRA_SPEAR_CUSTOM);
         spear |= ArkColor("Spear", &s_settings.spear_color,
                           "A click on the field shows all colors. The darker and lighter shades follow from it.");
         ImGui::EndDisabled();
+    } else {
+        if (s_settings.spear == TERRA_SPEAR_CUSTOM) {
+            spear |= SpearWheel(&s_settings.spear_color);
+            ImGui::SameLine(0.0f, ImGui::GetFontSize());
+        }
+        SpearPicture();
     }
 
     if (changed || spear) {

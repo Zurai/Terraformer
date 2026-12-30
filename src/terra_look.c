@@ -304,36 +304,104 @@ static const struct {
     bool mirrored;
 } kView[TERRA_ARK_VIEWS] = {{kFront, 0, 3, false}, {kRight, 1, 0, false}, {kBack, 0, 3, false}, {kRight, 1, 0, true}};
 
-bool TerraLookPicture(int view, uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W])
+/* As the screen shows it: 0xAABBGGRR. */
+static uint32 Opaque(unsigned v)
+{
+    const unsigned r = v & 31, g = v >> 5 & 31, b = v >> 10 & 31;
+    return 0xFF000000u | (b << 3 | b >> 2) << 16 | (g << 3 | g >> 2) << 8 | (r << 3 | r >> 2);
+}
+
+static void ArkPalette(uint32 *color)
 {
     uint16 own[COLORS];
+    Colors(s_look, g_ram[WORN], own);
+    for (int i = 0; i < 16; i++)
+        color[i] = Opaque(Word(RomPtr(SOURCE) + i * 2));
+    for (int c = 0; c < COLORS; c++)
+        color[kIndex[c]] = Opaque(own[c]);
+}
+
+/* Color n of a pixel in a tile, 0 = nothing there. */
+static int Pixel(const uint8 *p, int x, int y)
+{
+    const int bit = 7 - x;
+    return (p[y * 2] >> bit & 1) | (p[y * 2 + 1] >> bit & 1) << 1 |
+           (p[y * 2 + 16] >> bit & 1) << 2 | (p[y * 2 + 17] >> bit & 1) << 3;
+}
+
+bool TerraLookPicture(int view, uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W])
+{
     uint32 color[16];
 
     memset(pixels, 0, sizeof(uint32_t) * TERRA_ARK_H * TERRA_ARK_W);
     if (view < 0 || view >= TERRA_ARK_VIEWS || !Ready())
         return false;
-    Colors(s_look, g_ram[WORN], own);
-    for (int i = 0; i < 16; i++) {
-        unsigned v = Word(RomPtr(SOURCE) + i * 2);
-        for (int c = 0; c < COLORS; c++)
-            if (kIndex[c] == i)
-                v = own[c];
-        const unsigned r = v & 31, g = v >> 5 & 31, b = v >> 10 & 31;
-        color[i] = 0xFF000000u | (b << 3 | b >> 2) << 16 | (g << 3 | g >> 2) << 8 | (r << 3 | r >> 2);
-    }
+    ArkPalette(color);
     for (int n = TILES - 1; n >= 0; n--) {
         const Tile *t = &kView[view].tiles[n];
         const uint8 *p = RomPtr(0xE00000u | t->addr);
         for (int i = 0; i < 64; i++) {
-            const int row = i / 8, bit = 7 - i % 8;
-            const int c = (p[row * 2] >> bit & 1) | (p[row * 2 + 1] >> bit & 1) << 1 |
-                          (p[row * 2 + 16] >> bit & 1) << 2 | (p[row * 2 + 17] >> bit & 1) << 3;
+            const int c = Pixel(p, i % 8, i / 8);
             int x = kView[view].x + t->x + i % 8;
-            const int y = kView[view].y + t->y + row;
+            const int y = kView[view].y + t->y + i / 8;
             if (kView[view].mirrored)
                 x = TERRA_ARK_W - 1 - x;
             if (c && x >= 0 && x < TERRA_ARK_W && y < TERRA_ARK_H)
                 pixels[y][x] = color[c];
+        }
+    }
+    return true;
+}
+
+/* ---- his attacks ---------------------------------------------------------- */
+
+typedef struct MoveTile {
+    int8 x, y;                  /* from the spot on the ground that he stands on */
+    uint8 look;                 /* bit 0: the spear's palette, 1: mirrored, 2: upside down */
+    uint32 at;                  /* in the ROM, from bank $C0 on */
+} MoveTile;
+typedef struct MoveFrame { uint16 first; uint8 count, ticks; } MoveFrame;
+typedef struct MoveFrames { uint8 first, count; } MoveFrames;
+#include "terra_look_moves.inc"
+#define GROUND_X   50           /* in the picture */
+#define GROUND_Y   60
+
+int TerraLookMoveTicks(int move)
+{
+    int ticks = 0;
+    if (move >= 0 && move < TERRA_MOVES)
+        for (int i = 0; i < kMove[move].count; i++)
+            ticks += kMoveFrame[kMove[move].first + i].ticks;
+    return ticks;
+}
+
+bool TerraLookMove(int move, int tick, uint32_t pixels[TERRA_MOVE_H][TERRA_MOVE_W])
+{
+    uint32 color[2][16];
+
+    memset(pixels, 0, sizeof(uint32_t) * TERRA_MOVE_H * TERRA_MOVE_W);
+    if (move < 0 || move >= TERRA_MOVES || tick < 0 || !Ready())
+        return false;
+    ArkPalette(color[0]);
+    const int weapon = g_ram[WEAPON] - 0x80;
+    const int set = weapon >= 0 && weapon < (int)sizeof kSpearOf ? kSpearOf[weapon] : 0;
+    for (int i = 0; i < 16; i++)
+        color[1][i] = Opaque(Word(RomPtr(SOURCE) + 0x20 + i * 2));
+    for (int c = 0; c < SHADES; c++)
+        color[1][FIRST + c] = Opaque(s_spear == TERRA_SPEAR_CUSTOM ? Shaded(s_spear_rgb, kSpearShade[c])
+                                                                 : kSpear[set][c]);
+    const MoveFrame *f = &kMoveFrame[kMove[move].first];
+    for (int i = 1; i < kMove[move].count && tick >= f->ticks; i++)
+        tick -= f++->ticks;
+    for (int n = f->count - 1; n >= 0; n--) {       /* the first lie in front */
+        const MoveTile *t = &kMoveTile[f->first + n];
+        const uint8 *p = RomPtr(0xC00000u + t->at);
+        for (int i = 0; i < 64; i++) {
+            const int c = Pixel(p, i % 8, i / 8);
+            const int x = GROUND_X + t->x + (t->look & 2 ? 7 - i % 8 : i % 8);
+            const int y = GROUND_Y + t->y + (t->look & 4 ? 7 - i / 8 : i / 8);
+            if (c && x >= 0 && x < TERRA_MOVE_W && y >= 0 && y < TERRA_MOVE_H)
+                pixels[y][x] = color[t->look & 1][c];
         }
     }
     return true;
