@@ -127,6 +127,8 @@ struct Settings {
     bool pause = true;
     int ark_look = TERRA_LOOK_ARMOR; /* the colors of his clothes */
     uint32_t ark_colors[TERRA_PARTS] = {kTerraArkColors[0], kTerraArkColors[1], kTerraArkColors[2]};
+    int spear = TERRA_SPEAR_WEAPON;
+    uint32_t spear_color = TERRA_SPEAR_COLOR;
     int music = TERRA_MUSIC_ORIGINAL; /* terra_music.h */
     uint32_t music_number = 0; /* another one, another shuffle */
     bool auto_equip = true; /* terra_gear.h */
@@ -180,6 +182,7 @@ struct ContextScope {
 
 const char *const kMessageKeys[TERRA_MSG_MODES] = {"none", "items", "all"};
 const char *const kLookKeys[TERRA_LOOKS] = {"original", "armor", "custom"};
+const char *const kSpearKeys[TERRA_SPEARS] = {"weapon", "custom"};
 const char *const kMusicKeys[TERRA_MUSIC_MODES] = {"original", "shuffled", "random"};
 
 /* ── Settings file ─────────────────────────────────────────────────────── */
@@ -210,6 +213,9 @@ void SaveSettings()
         "ArkTrousers = %06X\n"
         "ArkShoulders = %06X\n"
         "ArkHair = %06X\n"
+        "# weapon (each has its own color) or custom: the color below for all of them\n"
+        "Spear = %s\n"
+        "SpearColor = %06X\n"
         "# original, shuffled (by the seed and the number) or random\n"
         "Music = %s\n"
         "MusicNumber = %u\n"
@@ -238,6 +244,7 @@ void SaveSettings()
         "PadBug = %s\n",
         kLookKeys[s_settings.ark_look], (unsigned)s_settings.ark_colors[TERRA_PART_TROUSERS],
         (unsigned)s_settings.ark_colors[TERRA_PART_SHOULDERS], (unsigned)s_settings.ark_colors[TERRA_PART_HAIR],
+        kSpearKeys[s_settings.spear], (unsigned)s_settings.spear_color,
         kMusicKeys[s_settings.music], (unsigned)s_settings.music_number,
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
         s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0,
@@ -282,6 +289,12 @@ void LoadSettings()
         else if (!std::strcmp(key, "ArkTrousers"))    s_settings.ark_colors[TERRA_PART_TROUSERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkShoulders"))   s_settings.ark_colors[TERRA_PART_SHOULDERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkHair"))        s_settings.ark_colors[TERRA_PART_HAIR] = ColorOf(text);
+        else if (!std::strcmp(key, "SpearColor"))     s_settings.spear_color = ColorOf(text);
+        else if (!std::strcmp(key, "Spear")) {
+            for (int i = 0; i < TERRA_SPEARS; i++)
+                if (!std::strcmp(text, kSpearKeys[i]))
+                    s_settings.spear = i;
+        }
         else if (!std::strcmp(key, "Music")) {
             for (int i = 0; i < TERRA_MUSIC_MODES; i++)
                 if (!std::strcmp(text, kMusicKeys[i]))
@@ -1214,8 +1227,21 @@ void CosmeticsPage()
     }
     EndColumns(columns);
 
-    if (changed) {
+    static const char *const kSpears[TERRA_SPEARS] = {"As weapon", "Custom"};
+    Group("Spear");
+    bool spear = Pick("Color of the spear", &s_settings.spear, kSpears, TERRA_SPEARS,
+                      "As weapon: every weapon has its own color, as in the game.\n"
+                      "Custom: the color that you pick, whatever weapon he holds.");
+    if (s_settings.spear == TERRA_SPEAR_CUSTOM || !s_query.empty()) {
+        ImGui::BeginDisabled(s_settings.spear != TERRA_SPEAR_CUSTOM);
+        spear |= ArkColor("Spear", &s_settings.spear_color,
+                          "A click on the field shows all colors. The darker and lighter shades follow from it.");
+        ImGui::EndDisabled();
+    }
+
+    if (changed || spear) {
         TerraLookSet(s_settings.ark_look, color);
+        TerraLookSpearSet(s_settings.spear, s_settings.spear_color);
         unsaved = true;
     }
     if (unsaved && !ImGui::IsAnyItemActive()) { /* not for every step of a drag */
@@ -2737,6 +2763,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraUiLoadSettings();
     TerraPadStart();
     TerraLookSet(s_settings.ark_look, s_settings.ark_colors);
+    TerraLookSpearSet(s_settings.spear, s_settings.spear_color);
     TerraMusicSet(s_settings.music, s_settings.music_number);
     TerraGearSetAutoEquip(s_settings.auto_equip);
     TerraSkipSetLevelText(s_settings.skip_level_text);

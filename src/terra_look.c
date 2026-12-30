@@ -1,4 +1,4 @@
-/* The colors of Ark's clothes, see terra_look.h. */
+/* The colors of Ark's clothes and his spear, see terra_look.h. */
 
 #include "terra_look.h"
 
@@ -156,10 +156,105 @@ static bool Ready(void)
     return ready > 0;
 }
 
+/* ---- the spear ------------------------------------------------------------ */
+
+#define SPEARS     0xB3DDF2u     /* eight sets of six colors, dark to light */
+#define WEAPON     0x064Au
+#define HUD_RED    0x2D7D        /* the game puts it into color 2 for a sign of its own */
+enum { SETS = 8, SHADES = 6, FIRST = 2, FULL = 4 };
+static const uint16 kSpear[SETS][SHADES] = {
+    {0x00CC, 0x00F0, 0x0134, 0x15F7, 0x2ABA, 0x3F9E}, {0x2807, 0x1C0B, 0x100F, 0x0018, 0x013F, 0x029F},
+    {0x2D25, 0x2584, 0x1A02, 0x22E6, 0x2BCA, 0x53F4}, {0x44C0, 0x5160, 0x6200, 0x6682, 0x6F24, 0x7BCA},
+    {0x3405, 0x4049, 0x486E, 0x5916, 0x7E1F, 0x7F5F}, {0x14C5, 0x1D08, 0x296C, 0x3A10, 0x4AD5, 0x5F9A},
+    {0x0530, 0x0615, 0x06FA, 0x07FF, 0x2FFF, 0x5BFF}, {0x2007, 0x14A9, 0x096B, 0x0252, 0x037B, 0x5FFF},
+};
+/* Which one a weapon has, from $80 on; measured in the game. */
+static const uint8 kSpearOf[32] = {0, 3, 0, 5, 2, 3, 3, 1, 3, 6, 4, 5, 1, 4, 7, 6,
+                                   5, 0, 7, 1, 6, 0, 4, 0, 0, 0, 0, 0, 1, 3, 3, 2};
+static const uint8 kSpearShade[SHADES] = {28, 42, 58, 78, 100, 150};
+static int s_spear;
+static uint32 s_spear_rgb = TERRA_SPEAR_COLOR;
+
+void TerraLookSpearSet(int spear, uint32_t rgb)
+{
+    s_spear = spear;
+    s_spear_rgb = rgb;
+}
+
+/* Colors 3-7 are those of a weapon or our shades of any color, also in a save state
+ * made with another setting. */
+static bool IsSpear(const uint8 *p)
+{
+    bool ours = true;
+    const int full = Word(p + FULL * 2);
+    for (int n = 0; n < SETS; n++) {
+        bool same = true;
+        for (int c = 1; c < SHADES; c++)
+            same &= Word(p + c * 2) == kSpear[n][c];
+        if (same)
+            return true;
+    }
+    for (int c = 1; c < SHADES; c++)
+        for (int s = 0; s < 15; s += 5) {
+            const unsigned low = (unsigned)(full >> s & 31) << 3, v = (unsigned)(Word(p + c * 2) >> s & 31);
+            ours &= v >= Shade(low, kSpearShade[c]) && v <= Shade(low + 7, kSpearShade[c]);
+        }
+    return ours && full;
+}
+
+static void SpearPoll(void)
+{
+    static int ready;           /* -1: another ROM */
+    static bool patched;
+    static uint32 patched_rgb;
+    const bool custom = s_spear == TERRA_SPEAR_CUSTOM;
+    uint16 own[SHADES];
+
+    if (!ready) {
+        ready = 1;
+        for (int i = 0; i < SETS * SHADES; i++)
+            if (Word(RomPtr(SPEARS) + i * 2) != kSpear[i / SHADES][i % SHADES])
+                ready = -1;
+        if (ready < 0) {
+            fprintf(stderr, "[terra] unexpected colors at $%06X, the spear keeps its own\n", (unsigned)SPEARS);
+            fflush(stderr);
+        }
+    }
+    if (ready < 0)
+        return;
+    for (int c = 0; c < SHADES; c++)
+        own[c] = Shaded(s_spear_rgb, kSpearShade[c]);
+    if (custom != patched || (custom && patched_rgb != s_spear_rgb)) {
+        for (int i = 0; i < SETS * SHADES; i++) {       /* for the next time they are loaded */
+            const uint16 v = custom ? own[i % SHADES] : kSpear[i / SHADES][i % SHADES];
+            RomPtr(SPEARS)[i * 2] = (uint8)v;
+            RomPtr(SPEARS)[i * 2 + 1] = (uint8)(v >> 8);
+        }
+        patched = custom;
+        patched_rgb = s_spear_rgb;
+    }
+
+    /* What is loaded. */
+    const int weapon = g_ram[WEAPON] - 0x80;
+    uint8 *palette = &g_ram[SHADOW + 0x120 + FIRST * 2];
+    if (weapon < 0 || weapon >= (int)sizeof kSpearOf || !IsSpear(palette))
+        return;
+    const uint16 *want = custom ? own : kSpear[kSpearOf[weapon]];
+    for (int c = 0; c < SHADES; c++) {
+        const uint16 have = Word(palette + c * 2);
+        if (have == want[c] || (c == 0 && have == HUD_RED))
+            continue;
+        palette[c * 2] = (uint8)want[c];
+        palette[c * 2 + 1] = (uint8)(want[c] >> 8);
+        g_ppu->cgram[0x90 + FIRST + c] = want[c];
+    }
+}
+
 void TerraLookPoll(void)
 {
     uint16 want[COLORS];
 
+    SpearPoll();
     if (!Ready())
         return;
     Colors(s_look, g_ram[WORN], want);

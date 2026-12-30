@@ -26,6 +26,14 @@ extern const uint32_t kTerraArkColors[TERRA_PARTS];
 
 /* custom: 0xRRGGBB for every part, the darker shades follow from it. */
 void TerraLookSet(int look, const uint32_t custom[TERRA_PARTS]);
+/*
+ * The color of his spear. The game has eight sets of six shades at $B3:DDF2 and
+ * loads the one of the weapon into colors 2-7 of OBJ palette 1.
+ */
+enum { TERRA_SPEAR_WEAPON, TERRA_SPEAR_CUSTOM, TERRA_SPEARS };
+#define TERRA_SPEAR_COLOR 0x30A0F0u     /* to start from */
+/* rgb: 0xRRGGBB for every weapon, the other shades follow from it. */
+void TerraLookSpearSet(int spear, uint32_t rgb);
 /* Once per frame. */
 void TerraLookPoll(void);
 
