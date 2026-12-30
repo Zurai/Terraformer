@@ -266,6 +266,22 @@ std::vector<TerraRoomPlot> TerraRoomPlots(int map)
     return out;
 }
 
+/* For terra_cliff.c. */
+extern "C" bool TerraRoomChar(int map, int n, uint8_t *out)
+{
+    static Loaded from;
+    static int loaded = -1;
+    if (loaded != map) {
+        from = Loaded();
+        loaded = Load(map, &from) ? map : -1;
+    }
+    const size_t at = (size_t)n * 32;
+    if (loaded != map || at + 32 > from.vram.size())
+        return false;
+    std::copy_n(from.vram.begin() + (std::ptrdiff_t)at, 32, out);
+    return true;
+}
+
 bool TerraRoomDraw(int map, bool all, TerraRoom *out)
 {
     Loaded from;
