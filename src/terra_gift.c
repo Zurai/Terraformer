@@ -25,7 +25,8 @@
  *
  *   COP $56 <item> <jump>   room for the item? no -> script jumps
  *     80:9A84  AND #$00FF
- *     80:9A87  JSL $8D96ED       <- mod_hook TerraGiftAsks: 0 always has room
+ *     80:9A87  JSL $8D96ED       <- mod_hook TerraGiftAsks: 0 always has room, and so
+ *                                   has in a seed what Ark has nine of
  *
  *   TERRA_GIFT_ITEM=<hex>   test override: every gift gives this item
  *   TERRA_CHEST_LOG=1       gifts are logged to chest_log.txt as well
@@ -97,7 +98,7 @@ static uint32 GiftHook(CpuState *cpu, const char *kind, uint32 past)
     }
     /* COP $54 turns him away with a full pack, and he may ask again; COP $60 gives
      * all the same, and the game would lose it. */
-    const bool room = TERRA_ITEM_IS_OURS(given) || TerraPackMakeRoom(given);
+    const bool room = TERRA_ITEM_IS_OURS(given) || TerraPackMakeRoomForGift(given);
     if (room || past == TEXT_GIVEN) {
         TerraReviveGift(site);
         TerraRunGift(site);
@@ -145,7 +146,8 @@ uint32 TerraGiftAsks(CpuState *cpu, uint32 pc24)
     (void)pc24;
     if (!cpu->A)
         return ASKS_ROOM;
-    TerraPackMakeRoom(cpu->A);
+    if (!TerraPackMakeRoomForGift(cpu->A) && TerraSeedActive() && TerraInvCount(cpu->A) >= TerraInvMaxCount(cpu->A))
+        return ASKS_ROOM;       /* nothing is lost that he does not have, as with a chest */
     return 0;
 }
 

@@ -101,6 +101,20 @@ static const Patch kPatch[] = {
     /* The cook in Nirlake, once told to give up, would never make his burger,
      * and the town could not grow. */
     {0x8CD77A, 6, {0x02, 0x08, 0x1E, 0x82, 0xBF, 0xD8}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 0), 0xBF, 0xD8}},
+    /* ... and whatever he is told, the beef is ground and goes in a bun: his four questions
+     * have the right answer twice, "Grind it." and "In a bun.", as with the vote. */
+    {0x8CD7B0, 6, {0xD3, 0xD7, 0xDE, 0xD7, 0xD3, 0xD7}, {0xDE, 0xD7, 0xDE, 0xD7, 0xDE, 0xD7}},
+    {0x8CD7C2, 6, {0xC8, 0xD7, 0xDE, 0xD7, 0xC8, 0xD7}, {0xDE, 0xD7, 0xDE, 0xD7, 0xDE, 0xD7}},
+    {0x8CD7FD, 6, {0x03, 0xD8, 0x0E, 0xD8, 0x03, 0xD8}, {0x0E, 0xD8, 0x0E, 0xD8, 0x0E, 0xD8}},
+    {0x8CD829, 6, {0xC8, 0xD7, 0x0E, 0xD8, 0xC8, 0xD7}, {0x0E, 0xD8, 0x0E, 0xD8, 0x0E, 0xD8}},
+    {0x8CD9A9, 12, {0x32, 0x4F, 0x41, 0x53, 0x54, 0x20, 0x49, 0x54, 0x20, 0x57, 0x48, 0x4F},
+     {0x27, 0x52, 0x49, 0x4E, 0x44, 0x20, 0x49, 0x54, 0x7F, 0xC8, 0xFF, 0xD4}},
+    {0x8CDB09, 12, {0x27, 0x49, 0x56, 0x45, 0x20, 0x49, 0x54, 0x20, 0x55, 0x50, 0x7F, 0xC8},
+     {0x27, 0x52, 0x49, 0x4E, 0x44, 0x20, 0x49, 0x54, 0x7F, 0xC8, 0xFF, 0xD4}},
+    {0x8CDB77, 12, {0x37, 0x52, 0x41, 0x50, 0x20, 0x57, 0x7D, 0x4C, 0x45, 0x54, 0x54, 0x55},
+     {0x29, 0x4E, 0x20, 0x41, 0x20, 0x42, 0x55, 0x4E, 0x7F, 0xC8, 0xFF, 0xD4}},
+    {0x8CDCB1, 12, {0x27, 0x49, 0x56, 0x45, 0x20, 0x49, 0x54, 0x20, 0x55, 0x50, 0x7F, 0xC8},
+     {0x29, 0x4E, 0x20, 0x41, 0x20, 0x42, 0x55, 0x4E, 0x7F, 0xC8, 0xFF, 0xD4}},
 };
 
 /* COP 5C, gems; paid by TerraTownPoll. text: where the words before "{ark}
@@ -111,6 +125,16 @@ static const struct { uint32 addr; uint8 vanilla[5]; int event, flag; const char
     {0x8B8242, {0x02, 0x5C, 0x00, 0x01, 0x00}, 8, 0x20C, "Stoma", 0x8B871B},
 };
 #define PAYS (int)(sizeof kPay / sizeof kPay[0])
+
+/* In place of the gems: Ark holds the item up, with its text (TerraTowerShow). Rich is asked
+ * within the talk, so the rest is a script of its own, and then he stands there as before. */
+#define PAY_CODE    0x97F460u     /* unused bytes behind our texts, up to terra_box.c's */
+#define PAY_SIZE    64
+#define MAP_RICH    1100
+#define RICH_SITE   0x89E3B7u
+#define RICH_STANDS 0x89E34Bu
+#define STOMA_NEXT  0x8B8247u
+_Static_assert(PAY_CODE + 2 * PAY_SIZE <= 0x97F538u, "nothing else is there");
 
 /* Shops that wait for the story ($99:CE26, 9 bytes each: map, flag, list, ...)
  * are there as well in towns that are fully grown. */
@@ -493,6 +517,31 @@ static void StomaShort(void)
     Put(0x8B867D, last, 4 + box);
 }
 
+static void PutPay(int i)
+{
+    const bool rich = kPay[i].addr == RICH_SITE;
+    const uint32 at = PAY_CODE + (rich ? 0 : PAY_SIZE), hold = TerraBoxHold(), text = TERRA_BOX_TOWER_TEXT;
+    uint8 code[PAY_SIZE];
+    int n = 0;
+#define PAY(...) do { const uint8 c_[] = {__VA_ARGS__}; memcpy(code + n, c_, sizeof c_); n += (int)sizeof c_; } while (0)
+    PAY(0x22, LONG(hold));
+    if (rich) {
+        const uint32 rest = at + (uint32)n + 6;
+        PAY(0x02, 0xC0, LONG(rest), 0x6B);
+    }
+    PAY(0x02, 0xC1, 0x5A, 0x00,  0x02, 0x1B, (uint8)text, (uint8)(text >> 8), 0x02, 0x1F,
+        0xDA, 0xAE, 0xEA, 0x0D, 0xA9, 0x01, 0x00, 0x9F, 0x20, 0x10, 0x7F, 0xFA,     /* the pose ends */
+        0x02, 0xC1, 0x0A, 0x00);
+    if (rich)
+        PAY(0x02, 0x29, 0x50, 0xFF,  0x02, 0xC0, LONG(RICH_STANDS), 0x6B);
+    else
+        PAY(0x5C, LONG(STOMA_NEXT));
+#undef PAY
+    const uint8 to_us[5] = {0x5C, LONG(at), NOP};
+    Put(at, code, n);
+    Put(kPay[i].addr, to_us, sizeof to_us);
+}
+
 static bool PatchIn(void)
 {
     static const uint8 kTailor[2] = {0xA5, 0x02};
@@ -533,7 +582,7 @@ static bool PatchIn(void)
     for (int i = 0; i < 2; i++)     /* Stoma's two are one place in the code */
         if (TerraSeedEvent(kPay[i].event, &item)) {
             static const uint8 kEnd = 0xD3;
-            Put(kPay[i].addr, kNops, 5);
+            PutPay(i);
             Put(kPay[i].text, &kEnd, 1);
         }
     if (TerraSeedEvent(7, &item) || TerraSeedEvent(8, &item))
@@ -705,11 +754,25 @@ void TerraTownPoll(void)
     GrowNow();
     if (!s_on)
         return;
-    for (int i = 0; i < PAYS; i++)
-        if (TerraFlag(kPay[i].flag) && !TerraTownPaid(kPay[i].event) && TerraSeedEvent(kPay[i].event, &item)) {
+    /* Whoever Ark is with shows him the item, in PutPay's code. */
+    const int map = TerraMapsCurrent();
+    const bool stoma = map == 852 || map == 861 || map == 903;
+    for (int i = 0; i < PAYS; i++) {
+        const bool here = kPay[i].addr == RICH_SITE ? map == MAP_RICH : stoma;
+        if (TerraTownPaid(kPay[i].event) || !TerraSeedEvent(kPay[i].event, &item))
+            continue;
+        if (!TerraFlag(kPay[i].flag)) {
+            /* Stoma has two: flag 001, the sardines. */
+            if (here && (kPay[i].addr == RICH_SITE || TerraFlag(0x001) == (kPay[i].event == 8)))
+                TerraTowerShow(kPay[i].from, item);
+        } else {
             TerraSetFlag(FLAG_PAID + kPay[i].event, true);
-            TerraGiveItem(kPay[i].from, item);
+            if (here)
+                TerraGiveItemSilent(kPay[i].from, item);
+            else
+                TerraGiveItem(kPay[i].from, item);
         }
+    }
     if (!TerraFlag(FLAG_LETTERS) && TerraSeedGift(LETTERS_SITE, &item) && TerraInvCount(ITEM_LETTERS) > 0) {
         TerraSetFlag(FLAG_LETTERS, true);
         TerraInvSet(ITEM_LETTERS, LETTERS);

@@ -2,6 +2,7 @@
 #define TERRA_BOX_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /*
  * The randomizer's own words in the game's text box. Ark's script is led to a
@@ -34,6 +35,8 @@ void TerraBoxHoldCode(int item, unsigned char out[TERRA_BOX_HOLD_SIZE]);
 
 /* The same at the end of the scene in the wind room ($98:9E8C, terra_revive.c), but Ark stays there. */
 void TerraBoxWindCode(void);
+/* The pose alone, to be called with JSL: with the picture of TerraBoxTowerPicture. */
+uint32_t TerraBoxHold(void);
 
 void TerraBoxPoll(void);
 /* How many frames Ark has been free to walk: no text, no scene, no map change. */

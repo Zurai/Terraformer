@@ -91,6 +91,18 @@ bool TerraPackMakeRoom(uint16_t item)
     return true;
 }
 
+bool TerraPackMakeRoomForGift(uint16_t item)
+{
+    if (TerraPackMakeRoom(item))
+        return true;
+    if (!TerraSeedActive() || item < FIRST || item >= POTIONS || TerraInvCount(item) < 9)
+        return false;
+    *Aside(item) = (uint8)(*Aside(item) + 1);
+    TerraInvSet(item, 8);
+    s_hold = HOLD;
+    return true;
+}
+
 static int s_aside;         /* that potion */
 
 const char *TerraPackAside(void)
@@ -171,7 +183,7 @@ void TerraPackGift(uint32_t site)
 
 bool TerraPackKeep(uint16_t item)
 {
-    if (!Shares(item) || TerraInvCount(item) > 0)
+    if (!Shares(item) || (TerraInvCount(item) > 0 && item >= POTIONS))
         return false;
     if (item < POTIONS)
         *Aside(item) = (uint8)(*Aside(item) + 1);
