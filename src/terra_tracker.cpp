@@ -828,8 +828,11 @@ static std::string s_peek;          /* the area that a click opened, with only_h
 static bool AreaRow(size_t area, const char *name, int open, bool folded)
 {
     const float fs = ImGui::GetFontSize(), width = ImGui::GetContentRegionAvail().x, dent = std::floor(fs * 0.9f);
-    char text[96];
-    std::snprintf(text, sizeof text, open ? "%s (%d)" : "%s", name, open);
+    char text[96], levels[24] = "";
+    int from, to;
+    if (g_tracker.checks_levels && TerraSeedLevels(name, &from, &to))
+        std::snprintf(levels, sizeof levels, ", Lv %d-%d", from, to);
+    std::snprintf(text, sizeof text, open ? "%s%s (%d)" : "%s%s", name, levels, open);
     ImGui::Dummy(ImVec2(1.0f, fs * 0.2f));
     const ImVec2 at = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text, nullptr, false, width - dent);
     ImGui::PushID(name);
@@ -1612,6 +1615,7 @@ static const struct { const char *key; bool *on; } kSwitch[] = {
     {"MapNames", &g_tracker.map_names}, {"MapDone", &g_tracker.map_done},
     {"MapRed", &g_tracker.map_red}, {"LocationsDone", &g_tracker.checks_done},
     {"LocationsLast", &g_tracker.checks_last},
+    {"LocationsLevels", &g_tracker.checks_levels},
 };
 
 static const char *const kGroupKey[TRACK_GROUPS] = {"TrackerRings", "TrackerConsumables", "TrackerWeapons",

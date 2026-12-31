@@ -712,6 +712,22 @@ const char *TerraPlaceAreaOf(int map)
     return area;
 }
 
+const TerraLevelArea kLevelArea[TERRA_LEVEL_AREAS] = {
+    {"Tower 1", 32, 1, 4}, {"Tower 2", 38, 1, 4}, {"Tower 3", 37, 2, 4}, {"Tower 4", 50, 2, 4}, {"Tower 5", 9, 2, 7},
+    {"Ra Tree", 69, 8, 12}, {"Grecliff", 83, 10, 13}, {"Zue", 85, 10, 16}, {"Eklemata", 97, 12, 15},
+    {"Louran", 161, 16, 18}, {"Norfest", 114, 19, 22}, {"Sylvain Castle", 68, 20, 24}, {"Astarica", 17, 18, 26},
+    {"Mermaid Tower", 11, 23, 25}, {"Great Lakes", 79, 23, 26}, {"Neotokio", 38, 23, 28}, {"Lab", 45, 24, 27},
+    {"Labtower", 47, 24, 32}, {"Airship", 28, 30, 33}, {"Dark Gaia", 2, 34, 37},
+};
+
+int TerraLevelAreaOf(const char *area)
+{
+    for (int i = 0; i < TERRA_LEVEL_AREAS; i++)
+        if (strcmp(kLevelArea[i].area, area) == 0)
+            return i;
+    return -1;
+}
+
 const char *TerraPlaceWilds(int continent, int x, int y)
 {
     /* Its own coast, not the islands in front of it. */

@@ -35,6 +35,7 @@ static int s_stars, s_bombs;
 static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_airfields_wait, s_avalanche_waits;
 static int s_rocks_break;       /* TERRA_ROCKS_... */
 static int s_scale;
+static struct { int from, to; } s_level[TERRA_LEVEL_AREAS];
 
 static TerraStart s_start;
 static bool s_has_start;
@@ -92,6 +93,7 @@ static void ReadSeedFile(void)
     s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_airfields_wait = s_avalanche_waits = false;
     s_rocks_break = TERRA_ROCKS_VANILLA;
     s_scale = 0;
+    memset(s_level, 0, sizeof s_level);
     s_has_start = false;
     s_have_count = 0;
     memset(s_rock_has, 0, sizeof s_rock_has);
@@ -248,11 +250,19 @@ static void ReadSeedFile(void)
                                    (int)v[5], (int)v[6], (int)v[7]};
             s_has_start = true;
         } else if (Keyword(&p, "scale")) {
-            if (sscanf(p, "%x", &a) != 1 || a > 2) {
+            if (sscanf(p, "%x", &a) != 1 || a > 3) {
                 fprintf(stderr, "terra: %s:%d: bad scale line\n", path, lineno);
                 continue;
             }
             s_scale = (int)a;
+        } else if (Keyword(&p, "level")) {
+            unsigned from, to;
+            if (sscanf(p, "%x %x %x", &a, &from, &to) != 3 || a >= TERRA_LEVEL_AREAS || !from || from > to || to > 50) {
+                fprintf(stderr, "terra: %s:%d: bad level line\n", path, lineno);
+                continue;
+            }
+            s_level[a].from = (int)from;
+            s_level[a].to = (int)to;
         } else if (Keyword(&p, "have")) {
             if (sscanf(p, "%x", &a) != 1 || s_have_count >= TERRA_MAX_HAVE) {
                 fprintf(stderr, "terra: %s:%d: bad have line\n", path, lineno);
@@ -595,6 +605,16 @@ bool TerraSeedSkipTowers(void)
 int TerraSeedScale(void)
 {
     return s_scale;
+}
+
+bool TerraSeedLevels(const char *area, int *from, int *to)
+{
+    const int i = s_scale == 3 ? TerraLevelAreaOf(area) : -1;       /* TERRA_SCALE_SEED */
+    if (i < 0 || !s_level[i].from)
+        return false;
+    *from = s_level[i].from;
+    *to = s_level[i].to;
+    return true;
 }
 
 const TerraStart *TerraSeedStart(void)

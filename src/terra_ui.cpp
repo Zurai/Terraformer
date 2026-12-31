@@ -88,6 +88,7 @@ extern "C" {
 #include "terra_maps.h"
 #include "terra_newgame.h"
 #include "terra_pause.h"
+#include "terra_sign.h"
 #include "terra_pad.h"
 #include "terra_rando.h"
 #include "terra_seed.h"
@@ -134,6 +135,7 @@ struct Settings {
     bool auto_equip = true; /* terra_gear.h */
     bool skip_level_text = true; /* terra_skip.h */
     bool save_and_quit = true; /* terra_pause.h */
+    bool area_levels = true; /* terra_sign.h */
     bool quit_to_start = false; /* no title screen then */
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
     bool widescreen = false; /* 16:9, terra_wide.h */
@@ -223,6 +225,8 @@ void SaveSettings()
         "SkipLevelText = %d\n"
         "SaveAndQuit = %d\n"
         "QuitToStart = %d\n"
+        "# The levels of the enemies after the name of an area Ark enters\n"
+        "AreaLevels = %d\n"
         "LessSlowdown = %d\n"
         "# The picture shows more of a room at the sides, 16:9\n"
         "Widescreen = %d\n"
@@ -247,7 +251,7 @@ void SaveSettings()
         kSpearKeys[s_settings.spear], (unsigned)s_settings.spear_color,
         kMusicKeys[s_settings.music], (unsigned)s_settings.music_number,
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
-        s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0,
+        s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0, s_settings.area_levels ? 1 : 0,
         s_settings.less_slowdown ? 1 : 0, s_settings.widescreen ? 1 : 0, g_terra_enemies ? 1 : 0, s_settings.pause ? 1 : 0,
         s_settings.discord ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
@@ -305,6 +309,7 @@ void LoadSettings()
         else if (!std::strcmp(key, "SkipLevelText"))  s_settings.skip_level_text = value != 0;
         else if (!std::strcmp(key, "SaveAndQuit"))    s_settings.save_and_quit = value != 0;
         else if (!std::strcmp(key, "QuitToStart"))    s_settings.quit_to_start = value != 0;
+        else if (!std::strcmp(key, "AreaLevels"))     s_settings.area_levels = value != 0;
         else if (!std::strcmp(key, "LessSlowdown"))   s_settings.less_slowdown = value != 0;
         else if (!std::strcmp(key, "Widescreen"))     s_settings.widescreen = value != 0;
         else if (!std::strcmp(key, "RandomEnemies"))  g_terra_enemies = value != 0;
@@ -906,12 +911,15 @@ void NewGamePage()
     }
     Group("Enemies");
     static const char *const kScale[] = {"As in the vanilla game", "Never above Ark's level",
-                                         "Always at Ark's level"};
-    changed |= Pick("Strength", &r->scale_enemies, kScale, 3,
+                                         "Always at Ark's level", "By the order of the seed"};
+    changed |= Pick("Strength", &r->scale_enemies, kScale, 4,
         "Never above: enemies of a late area come down to what Ark can handle with\n"
         "his level and gear, so a game can begin anywhere.\n"
-        "Always at: those of early areas come up as well. EXP changes with them,\n"
-        "gems do not.");
+        "Always at: those of early areas come up as well.\n"
+        "By the order: every area has levels of its own, low where the seed leads first\n"
+        "and high where it leads last. They do not change with Ark, so an area he enters\n"
+        "too early is hard. The spoiler log lists them.\n"
+        "EXP changes with the levels, gems do not.");
 
     Group("Story");
     changed |= Check("All towers open", &r->open_towers,
@@ -1368,6 +1376,12 @@ void GameplayPage()
     }
     ImGui::Unindent();
     ImGui::EndDisabled();
+    if (Check("Levels when entering an area", &s_settings.area_levels,
+              "After its name on the screen: the levels of the enemies there.\n"
+              "Only in games with enemies \"By the order of the seed\".")) {
+        TerraSignSetLevels(s_settings.area_levels);
+        SaveSettings();
+    }
 }
 
 void PerformancePage()
@@ -1475,6 +1489,9 @@ void LocationTrackerPage()
     changed |= Check("Skipped places", &g_tracker.checks_skipped, "In gray. Click on a place in the list to skip it.");
     changed |= Check("Places that are done", &g_tracker.checks_done,
                      "In dark gray, where they were. Off: they leave the list.");
+    changed |= Check("Levels of the enemies", &g_tracker.checks_levels,
+                     "Beside the name of an area. Only in games with enemies \"By the order of the seed\". "
+                     "Gives away which areas the seed means for later.");
     changed |= Check("Strike out the last one done", &g_tracker.checks_last,
                      "With an orange line, until the next one is done: to rename the chest you just opened. "
                      "It stays in the list even if done places are not shown.");
@@ -2825,6 +2842,7 @@ extern "C" void TerraUiMachineReady(void)
     TerraQuestInit();
     TerraTownInit();
     TerraRunInit();
+    TerraSignSetLevels(s_settings.area_levels);
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
      * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */
     const char *logs = std::getenv("TERRA_DEV_LOGS");

@@ -78,6 +78,7 @@ struct TrackerSettings {
     bool checks_shut = false;       /* also those out of reach */
     bool checks_skipped = true;
     bool checks_done = false;       /* places that gave their item stay, in gray */
+    bool checks_levels = true;      /* the levels of the enemies stand beside an area */
     bool checks_last = false;       /* the one that gave its item last is struck out in orange */
     bool area_hidden[TRACK_AREAS] = {};     /* in the order of kPlaceName */
     bool area_folded[TRACK_AREAS] = {};     /* only their name stands there */
