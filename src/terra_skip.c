@@ -6,12 +6,15 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_maps.h"
 #include "terra_seed.h"
 #include "terra_state.h"
+#include "terra_story.h"
 #include "types.h"
 
 #define FLAG_YOMI     0x19C
 #define ITEM_LEAVES   0x7C
+#define FLAG_GOODBYE  0x1B7     /* Storkolm: Meilin has said goodbye */
 
 /* A text box and, but for the last one, the wait for it. */
 typedef struct Box {
@@ -77,7 +80,7 @@ static const uint8 kYomiOurs[5] = {0xEA, 0xEA, 0xEA, 0xEA, 0xEA};
 typedef struct Cut {
     uint32 at;
     uint8 len;
-    uint8 vanilla[12], ours[12];
+    uint8 vanilla[28], ours[28];
 } Cut;
 static const Cut kCut[] = {
     /* Dragoon Castle, the trap in the dungeon: once Ark is caught ($29F) Fyda
@@ -123,6 +126,38 @@ static const Cut kCut[] = {
     /* The way from the overworld to the chickens (map 118) ends on a post of their
      * pen, and one step up Ark is locked in: two tiles to the right. */
     {0x81EF70, 1, {0x80}, {0xA0}},
+    /* Norfest, the entrance: nobody stands there who warns Ark of the forest, with
+     * the Protect Bell or without. He opens nothing. */
+    {0x89DFC2, 6, {0x02, 0x47, 0x61, 0x10, 0x99, 0x82}, {0x02, 0xA7, 0x6B, 0xEA, 0xEA, 0xEA}},
+    /* Freedom, the children's house: no guest, no names, the boy goes at once. */
+    {0x8B9C1F, 2, {0x02, 0xC1}, {0x80, 0x55}},
+    /* Freedom, Eddy: his machine waits for a push as soon as Ark comes in, and he says so. */
+    {0x8B9EA0, 11, {0x02, 0x2A, 0x50, 0xFF, 0x02, 0x07, 0x14, 0x80, 0x02, 0xC1, 0x28}, {0x02, 0x07, 0x14, 0x80, 0x02, 0x21, 0x13, 0x9F, 0x4C, 0xC9, 0x9E}},
+    {0x8B9EDA, 4, {0x02, 0xC1, 0xB4, 0x00}, {0x02, 0xC1, 0x10, 0x00}},
+    /* ... in the grown town: at once what he wants, no countdown, no wait for the music. */
+    {0x8BA20F, 3, {0x02, 0x1B, 0xAF}, {0x4C, 0x5F, 0xA2}},
+    /* Nirlake, the man with the nine letters: no question. */
+    {0x8CE08E, 6, {0x02, 0x1B, 0xE9, 0xE0, 0x02, 0x1F}, {0x4C, 0xA7, 0xE0, 0xEA, 0xEA, 0xEA}},
+    {0x8BA1A6, 6, {0x02, 0x1B, 0x79, 0xA4, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    {0x8BA1DE, 2, {0x02, 0x33}, {0xEA, 0xEA}},
+    /* ... and the bed is free at once, not only after the talk with Meilin and her mother ($053). */
+    {0x89BF0C, 4, {0x02, 0x48, 0x53, 0x00}, {0xEA, 0xEA, 0xEA, 0xEA}},
+    /* Louran, the night in the inn: Ark is awake at once, no walking corpses, no Yomi. */
+    {0x938496, 7, {0x02, 0x48, 0x32, 0x81, 0x02, 0x07, 0x32}, {0x02, 0x07, 0x32, 0x81, 0x02, 0xA7, 0x6B}},
+    /* Eklemata, the cave under the avalanche: Ark gets up, and the goat has said it all
+     * ($297: the avalanche lies outside; $16C, $29C, $16D: its later scenes). */
+    {0x90E651, 24, {0x02, 0xDF, 0xA2, 0xE7, 0x90, 0x02, 0xC1, 0x78, 0x00, 0x02, 0x1B, 0xAA, 0xE7, 0x02, 0x1F, 0x02, 0xDF, 0xA0, 0xF8, 0x90, 0x02, 0xC1, 0x0F, 0x00},
+     {0x02, 0x07, 0x97, 0x82, 0x02, 0x07, 0x6C, 0x81, 0x02, 0x07, 0x9C, 0x82, 0x02, 0x07, 0x6D, 0x81, 0x02, 0xCB, 0x01, 0xC1, 0x87, 0x84, 0x80, 0x20}},
+    {0x90E689, 3, {0x07, 0x97, 0x82}, {0x02, 0xA7, 0x6B}},
+    /* Suncoast, the rancher: no question, no speech, just what he gives. */
+    {0x8CF8F7, 12, {0x02, 0x1B, 0xE0, 0xFB, 0x02, 0x1F, 0x02, 0x1A, 0x02, 0x18, 0xF9, 0x6B},
+     {0x4C, 0x25, 0xF9, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    {0x8CF92B, 6, {0x02, 0x1B, 0x57, 0xF9, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
+    /* The window that his speech had opened. */
+    {0x8CF93C, 1, {0xE6}, {0xE4}},
+    {0x8CF9E4, 3, {0xD5, 0xD4, 0xC0}, {0xC4, 0x01, 0xDA}},
+    /* ... the mayor: one box (MAYOR), and he has the Airfield Plans. */
+    {0x8CF0F6, 5, {0x02, 0x1A, 0x02, 0x0A, 0xF1}, {0x4C, 0x1D, 0xF1, 0xEA, 0xEA}},
     /* The pause after a boss, which seven scenes call: two seconds, till Ark is done
      * with what he does, one second, and up to ten more for a button. The explosion
      * keeps a second, and Ark still finishes his move. */
@@ -212,6 +247,25 @@ static void Fanfare(bool on)
         memcpy(RomPtr(kFanfare[i].at), on ? kFanfare[i].ours : kFanfare[i].vanilla, kFanfare[i].len);
 }
 
+/* What the mayor of Suncoast says as he gets the plans, in place of a longer text. */
+#define MAYOR 0x8CF2B4u
+static void Mayor(bool on)
+{
+    static uint8 was[128];
+    static bool in;
+    uint8 text[sizeof was];
+    if (in)
+        memcpy(RomPtr(MAYOR), was, sizeof was);
+    in = false;
+    const int len = TerraStoryEncode("{C4 01 DA}Airfield Plans?/Thank you!|The stone up there/is yours once the/town has grown.",
+                                     text, (int)sizeof text);
+    if (!on || len < 1 || len > (int)sizeof text)
+        return;
+    memcpy(was, RomPtr(MAYOR), sizeof was);
+    memcpy(RomPtr(MAYOR), text, (size_t)len);
+    in = true;
+}
+
 static void Cuts(bool on)
 {
     for (unsigned i = 0; i < sizeof kCut / sizeof kCut[0]; i++) {
@@ -224,6 +278,7 @@ static void Cuts(bool on)
     }
     for (unsigned i = 0; i < sizeof kCut / sizeof kCut[0]; i++)
         memcpy(RomPtr(kCut[i].at), on ? kCut[i].ours : kCut[i].vanilla, kCut[i].len);
+    Mayor(on);
 }
 
 void TerraSkipInit(void)
@@ -252,6 +307,19 @@ static const struct { uint32 at; uint8 vanilla[4]; } kPlank[] = {
     {0x89D7E8, {0x10, 0x09, 0x12, 0x0B}}, {0x89D805, {0x11, 0x08, 0x13, 0x0A}},
 };
 
+/* Grecliff: the ledge of room 330 is that of room 331 in the background, with its chest, but
+ * the game opens it only in its own room. */
+#define MAP_LEDGE   330
+#define CHEST_LEDGE 0x0A3
+static void Ledge(void)
+{
+    if (TerraMapsCurrent() != MAP_LEDGE || !TerraFlag(0x500 + CHEST_LEDGE))
+        return;
+    const uint32 at = (uint32)(g_ram[0x832] | g_ram[0x833] << 8) + 2u * (37u * ((g_ram[0x826] | g_ram[0x827] << 8) / 16u) + 10u);
+    if (at < 0x10000 && g_ram[at] == 0xF0 && !(g_ram[at + 1] & 1))
+        g_ram[at] = 0xF1;
+}
+
 static void Plank(void)
 {
     static const uint8 kNowhere[4] = {0xFE, 0xFE, 0xFF, 0xFF};
@@ -268,8 +336,15 @@ static void Plank(void)
 void TerraSkipPoll(void)
 {
     Plank();
+    if (TerraSeedActive())
+        Ledge();
     if (TerraSeedActive() && TerraInvCount(ITEM_LEAVES) > 0 && !TerraFlag(FLAG_YOMI))
         TerraSetFlag(FLAG_YOMI, true);
+    /* Storkolm: with the Portrait Meilin says goodbye at the end of the village,
+     * and until then its entrance is walled off ($91:8820). In a seed Ark may
+     * have it before he ever gets there. */
+    if (TerraSeedActive() && !TerraFlag(FLAG_GOODBYE))
+        TerraSetFlag(FLAG_GOODBYE, true);
     /* Dragoon Castle: the chain is down, what came before it counts as seen.
      * Meilin's scolding ($0C3), the throne room ($0BC), her words upstairs
      * ($0C2); $002 lets the one in the cell stop. */

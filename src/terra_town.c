@@ -9,6 +9,7 @@
 #include "common_rtl.h"
 #include "terra_box.h"
 #include "terra_gear.h"
+#include "terra_gift.h"
 #include "terra_maps.h"
 #include "terra_msg.h"
 #include "terra_places.h"
@@ -73,7 +74,7 @@ static uint16 ItemAt(uint32 site, uint16 vanilla)
 typedef struct Patch {
     uint32 addr;
     int len;
-    uint8 vanilla[12], ours[12];
+    uint8 vanilla[14], ours[14];
 } Patch;
 
 static const Patch kPatch[] = {
@@ -86,9 +87,10 @@ static const Patch kPatch[] = {
     {0x8AB609, 6, {0x35, 0xB6, 0x0F, 0xB6, 0x22, 0xB6}, {0x35, 0xB6, 0x0F, 0xB6, 0x0F, 0xB6}},
     {0x8AB672, 6, {0x2C, 0x4F, 0x55, 0x49, 0x53, 0x6D}, {0x2A, 0x45, 0x41, 0x4E, 0x6D, 0x6D}},
     /* The King in Loire, once Ark has the cure: he has him thrown out and that
-     * is the Princess's scene (TerraTownPoll does the rest, up to the vote). */
-    {0x94A557, 11, {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x21, 0x00, 0x00, 0x02},
-     {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x07, 0x6E, 0x80, 0x6B}},
+     * is the Princess's scene (TerraTownPoll does the rest, up to the vote). The
+     * Portrait stays with him. */
+    {0x94A557, 14, {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x21, 0x00, 0x00, 0x02, 0x2A, 0x50, 0xFF},
+     {0x02, 0x1B, 0xD8, 0xA5, 0x02, 0x1F, 0x02, 0x07, 0x6E, 0x80, 0x02, 0x55, 0x3B, 0x6B}},
     /* Will's airplane: the Dragoon Castle. */
     {0x8CCB40, 4, {0x02, 0x08, 0xB4, 0x80}, {0x02, 0x08, FLAG_WORD(FLAG_ALWAYS, 1)}},
     /* "It's finished, my airplane!" and what comes with it, the points, $409 and
@@ -197,7 +199,7 @@ static void EmitJump(uint32 to) { EMIT(0x5C, LONG(to)); }
 
 static void EmitMarily(void)
 {
-    EMIT(0x02, 0x56, (uint8)ItemAt(CLOTHES_SITE, ITEM_CLOTHES), 0, 0);
+    EMIT(0x02, 0x56, TerraGiftRoom(ItemAt(CLOTHES_SITE, ITEM_CLOTHES)), 0, 0);
     const int full = s_size - 2;
     EMIT(0x02, 0x21, 0, 0,  0xA9, 0x00, 0x01, 0x0C, 0x8A, 0x04,
          0x02, 0x1B, (uint8)TEXT_CLOTHES, (uint8)(TEXT_CLOTHES >> 8), 0x02, 0x1F,  0x02, 0x2A, 0x50, 0xFF);
@@ -206,7 +208,7 @@ static void EmitMarily(void)
     const uint32 rest = 0x970000u | (uint32)(At() + 6);
     EMIT(0x02, 0xC0, LONG(rest), 0x6B);
     /* As she ends it in her old house ($CA:E883). */
-    EMIT(0x02, 0xC1, 0x5A, 0x00,  0xA9, 0x00, 0x01, 0x1C, 0x8A, 0x04,  0x02, 0x1C, 0x88, 0xE1, 0xDE,  0x02, 0x1F,
+    EMIT(0x02, 0xC1, 0x5A, 0x00,  0xA9, 0x00, 0x01, 0x1C, 0x8A, 0x04,  0x02, 0x1C, 0x98, 0x20, 0xE4,  /* TERRA_PACK_TAIL */  0x02, 0x1F,
          0x02, 0x21, 0, 0,  0x02, 0x07, FLAG_WORD(0x084, 1),  0x02, 0x29, 0x50, 0xFF,
          0x02, 0xC0, 0xA1, 0xFB, 0x8A,  0x6B);
     Here(full);
@@ -437,13 +439,18 @@ static void GrowPoll(void)
 
 /* Nirlake burns to the ground, but not before Ark has what is in it. The game
  * raises these flags again at every change of maps. */
+static bool NirlakeHolds(void)
+{
+    uint16 item;
+    return TerraSeedTowns() != TERRA_TOWNS_FULL && TerraSeedChest(0x011, &item) && !TerraFlag(0x500 + 0x011) &&
+           !TerraSeedExcluded('c', 0x011);
+}
+
 static void NirlakeWaits(void)
 {
     static const int kBurns[] = {0x0EB, 0x3B6, 0x413, 0x0EC, 0x414};
     static bool told;
-    uint16 item;
-    if (TerraSeedTowns() == TERRA_TOWNS_FULL || !TerraSeedChest(0x011, &item) || TerraFlag(0x500 + 0x011) ||
-        TerraSeedExcluded('c', 0x011))
+    if (!NirlakeHolds())
         return;
     for (int i = 0; i < 5; i++)
         if (TerraFlag(kBurns[i])) {
@@ -514,10 +521,10 @@ static bool PatchIn(void)
     for (int at = 0; at < s_size; at += 128)
         Put(CODE + (unsigned)at, s_code + at, s_size - at > 128 ? 128 : s_size - at);
     PutText(TEXT_CLOTHES, "{C4 01 DA}/I made these, but/nobody knows me.|Would you take them/along?|"
-            "{ark} obtained/{C6 04}%s{C6 00}!", TerraItemName(ItemAt(CLOTHES_SITE, ITEM_CLOTHES)));
+            "{ark} obtained/{C6 04}%s{C6 00}!", TerraGiftName(ItemAt(CLOTHES_SITE, ITEM_CLOTHES)));
     PutText(TEXT_FULL, "{C4 01 DA}/I have something for/you, but your pack/is full.", NULL);
     for (unsigned i = 0; i < sizeof kRoom / sizeof kRoom[0]; i++) {
-        const uint8 id = (uint8)ItemAt(kRoom[i].site, kRoom[i].item);
+        const uint8 id = TerraGiftRoom(ItemAt(kRoom[i].site, kRoom[i].item));
         Put(kRoom[i].room, &id, 1);
     }
     static const uint8 kNops[11] = {NOP5, NOP5, NOP};
@@ -531,6 +538,7 @@ static bool PatchIn(void)
         }
     if (TerraSeedEvent(7, &item) || TerraSeedEvent(8, &item))
         StomaShort();
+    PutText(0x94A576, "{C4 01 DA}Visit Storkolm and/bring a Portrait.", NULL);
     PutText(0x94A5D8, "{C4 01 DA}You? Cure her?/Nonsense!|Guards! Throw/this clown out!", NULL);
     if (TerraSeedTowns()) {
         static const uint8 kOpen[2] = {FLAG_WORD(FLAG_ALWAYS, 0)};
@@ -572,14 +580,15 @@ uint32_t TerraTownGiftSite(uint32_t site)
  * for the world map, a good way off. Ours lets it grow at once: away from the
  * town right away, in it once Ark may walk again, and then he comes into the
  * grown town again from the world map. Nirlake waits until Ark is outside, as in
- * the game: he has just handed over a letter and stands among the people. The
- * fire of Nirlake keeps its own way. */
+ * the game: he has just handed over a letter and stands among the people. So does its
+ * fire: the game also wants the last save to be anywhere but in its inn. */
 static const struct { const char *town; int need[10], sets[3]; bool outside; } kStage[] = {
     {"Loire", {0x081}, {0x406, 0x078}},
     {"Loire", {0x20F, 0x0D9, 0x0DC, 0x0E3, 0x2A5}, {0x407, 0x2BD, 0x079}},
     {"Litz", {0x20E, 0x0B6, 0x09D}, {0x415}},
     {"Freedom", {0x09B, 0x209, 0x09C}, {0x404}},
     {"Freedom", {0x20F, 0x22A, 0x0B5}, {0x405}},
+    {"Nirlake", {0x0EA, 0x207}, {0x0EB, 0x3B6, 0x413}, true},
     {"Nirlake", {0x20F, 0x210, 0x211, 0x212, 0x213, 0x214, 0x215, 0x216, 0x217, 0x218}, {0x0EC, 0x414}, true},
     {"Suncoast", {0x20F, 0x20D, 0x20B, 0x250, 0x251, 0x252}, {0x416}},
 };
@@ -650,6 +659,8 @@ static void GrowNow(void)
         for (int k = 0; k < 10 && kStage[i].need[k] && due; k++)
             due = TerraFlag(kStage[i].need[k]);
         if (!due)
+            continue;
+        if (sets[0] == 0x0EB && NirlakeHolds())
             continue;
         const bool here = !strcmp(TerraPlaceAreaOf(map), kStage[i].town);
         if (here && (kStage[i].outside || TerraBoxFreeFrames() < FREE_FRAMES))

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define TERRA_FLAG_COUNT 0x800
+#define TERRA_FLAG_COUNT 0x840   /* to $07C7; what the game saves ends at $07FF */
 #define TERRA_ITEM_COUNT 0xC0
 
 /* Reads flags.txt. Call once the ROM is loaded. */

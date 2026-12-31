@@ -30,10 +30,18 @@ DOCK_TABLE = 0x99FAF3      # where the ship lands, 14 bytes each ($C4:FA52)
 
 # The jetties the randomizer adds (src/terra_rando.cpp): x, y, ship lies north.
 NEW_DOCKS = [(215, 133, True), (199, 132, False), (192, 126, False), (201, 107, False),
-             (214, 40, True), (32, 100, False), (73, 112, False), (87, 116, False),
+             (216, 60, False), (32, 100, False), (73, 112, False), (87, 116, False),
              (63, 123, False)]
+NO_ICEBERG = (215, 61)
 
 
+# The bridge at Colorado, built from the east: the tiles beside it.
+BANK_EAST, BANK_WEST = (195, 107), (191, 107)
+# Guiana, by vine and ledges between South and North America: in front of it.
+GUIANA_EAST, GUIANA_WEST = (205, 132), (202, 132)
+GREENLAND = (216, 60, False)     # with "greenland_jetty" only
+# The gulls between South America and Greenland: where Ark comes out (maps 1046, 1048).
+GULL_SOUTH, GULL_GREENLAND = (209, 166), (225, 43)
 TOWER_SEA = (253, 159)      # the ship sails right into the Mermaid Tower, from the south
 
 
@@ -110,20 +118,24 @@ class Overworld:
         return 0 <= y < 256 and self.tiles[y * 256 + x % 256] < SOLID
 
     def ship_sails(self):
-        """Tiles of the open sea ($80:C47F: $A0-$BF), from off Liotto."""
+        """Tiles of the open sea ($80:C47F: $A0-$BF), from off Liotto. The game puts no
+        iceberg beside the jetty of Greenland (src/terra_world.c, Rebuild)."""
         seen, queue = {(224, 160)}, [(224, 160)]
         while queue:
             x, y = queue.pop()
             for n in (((x + 1) % 256, y), ((x - 1) % 256, y), (x, y + 1), (x, y - 1)):
-                if n not in seen and 0 <= n[1] < 256 and 0xA0 <= self.tiles[n[1] * 256 + n[0]] < 0xC0:
+                if n not in seen and 0 <= n[1] < 256 and (n == NO_ICEBERG or
+                                                          0xA0 <= self.tiles[n[1] * 256 + n[0]] < 0xC0):
                     seen.add(n)
                     queue.append(n)
         return seen
 
-    def travel(self, start, present, docks, humans=False, plane=False):
+    def travel(self, start, present, docks, humans=False, plane=False, bridge=False, vine=False, gull=False):
         """Tiles Ark gets to; present: continents that are there; docks: the
         jetties, empty without the ship; humans: the passes are open; plane:
-        he flies from one airfield to another."""
+        he flies from one airfield to another; bridge: it stands at Colorado
+        once he has been on its east bank; vine: it grows in Guiana;
+        gull: it flies between South America and Greenland."""
         runways = self.runways if plane else set()
         land = {(x, y) for x, y, _ in docks}
 
@@ -136,7 +148,10 @@ class Overworld:
             near = {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)}
             if (x, y) in land:
                 seen.add(TOWER_SEA)
-            for n in near | (land if (x, y) in land else set()) | (runways if (x, y) in runways else set()):
+            for n in near | (land if (x, y) in land else set()) | (runways if (x, y) in runways else set()) | \
+                    ({BANK_WEST} if bridge and (x, y) == BANK_EAST else set()) | \
+                    ({GUIANA_EAST, GUIANA_WEST} if vine and (x, y) in (GUIANA_EAST, GUIANA_WEST) else set()) | \
+                    ({GULL_SOUTH, GULL_GREENLAND} if gull and (x, y) in (GULL_SOUTH, GULL_GREENLAND) else set()):
                 n = (n[0] % 256, n[1])
                 if n not in seen and 0 <= n[1] < 256 and dry(*n) and n not in self.doors and \
                         (n in land or n in runways or self.walkable(*n) or humans and n in self.passes):

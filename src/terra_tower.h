@@ -44,9 +44,10 @@ void TerraTowerPoll(void);
 /* Its end was reached and gave its item. */
 bool TerraTowerDone(int n);
 
-/* 1: Ark has found this item, 0: not yet, -1: the seed does not place it. For
- * items with a place that the game remembers (not for script gifts). */
+/* 1: Ark has found this item, 0: not yet, -1: the seed does not place it. */
 int TerraItemCollected(uint16_t item);
+/* What the script of a tower top or of the wind room shows while Ark holds this up. */
+void TerraTowerShow(const char *from, uint16_t item);
 
 /* Continent n (1-5, 6 Mu, 7 Polynesia) is on the map. */
 bool TerraContinentPresent(int n);
@@ -75,6 +76,8 @@ typedef enum TerraDevState {
 TerraDevState TerraDevItemState(uint16_t item);
 /* Ticks or unticks one of those. */
 void TerraDevItemSet(uint16_t item, bool on);
+/* The same without a word on the screen. */
+void TerraDevItemGive(uint16_t item);
 
 /* The seed changes the tower ends. */
 bool TerraTowerActive(void);

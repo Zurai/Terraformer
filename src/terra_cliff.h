@@ -9,6 +9,9 @@
 extern "C" {
 #endif
 void TerraCliffPoll(void);
+/* The tiles of a map are at $7E:A000 and not drawn yet: puts the wall of ice below the
+ * cave of Eklemata that leads to the avalanche, and opens the cave below it. */
+void TerraCliffTiles(int map);
 #ifdef __cplusplus
 }
 #endif

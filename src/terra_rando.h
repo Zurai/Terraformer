@@ -24,7 +24,7 @@ extern "C" {
 
 /* The number of the build branch (CLAUDE.md), raised when one is opened: in a new
  * release the same seed name may give another result than before. */
-#define TERRA_RANDO_VERSION 23
+#define TERRA_RANDO_VERSION 24
 
 enum { TERRA_PRICES_RANDOM, TERRA_PRICES_FAIR, TERRA_PRICES_ORIGINAL };
 enum { TERRA_BOMBS_OFF, TERRA_BOMBS_TOGETHER, TERRA_BOMBS_SINGLE };
@@ -36,22 +36,25 @@ typedef struct TerraRandoSettings {
     int start_continents;   /* 0-5 */
     int start_gems;         /* 0-7999 */
     bool shuffle_world;     /* towers, continents, portal, box */
+    bool greenland_jetty;   /* the ship lands in Greenland; off: only the gull goes there */
     bool shuffle_revivals;  /* plants, birds, wind, animals, humans (terra_revive.h) */
     bool shuffle_key_items; /* kKeyItem: Giant Leaves, Holy Seal, ... */
     bool shuffle_quest_items;   /* Mushroom, Red Scarf, Portrait: for their quests */
     bool progressive_weapons, progressive_armor;    /* each is the next better one (terra_gear.h) */
-    bool strong_weapons;    /* what is better than the RocSpear breaks its rocks, too */
+    bool strong_weapons;    /* once Ark has the RocSpear, every weapon breaks its rocks */
     int starstones;         /* 0-5: so many open the airship (terra_star.h); 0: no goal */
     bool skip_dryvale;      /* having them is enough, nobody holds them up */
     int time_bombs;         /* TERRA_BOMBS_...: the seven for the airship are items */
     bool shuffle_gifts, shuffle_magirocks;
     bool growth_checks;     /* places that only a grown town has; off: they are none of the seed */
     bool town_quest_items;  /* what people in towns hand out and want (terra_town.h) */
+    bool airfields_need_plans;  /* no airfield before the Airfield Plans are found */
     bool towns_fully_grown; /* they are as soon as the humans are back */
     bool loire_needs_vote;  /* Loire is at its largest right after the election */
     bool shopsanity;        /* every weapon and armor for sale is a place of the seed */
     bool shop_rings;        /* and every ring and pin */
     bool ring_magirocks;    /* those cost Magirocks, too */
+    bool rings_without_gems;    /* and no gems then */
     int shop_prices;        /* TERRA_PRICES_...: 10-5000, 100-1000, as the ware that was there */
     bool open_towers, skip_scenes;
     int scale_enemies;      /* TERRA_SCALE_... (terra_scale.h) */
@@ -113,6 +116,7 @@ enum {
     TERRA_CHECK_OPEN,       /* Ark gets there */
     TERRA_CHECK_QUEST,      /* Ark gets there, but must do something first: hint */
     TERRA_CHECK_UNSURE,     /* should work, but was never proven: hint */
+    TERRA_CHECK_RISKY,      /* Ark gets there, but without a weapon; the logic does not ask for it: hint */
 };
 
 /* How towns grow, as TERRA_TOWNS_... in terra_seed.h. */
@@ -128,7 +132,11 @@ typedef struct TerraRandoNow {
     bool (*shuffled)(int item);     /* quest items: one of the seed, not where the game has it */
     bool diligent;          /* for tests: what Ark can do for the towns he has done */
     unsigned (*gate)(int map);      /* the seed's gates, bit n for revival n; ~0u or NULL: the generator's */
+    bool airfields_wait;    /* they are there only with the Airfield Plans */
+    bool jetty;             /* the ship lands in Greenland */
 } TerraRandoNow;
+
+#define TERRA_SOLD_IN 4
 
 typedef struct TerraRandoCheck {
     char kind;              /* as in terra_places.h */
@@ -138,6 +146,8 @@ typedef struct TerraRandoCheck {
     int spot;               /* its entrance on the world map, TERRA_SPOT; -1: unknown */
     const char *stage;      /* wares: the town as it has to be for them, NULL: as it is at first */
     int room;               /* wares: the map of another town that sells them, as theirs is out of reach; else 0 */
+    /* Wares that several towns sell: all of these towns as they are now, door 0: no more. */
+    struct { int door, spot; bool open; } sold[TERRA_SOLD_IN];
 } TerraRandoCheck;
 
 /* A tile of a world map: 256 x 256 of them above, 64 x 64 in the Underworld. */

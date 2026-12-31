@@ -69,6 +69,11 @@ add_executable(Terraformer
     src/terra_scale.c
     src/terra_enemy.c
     src/terra_revive.c
+    src/terra_bridge.c
+    src/terra_flower.c
+    src/terra_grave.c
+    src/terra_king.c
+    src/terra_pack.c
     src/terra_star.c
     src/terra_editor.cpp
     src/terra_seed.c
@@ -89,6 +94,7 @@ add_executable(Terraformer
     src/terra_checks.c
     src/terra_checklist.cpp
     src/terra_testplan.cpp
+    src/terra_discord.cpp
     src/gen_stubs.c
 )
 

@@ -18,6 +18,9 @@
 #define SHELF 0xAA   /* shallow sea around the continents (light) */
 #define CAVE  0x65   /* cave mouth, the tile of the portal in South America */
 #define JETTY 0x89   /* the ship only halts in front of $88-$8F ($80:C495) */
+#define JETTY_SNOW 0x8A   /* one of these that no map has: ours, SnowJetty() */
+#define SNOW  0x02
+#define SNOW_COAST 0xAE   /* snow in the east, the sea in the west */
 #define SHORE 0xBB   /* coast the ship can lie at; it sails on $A0-$BF */
 
 static uint8 s_mask[WORLD_TILES];      /* continent 0-5 per tile */
@@ -404,6 +407,31 @@ static bool TownHidden(int i)
     return (s_hidden & TerraSeedGate(kTown[i].map)) != 0;
 }
 
+/* $2800: the four 8x8 pictures of each tile of the world. The game's jetty is part of the coast,
+ * with the sea to the south, and lies in grass even at the South Pole; ours for Greenland is the
+ * same one in snow. Its two pictures are those of a railway bridge (tiles $40, $41) that no map
+ * has: the game's jetty, with snow for each pixel of grass. */
+#define PIER_LEFT  0x6E
+#define PIER_RIGHT 0x7E
+static void SnowJetty(void)
+{
+    static const uint8 kJetty[4] = {0x03, 0x03, 0x68, 0x69}, kSnow[4] = {4, 4, 4, 4},
+                       kOurs[4] = {4, 4, PIER_LEFT, PIER_RIGHT},
+                       kOlder[4] = {PIER_LEFT, PIER_RIGHT, PIER_LEFT, PIER_RIGHT};     /* in save states */
+    uint8 *mine = g_ram + 0x2800 + JETTY_SNOW * 4;
+    if (memcmp(g_ram + 0x2800 + JETTY * 4, kJetty, 4) ||
+        (memcmp(mine, kSnow, 4) && memcmp(mine, kOurs, 4) && memcmp(mine, kOlder, 4)))
+        return;
+    memcpy(mine, kOurs, 4);
+    for (int half = 0; half < 2; half++)
+        for (int i = 0; i < 64; i++) {
+            uint16 *to = &g_ppu->vram[(half ? PIER_RIGHT : PIER_LEFT) * 64 + i];
+            const uint8 wood = (uint8)(g_ppu->vram[kJetty[2 + half] * 64 + i] >> 8);
+            const bool grass = wood == 0x36 || wood == 0x37 || wood == 0x54;
+            *to = (uint16)((*to & 0xFF) | (grass ? g_ppu->vram[kSnow[0] * 64 + i] & 0xFF00 : wood << 8));
+        }
+}
+
 static void Rebuild(void)
 {
     if (!s_ready)
@@ -416,9 +444,14 @@ static void Rebuild(void)
     for (int i = 0; i < s_dock_count; i++) {
         const TerraDock *d = &s_dock[i];
         uint8 *sea = &s_original[Tile(d->x, d->north ? d->y - 1 : d->y + 1)];
-        s_original[Tile(d->x, d->y)] = JETTY;
+        const bool snow = !d->north && s_rom[Tile(d->x, d->y - 1)] == SNOW;
+        s_original[Tile(d->x, d->y)] = snow ? JETTY_SNOW : JETTY;
         if (*sea < 0xA0 || *sea > 0xBF)
             *sea = SHORE;
+        if (snow) {         /* the coast goes on to the jetty, and no iceberg lies in the ship's way */
+            s_original[Tile(d->x - 1, d->y)] = SNOW_COAST;
+            s_original[Tile(d->x - 1, d->y + 1)] = SHELF;
+        }
     }
     if (s_cave >= 0)
         s_original[s_cave] = CAVE;
@@ -470,9 +503,15 @@ void TerraWorldSetCave(int x, int y)
 
 void TerraWorldSetDocks(const TerraDock *docks, int count)
 {
-    if (count == s_dock_count && memcmp(docks, s_dock, (size_t)count * sizeof *docks) == 0)
+    TerraDock dock[TERRA_MAX_DOCKS];
+    memcpy(dock, docks, (size_t)count * sizeof *docks);
+    /* Older seeds have Greenland's in the north, where the game's jetty does not fit. */
+    for (int i = 0; i < count; i++)
+        if ((dock[i].x == 214 && dock[i].y == 40) || (dock[i].x == 213 && dock[i].y == 39))
+            dock[i] = (TerraDock){216, 60, false};
+    if (count == s_dock_count && memcmp(dock, s_dock, (size_t)count * sizeof *docks) == 0)
         return;
-    memcpy(s_dock, docks, (size_t)count * sizeof *docks);
+    memcpy(s_dock, dock, (size_t)count * sizeof *docks);
     s_dock_count = count;
     Rebuild();
 }
@@ -625,8 +664,10 @@ static void MinimapPoll(void)
 
 void TerraWorldPoll(int map)
 {
-    if ((map == 2 || map == 5) && s_ready)
+    if ((map == 2 || map == 5) && s_ready) {
+        SnowJetty();
         MinimapPoll();
+    }
     static int at = -1;
     static unsigned sunk;
     int near = -1;

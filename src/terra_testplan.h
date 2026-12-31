@@ -15,8 +15,10 @@
  * The player's own game is safe from a test: before the first one it goes to
  * testplan/play/own.sav, and until "Back to my game" everything the game writes (battery
  * save, numbered save states, statistics, skipped checks) goes to testplan/play. So the
- * tests can be in the folder the player plays in. If the game was closed in a test, the
- * title screen of the next start still offers the way back.
+ * tests can be in the folder the player plays in. The title screen ends a test: what is
+ * started or loaded from there is the player's own again, with the own battery save. If a
+ * test was left that way or by closing the game, the title screen offers the way back to
+ * own.sav, until the player plays on without it (testplan/play/own.waits).
  *
  * Dev switches: TERRA_TEST_LOAD=<id> loads that test at the start (or after
  * TERRA_TEST_WAIT=<n> frames), TERRA_TEST_BACK=<n> goes back to the own game n frames later.

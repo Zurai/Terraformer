@@ -14,6 +14,8 @@
  * With them stand the wares that shops sell only once (terra_shop.h). What the
  * player excluded from the seed is not among them, and neither are such shops.
  *
+ * A shop that several towns have, with one list of wares, stands in each of them.
+ *
  * The player can mark a place as skipped. That stands beside the seed
  * (seeds/<id>.skip, one place a line: kind and key, w for a ware), so it outlasts a death.
  */
@@ -33,6 +35,7 @@ typedef struct TerraCheck {
     bool done, skipped;
     char group[64];         /* the shop it is sold in, "" for anything else */
     char label[80];         /* the name; in a shop Ark looked at: item and price */
+    bool copy;              /* the same ware in another town that sells it: not to be counted again */
     const char *stage;      /* wares: the town as it has to be for them (in group), NULL: none */
 } TerraCheck;
 

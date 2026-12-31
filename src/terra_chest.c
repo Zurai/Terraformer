@@ -22,7 +22,8 @@
  *   seed file                "chest <flag> <item>" (see terra_seed.h); a
  *                            randomizer-only item ($4001-$4005, $4010,
  *                            $4011) becomes 0 gems here, and the text box
- *                            of the gems names it (terra_story.h)
+ *                            of the gems names it (terra_story.h). So does an item
+ *                            of which Ark can carry no more: the chest stays open
  *   otherwise the vanilla item
  *
  *   TERRA_CHEST_LOG=1        append every opened chest to chest_log.txt
@@ -37,8 +38,10 @@
 #include "common_rtl.h"
 #include "mod_hook.h"
 #include "terra_gear.h"
+#include "terra_pack.h"
 #include "terra_seed.h"
 #include "terra_shop.h"
+#include "terra_state.h"
 #include "terra_story.h"
 #include "terra_tower.h"
 
@@ -77,6 +80,7 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         cpu->ram[(uint16)(cpu->D + 2)] &= (uint8)~0x18;
 
     s_picture = 0;
+    TerraStoryChestItem(NULL, NULL);
     if (TERRA_ITEM_IS_OURS(given)) {
         s_picture = TerraShopPicture(given);
         /* A continent or the portal is no item the game knows: the chest
@@ -85,8 +89,20 @@ uint32 TerraChestItem(CpuState *cpu, uint32 pc24)
         TerraStoryChestText(TerraOurItemTextName(given));
         given = TERRA_ITEM_GEMS;
         source = "seed, randomizer item";
+    } else if (source[0] == 's' && !(given & TERRA_ITEM_GEMS) && TerraInvCount(given) > 0 &&
+               TerraInvCount(given) >= TerraInvMaxCount(given)) {
+        /* The game would shut the chest again. Nothing is lost that Ark does not have. */
+        s_picture = given;
+        TerraStoryChestFull(TerraItemName(given));
+        given = TERRA_ITEM_GEMS;
+        source = "seed, no room";
     } else {
         TerraStoryChestText(NULL);
+        if (!(given & TERRA_ITEM_GEMS))
+            TerraPackMakeRoom(given);
+        const char *aside = TerraPackAside();
+        if (aside && TerraStoryChestItem(TerraItemName(given), aside))
+            TerraPackTold();
     }
 
     cpu->A = given;

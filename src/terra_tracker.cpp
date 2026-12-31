@@ -59,12 +59,13 @@ const int kLines = 240;             /* of a window at scale 1 (host_main.c) */
 const int kLeast = 60;              /* a panel is at least this wide */
 const int kOverLeast = 5, kOverMost = 30;       /* an icon over the picture, in lines */
 
-enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, ROCSPEAR = 0x83, ELLECAPE = 0xBF, BOMBS = 7 };
+enum { STARSTONE = 0x4C, TIME_BOMB = 0x48, BOX = 0x7A, ROCSPEAR = 0x83, ELLECAPE = 0xBF, BOMBS = 7, LOG = 0x5E, LOGS = 9,
+       FLOWER = 0x5A };
 
 /* What opens the way through a seed: always shown. */
 const int kKeys[] = {BOX, 0x7C, 0x3F, ROCSPEAR, 0x7D, 0x33, 0x35, 0x36, 0x43, 0x3E, 0x37, 0x38, 0x39, 0x3A,
                      0x4A, 0x7E, 0x49, 0x4B, 0x32, ELLECAPE,
-                     STARSTONE, TIME_BOMB};
+                     STARSTONE, TIME_BOMB, LOG, FLOWER};
 
 /* Items of the randomizer stand behind the game's as if they were $60 on, which
  * do not exist. */
@@ -235,6 +236,7 @@ struct Have {
 Have s_have[0xC0];
 bool s_ours[std::size(kOurs)];      /* this game has it as an item */
 int s_stars, s_bombs, s_rocks;      /* found */
+int s_logs;
 int s_best[2];                      /* weapon and armor */
 
 /* An item of the randomizer that the pack does not show. */
@@ -265,13 +267,20 @@ void Look(bool playing)
         s_have[i].count = playing ? TerraInvCount(i) : 0;
         s_have[i].lit = s_have[i].count > 0 || (!(i >= 0x10 && i <= 0x1A) && (found[i] || (seed && TerraSeedHas((uint16_t)i))));
     }
-    if (seed && TerraItemCollected(TERRA_ITEM_BOX) == 1)
-        s_have[BOX].lit = true;
+    if (seed)       /* its item is in every pack, what opens it is the seed's */
+        s_have[BOX].lit = TerraFlag(0x0FE);
     s_stars = std::max(found[STARSTONE], s_have[STARSTONE].count);
     s_bombs = std::max(found[TIME_BOMB], s_have[TIME_BOMB].count);
     if (seed && TerraItemCollected(TERRA_ITEM_BOMBS) == 1)
         s_bombs = BOMBS;
     s_have[TIME_BOMB].lit = s_bombs > 0;
+    s_logs = 0;
+    if (seed && TerraItemCollected(TERRA_ITEM_LOGS4) >= 0) {        /* the man at the bridge takes them */
+        s_logs = 4 * (TerraItemCollected(TERRA_ITEM_LOGS4) == 1) + 5 * (TerraItemCollected(TERRA_ITEM_LOGS5) == 1);
+        s_have[LOG].lit = s_logs > 0;
+    }
+    if (seed && TerraItemCollected(FLOWER) == 1)                    /* and the silent girl that */
+        s_have[FLOWER].lit = true;
     if (seed)
         s_have[ROCSPEAR].lit = TerraGearBreaksRocks();
 
@@ -294,6 +303,10 @@ bool InGame(int item)
         return s_ours[ours];
     if (item == TIME_BOMB && TerraSeedActive() && !TerraSeedBombs() && !s_have[item].lit)
         return false;               /* they lie in the airship */
+    if (item == FLOWER)             /* else it is for sale */
+        return TerraSeedActive() && TerraItemCollected(FLOWER) >= 0;
+    if (item == LOG)                /* else they grow in the forest */
+        return TerraSeedActive() && TerraItemCollected(TERRA_ITEM_LOGS4) >= 0;
     return !(item == STARSTONE && TerraSeedActive() && !TerraSeedStars() && !s_have[item].lit);
 }
 
@@ -356,6 +369,8 @@ void Paint(ImDrawList *draw, ImVec2 at, float size, int item)
         std::snprintf(text, sizeof text, "%d/%d", s_stars, TerraSeedStars());
     else if (item == TIME_BOMB && TerraSeedActive())
         std::snprintf(text, sizeof text, "%d/%d", s_bombs, BOMBS);
+    else if (item == LOG && TerraSeedActive())
+        std::snprintf(text, sizeof text, "%d/%d", s_logs, LOGS);
     else if (item == MAGIROCK)      /* now and in all */
         std::snprintf(text, sizeof text, "%d|%d", have.count, s_rocks);
     else if (have.count > 1)
@@ -722,7 +737,7 @@ static void FindLast(int count)
     static bool started;
     std::vector<std::pair<int, int>> now;
     for (int i = 0; i < count; i++)
-        if (TerraCheckAt(i)->done)
+        if (TerraCheckAt(i)->done && !TerraCheckAt(i)->copy)
             now.emplace_back(TerraCheckAt(i)->place, TerraCheckAt(i)->ware);
     std::vector<std::pair<int, int>> fresh;
     for (const auto &k : now)
@@ -744,7 +759,7 @@ static bool ShownHere(const TerraCheck &c)
     if (c.skipped && !g_tracker.checks_skipped)
         return false;
     switch (c.state) {
-    case TERRA_CHECK_OPEN: return true;
+    case TERRA_CHECK_OPEN: case TERRA_CHECK_RISKY: return true;
     case TERRA_CHECK_QUEST: return g_tracker.checks_quest;
     case TERRA_CHECK_UNSURE: return g_tracker.checks_unsure;
     default: return g_tracker.checks_shut;
@@ -789,8 +804,9 @@ static void CheckRow(int i, const TerraCheck &c)
                       : c.skipped ? IM_COL32(105, 105, 112, 255)
                       : c.state == TERRA_CHECK_OPEN ? IM_COL32(235, 235, 240, 255)
                       : c.state == TERRA_CHECK_QUEST ? IM_COL32(120, 190, 240, 255)
-                      : c.state == TERRA_CHECK_UNSURE ? IM_COL32(235, 200, 90, 255) : IM_COL32(130, 90, 90, 255);
-    const char *mark = c.state == TERRA_CHECK_QUEST ? "!" : c.state == TERRA_CHECK_UNSURE ? "?" : nullptr;
+                      : c.state == TERRA_CHECK_UNSURE ? IM_COL32(235, 200, 90, 255)
+                      : c.state == TERRA_CHECK_RISKY ? IM_COL32(195, 125, 250, 255) : IM_COL32(130, 90, 90, 255);
+    const char *mark = c.state == TERRA_CHECK_QUEST ? "!" : c.state == TERRA_CHECK_UNSURE || c.state == TERRA_CHECK_RISKY ? "?" : nullptr;
     if (mark)
         draw->AddText(ImVec2(at.x + fs * 0.25f, at.y), color, mark);
     else
@@ -813,7 +829,7 @@ static bool AreaRow(size_t area, const char *name, int open, bool folded)
 {
     const float fs = ImGui::GetFontSize(), width = ImGui::GetContentRegionAvail().x, dent = std::floor(fs * 0.9f);
     char text[96];
-    std::snprintf(text, sizeof text, open || folded ? "%s (%d)" : "%s", name, open);
+    std::snprintf(text, sizeof text, open ? "%s (%d)" : "%s", name, open);
     ImGui::Dummy(ImVec2(1.0f, fs * 0.2f));
     const ImVec2 at = ImGui::GetCursorScreenPos(), size = ImGui::CalcTextSize(text, nullptr, false, width - dent);
     ImGui::PushID(name);
@@ -836,19 +852,23 @@ static bool AreaRow(size_t area, const char *name, int open, bool folded)
     return click;
 }
 
-/* One area with what is shown of it. here: Ark is in it, then it always is. */
+/* One area with what is shown of it. here: Ark is in it, then it always is. Another one goes
+ * once nothing is left to do there, whatever of it is done, and comes back with the next
+ * thing that opens; with "Not in reach" on it stays. */
 static bool DrawArea(const std::string &area, int count, bool here)
 {
     const size_t n = (size_t)(std::find(Areas().begin(), Areas().end(), area) - Areas().begin());
     const bool known = n < Areas().size() && n < TRACK_AREAS;
     std::vector<int> rows;
     int reach = 0;
+    bool left = here || g_tracker.checks_shut;
     for (int i = 0; i < count; i++)
         if (area == TerraCheckAt(i)->area && ShownHere(*TerraCheckAt(i))) {
             rows.push_back(i);
+            left |= !TerraCheckAt(i)->done && !TerraCheckAt(i)->skipped;
             reach += TerraCheckAt(i)->state == TERRA_CHECK_OPEN && !TerraCheckAt(i)->skipped && !TerraCheckAt(i)->done;
         }
-    if (!here && (rows.empty() || !known || g_tracker.area_hidden[n]))
+    if (!here && (rows.empty() || !left || !known || g_tracker.area_hidden[n]))
         return false;
     const bool folded = known && (g_tracker.only_here ? !here && s_peek != area : g_tracker.area_folded[n]);
     bool changed = false;
@@ -905,9 +925,12 @@ static bool DrawChecks(bool playing, const ImVec4 &panel)
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, std::floor(ImGui::GetFontSize() * 0.5f));
     if (BeginPanel("##checks", panel, 0)) {
         const int count = playing ? TerraChecksCount() : 0;
-        int done = 0, open = 0;
+        int done = 0, open = 0, all = 0;
         for (int i = 0; i < count; i++) {
             const TerraCheck *c = TerraCheckAt(i);
+            if (c->copy)
+                continue;
+            all++;
             done += c->done;
             open += !c->done && !c->skipped && c->state == TERRA_CHECK_OPEN;
         }
@@ -916,7 +939,7 @@ static bool DrawChecks(bool playing, const ImVec4 &panel)
         else {
             ImGui::Text("%d in reach", open);
             char text[32];
-            std::snprintf(text, sizeof text, "%d/%d", done, count);
+            std::snprintf(text, sizeof text, "%d/%d", done, all);
             const float x = ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(text).x;
             ImGui::SameLine(std::max(x, 0.0f));
             ImGui::TextDisabled("%s", text);

@@ -23,8 +23,7 @@
 static std::set<int> s_has, s_flags;
 static std::set<int> s_placed;
 static bool Shuffled(int item) { return s_placed.count(item) != 0; }
-static int s_weapons;           /* progressive ones; the third is the RocSpear */
-static bool Has(int item) { return s_has.count(item) != 0 || (item == 0x83 && s_weapons >= 3); }
+static bool Has(int item) { return s_has.count(item) != 0; }
 static bool Flag(int flag) { return s_flags.count(flag) != 0; }
 
 static const std::set<int> kKeys = {0x33, 0x35, 0x36, 0x3E, 0x3F, 0x43, 0x48, 0x49, 0x4A, 0x4B, 0x4C,
@@ -65,7 +64,6 @@ int main(int argc, char **argv)
         }
         s_has.clear();
         s_flags = {0x3D8, 0x3D9};   /* the Ra Tree is empty: Lumina grows */
-        s_weapons = 0;
         std::map<Key, int> place;
         std::set<int> &placed = s_placed;
         placed.clear();
@@ -93,6 +91,10 @@ int main(int argc, char **argv)
             } else if (word == "skip") {
                 in >> word;
                 now.open_towers |= word == "towers";
+                now.airfields_wait |= word == "airfields";
+            } else if (word == "dock") {
+                in >> a >> b;
+                now.jetty |= a == 216 && b == 60;
             } else if (word == "portal") {
                 in >> a >> b;
                 now.portal = b << 8 | a;
@@ -112,7 +114,7 @@ int main(int argc, char **argv)
         /* A key item that the seed leaves in its own place is no place of the
          * tracker. Ark has it here; when he can get it is for verify.py. */
         for (int item : kKeys)
-            if (!placed.count(item) && !(item == 0x83 && placed.count(0x4021)))
+            if (!placed.count(item))
                 s_has.insert(item);
 
         if (!placed.count(0x7B))    /* the Speed Shoes, for one crystal in Dragoon Castle */
@@ -132,7 +134,6 @@ int main(int argc, char **argv)
                     continue;
                 more = true;
                 found.push_back(place[key]);
-                s_weapons += place[key] == 0x4021;
                 if (key.first == 't')
                     s_flags.insert(0xFF + 2 * key.second);
                 if (place[key] == 0x4006)

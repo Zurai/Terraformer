@@ -32,7 +32,8 @@ static int s_gate_map[TERRA_MAX_GATES], s_gate_event[TERRA_MAX_GATES];
 static int s_gate_count;
 static int s_stars, s_bombs;
 
-static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_strong_rocks;
+static bool s_skip_crysta, s_skip_intro, s_skip_towers, s_skip_dryvale, s_airfields_wait, s_avalanche_waits;
+static int s_rocks_break;       /* TERRA_ROCKS_... */
 static int s_scale;
 
 static TerraStart s_start;
@@ -46,6 +47,8 @@ static TerraWare s_ware[TERRA_MAX_WARES];
 static int s_ware_count;
 static TerraShopPlace s_shop[TERRA_MAX_SHOPS];
 static uint8 s_shop_has[TERRA_MAX_SHOPS];
+static uint8 s_gone[TERRA_MAX_SHOPS];
+static bool s_rings_free;
 static int s_shop_count;
 static int s_portal_x, s_portal_y;
 static bool s_has_portal;
@@ -86,13 +89,16 @@ static void ReadSeedFile(void)
     s_world = 0;
     s_gate_count = 0;
     s_stars = s_bombs = 0;
-    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_strong_rocks = false;
+    s_skip_crysta = s_skip_intro = s_skip_towers = s_skip_dryvale = s_airfields_wait = s_avalanche_waits = false;
+    s_rocks_break = TERRA_ROCKS_VANILLA;
     s_scale = 0;
     s_has_start = false;
     s_have_count = 0;
     memset(s_rock_has, 0, sizeof s_rock_has);
     s_ware_count = s_shop_count = 0;
     memset(s_shop_has, 0, sizeof s_shop_has);
+    memset(s_gone, 0, sizeof s_gone);
+    s_rings_free = false;
     s_has_portal = false;
     s_dock_count = 0;
     s_text_count = 0;
@@ -187,6 +193,8 @@ static void ReadSeedFile(void)
                 fprintf(stderr, "terra: %s:%d: bad gate line\n", path, lineno);
                 continue;
             }
+            if (a == 83)        /* Safarium in older seeds: its shops are there without the animals */
+                continue;
             s_gate_map[s_gate_count] = (int)a;
             s_gate_event[s_gate_count++] = (int)b;
         } else if (Keyword(&p, "town")) {
@@ -223,6 +231,10 @@ static void ReadSeedFile(void)
                 s_skip_towers = true;
             else if (strcmp(what, "dryvale") == 0)
                 s_skip_dryvale = true;
+            else if (strcmp(what, "avalanche") == 0)
+                s_avalanche_waits = true;
+            else if (strcmp(what, "airfields") == 0)
+                s_airfields_wait = true;
             else
                 fprintf(stderr, "terra: %s:%d: unknown skip\n", path, lineno);
         } else if (Keyword(&p, "start")) {
@@ -250,7 +262,8 @@ static void ReadSeedFile(void)
         } else if (Keyword(&p, "rocks")) {
             char what[16] = "";
             sscanf(p, "%15s", what);
-            s_strong_rocks = strcmp(what, "strong") == 0;
+            s_rocks_break = !strcmp(what, "all") ? TERRA_ROCKS_ALL
+                          : !strcmp(what, "strong") ? TERRA_ROCKS_STRONG : TERRA_ROCKS_VANILLA;
         } else if (Keyword(&p, "rock")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF) {
                 fprintf(stderr, "terra: %s:%d: bad rock line\n", path, lineno);
@@ -276,6 +289,16 @@ static void ReadSeedFile(void)
             s_shop_count += !s_shop_has[a];
             s_shop_has[a] = 1;
             s_shop[a] = (TerraShopPlace){(uint16)b, (int)price, (int)rocks};
+        } else if (Keyword(&p, "gone")) {
+            if (sscanf(p, "%x", &a) != 1 || !a || a >= TERRA_MAX_SHOPS) {
+                fprintf(stderr, "terra: %s:%d: bad gone line\n", path, lineno);
+                continue;
+            }
+            s_gone[a] = 1;
+        } else if (Keyword(&p, "rings")) {
+            char what[8] = "";
+            sscanf(p, "%7s", what);
+            s_rings_free = strcmp(what, "free") == 0;
         } else if (Keyword(&p, "portal")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF || b > 0xFE) {
                 fprintf(stderr, "terra: %s:%d: bad portal line\n", path, lineno);
@@ -461,6 +484,11 @@ TerraPlaceKind TerraSeedPlacedAt(uint16 want, int *key)
     for (*key = 1; *key < TERRA_MAX_SHOPS; ++*key)
         if (s_shop_has[*key] && s_shop[*key].item == want)
             return TERRA_PLACE_SHOP;
+    for (int i = 0; i < s_gift_count; i++)
+        if (s_gift_item[i] == want) {
+            *key = (int)s_gift_site[i];
+            return TERRA_PLACE_GIFT;
+        }
     return TERRA_PLACE_NONE;
 }
 
@@ -480,22 +508,24 @@ int TerraSeedBombs(void)
     return s_bombs;
 }
 
+bool TerraSeedAvalancheWaits(void)
+{
+    return s_avalanche_waits;
+}
+
+bool TerraSeedAirfieldsWait(void)
+{
+    return s_airfields_wait;
+}
+
 bool TerraSeedSkipDryvale(void)
 {
     return s_skip_dryvale;
 }
 
-bool TerraSeedStrongRocks(void)
+int TerraSeedRocks(void)
 {
-    return s_strong_rocks;
-}
-
-bool TerraSeedGiftHas(uint16 item)
-{
-    for (int i = 0; i < s_gift_count; i++)
-        if (s_gift_item[i] == item)
-            return true;
-    return false;
+    return s_rocks_break;
 }
 
 static bool Has(char kind, int key)
@@ -615,6 +645,14 @@ const TerraDock *TerraSeedDocks(void)
     return s_dock;
 }
 
+bool TerraSeedGreenlandJetty(void)
+{
+    for (int i = 0; i < s_dock_count; i++)
+        if (s_dock[i].x >= 213 && s_dock[i].x <= 216 && s_dock[i].y >= 39 && s_dock[i].y <= 60)
+            return true;
+    return false;
+}
+
 int TerraSeedWareCount(void)
 {
     return s_ware_count;
@@ -633,6 +671,16 @@ const TerraShopPlace *TerraSeedShop(int n)
 int TerraSeedShopCount(void)
 {
     return s_shop_count;
+}
+
+bool TerraSeedWareGone(int n)
+{
+    return n >= 1 && n < TERRA_MAX_SHOPS && s_gone[n];
+}
+
+bool TerraSeedRingsFree(void)
+{
+    return s_rings_free;
 }
 
 int TerraSeedTextCount(void)

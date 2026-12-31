@@ -12,6 +12,8 @@
 #include "terra_msg.h"
 #include "terra_revive.h"
 #include "terra_rock.h"
+#include "terra_pack.h"
+#include "terra_run.h"
 #include "terra_seed.h"
 #include "terra_shop.h"
 #include "terra_state.h"
@@ -67,6 +69,7 @@ static const Isle kIsle[2] = {
 /* The airplane is no item: it stands wherever there is an airfield. These are
  * the conditions $09 (Near East, Freedom) and $0F (Suncoast) of the tiles that
  * draw them, $DA:0000. */
+#define ITEM_PLANS     0x57
 #define AIRFIELDS_FLAG 0x409
 #define SUNCOAST_FLAG  0x40F
 
@@ -87,7 +90,7 @@ static int DevIndex(uint16 item)
 {
     static const uint16 kItem[] = {0x4001, 0x4002, 0x4003, 0x4004, 0x4005, TERRA_ITEM_PORTAL,
         TERRA_ITEM_BOX, TERRA_ITEM_SHIP, TERRA_ITEM_PLANE, TERRA_ITEM_BOMBS,
-        0x4031, 0x4032, 0x4033, 0x4034, 0x4035, 0x4006, 0x4007};
+        0x4031, 0x4032, 0x4033, 0x4034, 0x4035, 0x4006, 0x4007, TERRA_ITEM_LOGS4, TERRA_ITEM_LOGS5};
     for (int i = 0; i < (int)(sizeof kItem / sizeof kItem[0]); i++)
         if (kItem[i] == item)
             return i;
@@ -111,6 +114,8 @@ static int Placed(uint16 item)
         return TerraShopSold(key);
     case TERRA_PLACE_CHEST:
         return TerraFlag(key + 0x500);   /* chest opened flag */
+    case TERRA_PLACE_GIFT:
+        return TerraRunDone('g', key);
     default:
         return -1;
     }
@@ -153,7 +158,7 @@ TerraDevState TerraDevItemState(uint16_t item)
     if (n)
         return TerraFlag(flag[0]) && TerraFlag(flag[n - 1]) ? TERRA_DEV_FOUND : TERRA_DEV_OFF;
     /* Continents, portal and bombs exist only where the seed places them. */
-    if (TerraSeedPlacedAt(item, &key) == TERRA_PLACE_NONE && !TerraSeedGiftHas(item))
+    if (TerraSeedPlacedAt(item, &key) == TERRA_PLACE_NONE)
         return TERRA_DEV_NONE;
     if ((item & 0xFFF8u) == TERRA_ITEM_CONTINENT && !s_patched)
         return TERRA_DEV_NONE;
@@ -217,6 +222,8 @@ const char *TerraOurItemName(uint16_t item)
         return "Airplane";
     if (item == TERRA_ITEM_BOMBS)
         return "7 Time Bombs";
+    if (item == TERRA_ITEM_LOGS4 || item == TERRA_ITEM_LOGS5)
+        return item == TERRA_ITEM_LOGS4 ? "4 Logs" : "5 Logs";
     if (item == TERRA_ITEM_MAGIROCK)
         return "Magirock";
     if (item == TERRA_ITEM_WEAPON)
@@ -276,6 +283,8 @@ const char *TerraOurItemMessage(uint16_t item)
         snprintf(msg, sizeof msg, "You found the airplane! A on an airfield starts it.");
     else if (item == TERRA_ITEM_BOMBS)
         snprintf(msg, sizeof msg, "You found the Time Bombs for the airship!");
+    else if (item == TERRA_ITEM_LOGS4 || item == TERRA_ITEM_LOGS5)
+        snprintf(msg, sizeof msg, "You found %s for the bridge at Colorado!", TerraOurItemName(item));
     else if ((item & 0xFFF8u) == TERRA_ITEM_REVIVAL)
         snprintf(msg, sizeof msg, "%s", TerraReviveMessage(item & 7));
     else
@@ -402,7 +411,14 @@ static void VehiclePoll(void)
 {
     if (Collected(TERRA_ITEM_SHIP) == 1 && !TerraFlag(SHIP_FLAG))
         TerraSetFlag(SHIP_FLAG, true);
-    if (Collected(TERRA_ITEM_PLANE) == 1 && !(TerraFlag(AIRFIELDS_FLAG) && TerraFlag(SUNCOAST_FLAG))) {
+    /* The setting wants the plans first. Will's own scene ($8C:CB65) opens the airfields, too. */
+    const bool wait = TerraSeedAirfieldsWait() && Collected(ITEM_PLANS) != 1 && !TerraInvCount(ITEM_PLANS);
+    if (wait) {
+        if (TerraFlag(AIRFIELDS_FLAG))
+            TerraSetFlag(AIRFIELDS_FLAG, false);
+        if (TerraFlag(SUNCOAST_FLAG))
+            TerraSetFlag(SUNCOAST_FLAG, false);
+    } else if (Collected(TERRA_ITEM_PLANE) == 1 && !(TerraFlag(AIRFIELDS_FLAG) && TerraFlag(SUNCOAST_FLAG))) {
         TerraSetFlag(AIRFIELDS_FLAG, true);
         TerraSetFlag(SUNCOAST_FLAG, true);
     }
@@ -541,21 +557,37 @@ static const char *TowerName(int n)
     return name;
 }
 
-/* Shown by the script of the tower top, before the item is Ark's. */
-static void TowerText(int n)
+static bool s_says_aside;
+
+/* Shown by the script of the tower top while Ark holds the item up, before it is his. */
+void TerraTowerShow(const char *from, uint16_t item)
 {
-    uint16 item;
     char msg[96];
-    if (!TerraSeedTower(n, &item))
-        return;
     item = TerraGearNext(item);
     if (TERRA_ITEM_IS_OURS(item))
         snprintf(msg, sizeof msg, "%s", TerraOurItemMessage(item));
     else if (item & TERRA_ITEM_GEMS)
-        snprintf(msg, sizeof msg, "%s: %d gems", TowerName(n), Bcd(item & 0x7FFF));
+        snprintf(msg, sizeof msg, "%s: %d gems", from, Bcd(item & 0x7FFF));
     else
-        snprintf(msg, sizeof msg, "%s: %s", TowerName(n), TerraItemName(item));
+        snprintf(msg, sizeof msg, "%s: %s", from, TerraItemName(item));
+    /* A potion that will make room for it goes into the same box. */
+    const char *aside = TERRA_ITEM_IS_OURS(item) || (item & TERRA_ITEM_GEMS) ? NULL : TerraPackWould(item);
+    s_says_aside = aside != NULL;
+    if (aside) {
+        const size_t n = strlen(msg);
+        snprintf(msg + n, sizeof msg - n, ". %s set aside for now.", aside);
+    }
     TerraBoxTowerText(msg);
+    const int picture = item & TERRA_ITEM_GEMS ? item : TerraShopPicture(item);
+    TerraBoxTowerPicture(picture ? picture : TERRA_ITEM_GEMS);
+}
+
+/* The rooms of Mu and Polynesia have only the text. */
+static void TowerText(int n)
+{
+    uint16 item;
+    if (TerraSeedTower(n, &item))
+        TerraTowerShow(TowerName(n), item);
 }
 
 static bool s_silent;             /* a text of the game's has said it */
@@ -565,11 +597,22 @@ void TerraGiveItemSilent(const char *from, uint16_t item)
     s_silent = true;
     TerraGiveItem(from, item);
     s_silent = false;
+    if (s_says_aside && TerraPackAside())
+        TerraPackTold();
+    s_says_aside = false;
+}
+
+void TerraDevItemGive(uint16_t item)
+{
+    s_silent = true;
+    TerraDevItemSet(item, true);
+    s_silent = false;
 }
 
 void TerraGiveItem(const char *from, uint16_t item)
 {
     char msg[96];
+    bool kept = false;      /* which has told him */
     item = TerraGearNext(item);
     if (TERRA_ITEM_IS_OURS(item)) {
         /* Nothing for the inventory: the place's flag is what counts. */
@@ -583,12 +626,14 @@ void TerraGiveItem(const char *from, uint16_t item)
         int have = TerraInvCount(item);
         if (have < TerraInvMaxCount(item) && TerraInvSet(item, have + 1))
             snprintf(msg, sizeof msg, "%s: %s", from, TerraItemName(item));
-        else
+        else {
             snprintf(msg, sizeof msg, "%s: %s (no room)", from, TerraItemName(item));
+            kept = TerraPackKeep(item);
+        }
     } else {
         snprintf(msg, sizeof msg, "%s: unknown item $%04X", from, item);
     }
-    if (!s_silent)
+    if (!s_silent && !kept)
         TerraMsgItem(msg, 5000);
     FILE *log = TerraItemLog();
     if (log) {
@@ -618,7 +663,9 @@ void TerraTowerPoll(void)
             }
         }
     }
-    if (map != s_last_map && s_patched)
+    if (map != s_last_map)
+        s_says_aside = false;
+    if (s_patched)              /* all the time: what he uses up there makes room */
         for (int n = 1; n <= 5; n++)
             if (map == kTowers[n].top_map[0] || map == kTowers[n].top_map[1])
                 TowerText(n);

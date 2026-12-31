@@ -38,6 +38,12 @@ static int First(uint16_t item)
     return item == TERRA_ITEM_WEAPON ? WEAPONS : item == TERRA_ITEM_ARMOR ? ARMORS : 0;
 }
 
+/* An item of its own, never the next better weapon. */
+static bool OwnRocSpear(void)
+{
+    return TerraSeedRocks() == TERRA_ROCKS_ALL;
+}
+
 static bool Is(int item)
 {
     return item != ELLECAPE && TerraItemName(item)[0] && Value(item);
@@ -61,7 +67,7 @@ uint16_t TerraGearNext(uint16_t item)
         return item;
     const int have = TerraGearBest(first == ARMORS), best = have ? Value(have) : 0;
     for (int i = first; i < first + 0x20; i++)
-        if (Is(i) && i != CRYSPEAR && Value(i) > best && (!next || Value(i) < Value(next)))
+        if (Is(i) && i != CRYSPEAR && !(i == ROCSPEAR && OwnRocSpear()) && Value(i) > best && (!next || Value(i) < Value(next)))
             next = i;
     return next ? (uint16_t)next : L_BULB;
 }
@@ -70,7 +76,7 @@ bool TerraGearBreaksRocks(void)
 {
     if (TerraInvCount(ROCSPEAR) > 0)
         return true;
-    for (int i = WEAPONS; TerraSeedStrongRocks() && i < ARMORS; i++)
+    for (int i = WEAPONS; TerraSeedRocks() == TERRA_ROCKS_STRONG && i < ARMORS; i++)
         if (Is(i) && Value(i) >= Value(ROCSPEAR) && TerraInvCount(i) > 0)
             return true;
     return false;
@@ -78,15 +84,18 @@ bool TerraGearBreaksRocks(void)
 
 /* ---- rocks ---------------------------------------------------------------
  *
- * Both scripts of the rocks ask LDA $064A / CMP #$0083 / BEQ. Ours asks the
- * table; it lies in a part of the ROM that nothing uses. */
+ * Both scripts of the rocks ask LDA $064A / CMP #$0083 / BEQ. Ours lies in a part of
+ * the ROM that nothing uses. For "strong" it asks the table, for "all" a word behind it
+ * that TerraGearPoll keeps: 0, they break. */
 
 #define OUR_CODE      0x97F040u
 
 static const uint32 kAsk[] = {0x90A8CDu, 0x90AA15u};
 static const uint8 kVanilla[6] = {0xAD, 0x4A, 0x06, 0xC9, 0x83, 0x00};
 static const uint8 kOurs[6] = {0x22, 0x40, 0xF0, 0x97, 0xEA, 0xEA};    /* JSL */
-static const uint8 kCode[] = {
+static const uint8 kAll[] = {0xAF, 0x46, 0xF0, 0x97, 0x6B, 0x00, 0x01, 0x00};    /* LDA $97F046, RTL */
+#define ALL_WORD      (OUR_CODE + 6)
+static const uint8 kStrong[] = {
     0xDA,                           /* PHX */
     0xAD, 0x4A, 0x06,               /* LDA $064A */
     0x38, 0xE9, 0x80, 0x00,         /* SEC, SBC #$0080 */
@@ -100,26 +109,31 @@ static const uint8 kCode[] = {
     0xFA, 0xC9, 0x00, 0x00, 0x6B,   /* out: PLX, CMP #$0000, RTL */
 };
 
-static void Rocks(bool on)
+static void Rocks(int how)
 {
-    static bool patched;
-    if (patched == on)
+    static int patched = TERRA_ROCKS_VANILLA;
+    if (patched == how)
         return;
+    const bool was = patched != TERRA_ROCKS_VANILLA, on = how != TERRA_ROCKS_VANILLA;
     for (int i = 0; i < 2; i++)
-        if (memcmp(RomPtr(kAsk[i]), on ? kVanilla : kOurs, sizeof kOurs) != 0) {
+        if (memcmp(RomPtr(kAsk[i]), was ? kOurs : kVanilla, sizeof kOurs) != 0) {
             fprintf(stderr, "[terra] rocks: unexpected bytes at $%06X, left alone\n", (unsigned)kAsk[i]);
             return;
         }
-    memcpy(RomPtr(OUR_CODE), kCode, sizeof kCode);
+    if (how == TERRA_ROCKS_ALL)
+        memcpy(RomPtr(OUR_CODE), kAll, sizeof kAll);
+    else
+        memcpy(RomPtr(OUR_CODE), kStrong, sizeof kStrong);
     for (int i = 0; i < 2; i++)
         memcpy(RomPtr(kAsk[i]), on ? kOurs : kVanilla, sizeof kOurs);
-    patched = on;
-    fprintf(stderr, "[terra] rocks of Grecliff: %s\n", on ? "strong weapons break them" : "vanilla");
+    patched = how;
+    fprintf(stderr, "[terra] rocks of Grecliff: %s\n", how == TERRA_ROCKS_ALL ? "every weapon breaks them once Ark has the RocSpear"
+            : on ? "strong weapons break them" : "vanilla");
 }
 
 /* ---- pack ---------------------------------------------------------------- */
 
-/* Room for one more; what Ark wears stays, and the CrySpear. */
+/* Room for one more; what Ark wears stays, and the CrySpear and the RocSpear. */
 static void MakeRoom(int first)
 {
     const int worn = g_ram[EQUIPPED + (first == ARMORS ? 2 : 0)];
@@ -128,7 +142,7 @@ static void MakeRoom(int first)
     if (used < total)
         return;
     for (int i = first; i < first + LISTED; i++)
-        if (Is(i) && i != worn && i != CRYSPEAR && TerraInvCount(i) > 0 && (!weakest || Value(i) < Value(weakest)))
+        if (Is(i) && i != worn && i != CRYSPEAR && !(i == ROCSPEAR && OwnRocSpear()) && TerraInvCount(i) > 0 && (!weakest || Value(i) < Value(weakest)))
             weakest = i;
     if (weakest)
         TerraInvSet(weakest, 0);
@@ -242,16 +256,18 @@ static int s_next[2];
 void TerraGearInit(void)
 {
     int key;
-    s_weapons = TerraSeedPlacedAt(TERRA_ITEM_WEAPON, &key) != TERRA_PLACE_NONE || TerraSeedGiftHas(TERRA_ITEM_WEAPON);
-    s_armor = TerraSeedPlacedAt(TERRA_ITEM_ARMOR, &key) != TERRA_PLACE_NONE || TerraSeedGiftHas(TERRA_ITEM_ARMOR);
+    s_weapons = TerraSeedPlacedAt(TERRA_ITEM_WEAPON, &key) != TERRA_PLACE_NONE;
+    s_armor = TerraSeedPlacedAt(TERRA_ITEM_ARMOR, &key) != TERRA_PLACE_NONE;
     s_next[0] = s_next[1] = 0;
-    Rocks(TerraSeedStrongRocks());
+    Rocks(TerraSeedRocks());
     fflush(stderr);
 }
 
 void TerraGearPoll(void)
 {
     AutoEquip();
+    if (OwnRocSpear())
+        *RomPtr(ALL_WORD) = !(TerraInvCount(ROCSPEAR) > 0 && Word(EQUIPPED));
     if (!s_weapons && !s_armor)
         return;
     if (s_weapons)

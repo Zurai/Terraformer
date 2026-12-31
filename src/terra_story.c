@@ -13,7 +13,9 @@
 #include "terra_seed.h"
 #include "terra_state.h"
 #include "terra_tower.h"
+#include "terra_cliff.h"
 #include "terra_gear.h"
+#include "terra_gift.h"
 #include "types.h"
 
 #define MAP_SEALED_ROOM  33
@@ -165,7 +167,7 @@ void TerraStoryGiftTexts(void)
         if (saved_len[i])
             memcpy(p, saved[i], saved_len[i]);
         saved_len[i] = 0;
-        if (!TerraSeedGift(kGiftText[i].site, &item) || ((item = TerraGearNext(item)) & 0xC000) ||
+        if (!TerraSeedGift(kGiftText[i].site, &item) || ((item = TerraGearNext(item)) & TERRA_ITEM_GEMS) ||
             item == RomPtr(kGiftText[i].site)[2])
             continue;
         if (memcmp(p, kStart, sizeof kStart) != 0) {
@@ -181,7 +183,7 @@ void TerraStoryGiftTexts(void)
         for (unsigned f = 0; f < sizeof kForm / sizeof kForm[0]; f++) {
             char line[96];
             uint8 code[TEXT_MAX];
-            snprintf(line, sizeof line, kForm[f], TerraItemName(item));
+            snprintf(line, sizeof line, kForm[f], TerraGiftName(item));
             const int len = TextEncode(line, code, TEXT_MAX);
             if (len < 0 || len > room)
                 continue;
@@ -197,6 +199,10 @@ void TerraStoryGiftTexts(void)
 /* What is said before a gift, in fewer words. With a site the text names its item. All
  * end with $D4: the window stays for what follows. */
 static const struct { uint32 text, site; int room; uint16 item; const char *line; } kGiftTalk[] = {
+    {0x8CE135, 0xCCE030, 360, 0x5D, "{C4 01 DA}Please take these/letters to people/in other towns.|{D2 00} "},   /* Nirlake */
+    {0x9683B1, 0, 291, 0, "{C4 01 C1}I am the origin of/all plants. Take/this gift.|"},     /* the Ra Tree's spirit */
+    {0x98975B, 0, 58, 0, "{C4 01 DA}The wind is back!/Please take this.|"},     /* the King of Birds, */
+    {0x989795, 0xD894A3, 150, 0x0C, "{C0 D2 00} "},                             /* ... what he gives */
     {0x939FDC, 0, 312, 0, "{C4 01 C1 C6 04}Nana{6F C6 00}/Please find Servas/at the Great Lakes.|Take this with you."},
     {0x8C80B6, 0xCC806F, 164, 0x0F, "{C4 01 DA}Thank you!/Take this.|{D2 00} "},    /* two mermaids */
 };
@@ -204,11 +210,11 @@ static const struct { uint32 text, site; int room; uint16 item; const char *line
 
 static void GiftTalks(void)
 {
-    static uint8 vanilla[GIFT_TALKS][312];
+    static uint8 vanilla[GIFT_TALKS][364];
     for (int i = 0; i < GIFT_TALKS; i++) {
         uint8 *p = RomPtr(kGiftTalk[i].text), code[TEXT_MAX];
         if (!vanilla[i][0]) {
-            if (p[0] != 0xC4 || p[kGiftTalk[i].room - 1] != 0xD4) {
+            if ((p[0] != 0xC4 && p[0] != 0xC0) || p[kGiftTalk[i].room - 1] != 0xD4) {
                 fprintf(stderr, "[terra] gift talk: unexpected bytes at $%06X, left alone\n", (unsigned)kGiftTalk[i].text);
                 continue;
             }
@@ -221,7 +227,7 @@ static void GiftTalks(void)
         if (kGiftTalk[i].site) {
             uint16 item = kGiftTalk[i].item;
             TerraSeedGift(kGiftTalk[i].site, &item);
-            const char *name = TerraItemName(TerraGearNext(item));
+            const char *name = TerraGiftName(TerraGearNext(item));
             snprintf(end, sizeof end, name[0] ? "obtained/{C6 04}%s{C6 00}!" : "got it!", name);
         }
         snprintf(line, sizeof line, "%s%s", kGiftTalk[i].line, end);
@@ -403,6 +409,11 @@ static bool Patch(const RomPatch *r, bool on)
  * any seed. */
 static const struct { uint32 addr; const char *text; bool always; } kShort[] = {
     {0x8CDEE1, "{C4 01 DA}What? Bell sent/you? Tell him to/work hard. Haha!", false},     /* Amanda */
+    /* Eddy in the grown town, right away what he wants (terra_skip.c). */
+    {0x8BA4A5, "{C4 01 DA}You're back! Press/the switch left of/the machine.", true},
+    {0x8BA63E, "{C4 01 C1}Yeah, we did it!", true},     /* ... and once the light is on */
+    {0x989831, "{D7}", true},       /* the King of Birds, after his gift: nothing of the gulls, the box closes */
+    {0x8CEBCA, "{C4 01 DA}Nine good logs!/Thank you! Here is/your bridge.", true},     /* Colorado */
     /* The rooms of Mu and Polynesia, second page. The original asks for the five
      * continents, but its script ($97:BD99) checks $109, the end of tower 5. */
     {0x97BF53, "Return only when/you have cleared/Tower 5.", true},
@@ -433,12 +444,14 @@ static void ShortTexts(bool scenes)
  * the Magirock crystals. Our text goes into unused zero bytes behind the
  * chest list of map 33. */
 #define CHEST_TEXT_PTR   0x8794C2u
+#define CHEST_ITEM_PTR   0x87950Bu    /* that of an item of the game */
 #define ROCK_TEXT_PTR    0x84DE46u
 #define CHEST_TEXT_BANK  0x99
 #define CHEST_TEXT_LOW   0xFF10u
 #define CHEST_TEXT_ROOM  0x48   /* $FF5A holds a stray byte */
 
-static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *name)
+/* aside: a potion that made room, named on a second page. -> all of it is there */
+static bool ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *words, const char *name, const char *aside)
 {
     static const uint8 kOurs[3] = {CHEST_TEXT_BANK, CHEST_TEXT_LOW & 0xFF, CHEST_TEXT_LOW >> 8};
     static bool checked, usable;
@@ -455,31 +468,51 @@ static void ItemText(uint32 ptr_addr, const uint8 kVanilla[3], const char *name)
         }
     }
     if (!usable || (memcmp(ptr, kVanilla, 3) != 0 && memcmp(ptr, kOurs, 3) != 0))
-        return;
+        return false;
     memcpy(ptr, kVanilla, 3);
     if (!name)
-        return;
+        return false;
     /* As the vanilla texts: window, "<Ark> obtained", colour, jingle. */
     char line[128];
     uint8 code[CHEST_TEXT_ROOM];
-    snprintf(line, sizeof line, "{C4 01 DA}{ark} obtained/{C6 04 CA 05 9F 1B}%s{C6 00}!", name);
-    const int len = TextEncode(line, code, CHEST_TEXT_ROOM);
+    static const char *const kAside[] = {"|%s/set aside for now.", "|%s/set aside."};
+    int len = -1, said = 0;
+    for (unsigned i = 0; i < 3 && (len < 0 || len > CHEST_TEXT_ROOM); i++) {
+        int n = snprintf(line, sizeof line, "{C4 01 DA}%s/{C6 04 CA 05 9F 1B}%s{C6 00}!", words, name);
+        said = aside && i < 2;
+        if (said)
+            snprintf(line + n, sizeof line - (size_t)n, kAside[i], aside);
+        len = TextEncode(line, code, CHEST_TEXT_ROOM);
+    }
     if (len < 0 || len > CHEST_TEXT_ROOM)
-        return;
+        return false;
     memcpy(text, code, len);
     memcpy(ptr, kOurs, 3);
+    return said != 0;
 }
 
 void TerraStoryChestText(const char *name)
 {
     static const uint8 kGems[3] = {0x92, 0x31, 0x81};
-    ItemText(CHEST_TEXT_PTR, kGems, name);
+    ItemText(CHEST_TEXT_PTR, kGems, "{ark} obtained", name, NULL);
 }
 
-void TerraStoryRockText(const char *name)
+void TerraStoryChestFull(const char *name)
+{
+    static const uint8 kGems[3] = {0x92, 0x31, 0x81};
+    ItemText(CHEST_TEXT_PTR, kGems, "No room for another", name, NULL);
+}
+
+bool TerraStoryChestItem(const char *name, const char *aside)
+{
+    static const uint8 kItem[3] = {0x92, 0x51, 0x81};
+    return ItemText(CHEST_ITEM_PTR, kItem, "{ark} obtained", name, aside);
+}
+
+bool TerraStoryRockText(const char *name, const char *aside)
 {
     static const uint8 kMagirock[3] = {0x84, 0x83, 0xDE};
-    ItemText(ROCK_TEXT_PTR, kMagirock, name);
+    return ItemText(ROCK_TEXT_PTR, kMagirock, "{ark} obtained", name, aside);
 }
 
 /* ---- two chests instead of the sealed box ------------------------------ */
@@ -511,6 +544,7 @@ uint32 TerraStoryMapChests(CpuState *cpu, uint32 pc24)
 {
     (void)pc24;
     const int map = cpu->ram[0x047E] | (cpu->ram[0x047F] << 8);
+    TerraCliffTiles(map);
     if (!s_room_chests || map != MAP_SEALED_ROOM)
         return 0;
     /* A map word is the tile number with the tile's attributes (solid and so
@@ -584,6 +618,8 @@ static void OpenHouse(void)
 /* Ark (or who is with him) comments on a room he sees for the first time.
  * Each of these scenes asks for its own flag and does nothing else that
  * lasts: with the flag set it never starts. */
+#define ITEM_DOG_WHISTLE 0x43
+#define MAP_STORKOLM     500
 static void RemarksSkip(void)
 {
     static const int kFlags[] = {
@@ -591,13 +627,19 @@ static void RemarksSkip(void)
         0x121,          /* Ra Tree: "an underground cavern", $97:C13D */
         0x1A3,          /* Zue: the rock wall, $90:B11C */
         0x1B8,          /* Eklemata: the avalanche, $90:F723 */
+        0x1A7,          /* ... the Yeti in the hot spring, $90:DBC5 and $90:DBE9; he takes the Snowgrass as before */
         0x044,          /* Safarium: no animals, $98:989F */
         0x17E,          /* Dryvale, $97:82D2 */
         0x046,          /* Gobi: sand storm, $89:B582 */
         0x142, 0x143,   /* Louran by night: "walking corpses", the scarf, $93:8540, $93:8603 */
         0x04F,          /* Lhasa: the monk who announces Meihou, $89:9262 */
         0x299,          /* Norfest: "something is trailing me", $91:81BC */
-        0x140,          /* Storkolm: the village, the wolves; they come all the same, $91:8A8B */
+        0x13F,          /* ... the dark forest: a shape crosses the way, $91:80E1. The exit north asks for it */
+        0x141,          /* ... "a sudden scream from behind", and Meilin, $91:8376 */
+        0x059,          /* Loire Castle: the three maids in the kitchen, $94:8F40 */
+        0x05A, 0x060,   /* ... the suitors' queue: Ark is one of them, his turn has come, $94:84F3 */
+        0x061, 0x062, 0x063, 0x0E8,     /* ... butler, Queen, Princess, King: he has seen them all, $94:A05D */
+        0x140,          /* Storkolm: the village */
         0x168,          /* Great Lakes Cavern: the shadow, $91:BB53 */
         0x16F, 0x1A9,   /* Neotokio Sewers: stench, scream, $93:A83D, $93:A68E */
         0x1AA, 0x170,   /* ... the lion; with $1A9 the door wants just its key. The chase, $93:A745, $93:A966 */
@@ -615,6 +657,11 @@ static void RemarksSkip(void)
     for (unsigned i = 0; i < sizeof kFlags / sizeof kFlags[0]; i++)
         if (!TerraFlag(kFlags[i]))
             TerraSetFlag(kFlags[i], true);
+    /* Storkolm: the wolves chase Ark out of it ($91:8A8B), unless he has the Dog Whistle or
+     * had it there before. Not while he stands in the village. */
+    const bool safe = TerraInvCount(ITEM_DOG_WHISTLE) > 0 || TerraFlag(0x3E1) || TerraFlag(0x186);
+    if (safe != TerraFlag(0x19F) && (safe || TerraMapsCurrent() != MAP_STORKOLM))
+        TerraSetFlag(0x19F, safe);
 }
 
 /* What follows by itself once something is done. Amanda in Nirlake heard what

@@ -28,6 +28,8 @@ void TerraStarInit(void);
 void TerraStarGifts(void);
 /* Once per frame. */
 void TerraStarPoll(void);
+/* Starstones Ark has, with those he held up. */
+int TerraStarCount(void);
 /* Ark has what the last switch asks for. */
 bool TerraStarMayBoard(void);
 

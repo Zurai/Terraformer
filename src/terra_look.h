@@ -26,6 +26,14 @@ extern const uint32_t kTerraArkColors[TERRA_PARTS];
 
 /* custom: 0xRRGGBB for every part, the darker shades follow from it. */
 void TerraLookSet(int look, const uint32_t custom[TERRA_PARTS]);
+/*
+ * The color of his spear. The game has eight sets of six shades at $B3:DDF2 and
+ * loads the one of the weapon into colors 2-7 of OBJ palette 1.
+ */
+enum { TERRA_SPEAR_WEAPON, TERRA_SPEAR_CUSTOM, TERRA_SPEARS };
+#define TERRA_SPEAR_COLOR 0x30A0F0u     /* to start from */
+/* rgb: 0xRRGGBB for every weapon, the other shades follow from it. */
+void TerraLookSpearSet(int spear, uint32_t rgb);
 /* Once per frame. */
 void TerraLookPoll(void);
 
@@ -33,6 +41,13 @@ void TerraLookPoll(void);
  * 0xAABBGGRR, 0 where he is not. false: there is none. */
 enum { TERRA_ARK_VIEWS = 4, TERRA_ARK_W = 18, TERRA_ARK_H = 35 };
 bool TerraLookPicture(int view, uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W]);
+
+/* His attacks to the right, with his spear as it looks now: a thrust, many of them, out of a
+ * dash, out of a jump, and down from a jump out of a dash. */
+enum { TERRA_MOVES = 5, TERRA_MOVE_W = 96, TERRA_MOVE_H = 76 };
+/* How long one takes, in frames of the game (50 a second). */
+int TerraLookMoveTicks(int move);
+bool TerraLookMove(int move, int tick, uint32_t pixels[TERRA_MOVE_H][TERRA_MOVE_W]);
 
 #ifdef __cplusplus
 }

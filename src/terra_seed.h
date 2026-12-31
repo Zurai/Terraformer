@@ -35,6 +35,8 @@
  *                           what a shop sells (terra_shop.h)
  *   shop  <n> <item> <gems> <Magirocks>
  *                           the nth ware of all lists is a place, sold once
+ *   gone  <n>               it is not for sale
+ *   rings free              rings and pins that are no places cost no Magirocks
  *   portal <x> <y>          where the portal comes out on the overworld
  *                           (tile); default: the cave in South America
  *   dock <x> <y> <north>    a jetty for the ship at this overworld tile; the
@@ -46,8 +48,10 @@
  *   stars <n>               the goal: so many Starstones open the airship
  *                           (terra_star.h)
  *
- *   rocks strong            what is better than the RocSpear breaks its rocks, too
- *                           (terra_gear.h)
+ *   rocks all               once Ark has the RocSpear, every weapon breaks its rocks, and
+ *                           a progressive weapon never is the RocSpear (terra_gear.h)
+ *   rocks strong            older seeds: what is better than the RocSpear breaks them, too,
+ *                           with or without it; it is one of the progressive ones
  *
  *   bombs <mode>            the Time Bombs for the airship are items of the seed:
  *                           1 all seven in one place, 2 each on its own
@@ -57,6 +61,7 @@
  *
  *   skip dryvale            enough Starstones in the pack open the airship,
  *                           nobody holds them up
+ *   skip airfields          none is there before the Airfield Plans are found
  *   skip intro              no chapter card and no talk with Elle at the start
  *   skip towers             every tower is open, not one after the other
  *   skip crysta             open the start of the game, and no remarks on rooms
@@ -73,9 +78,9 @@
  * 3 Africa, 4 North America, 5 Australia), $4006 Mu, $4007 Polynesia; $4010 is the portal between the
  * Underworld and the overworld (terra_tower.h); $4011 is the box, i.e. the
  * game's menu on SELECT (terra_story.h); $4012 is the ship (terra_tower.h);
- * $4014 are seven Time Bombs (terra_star.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
+ * $4014 are seven Time Bombs (terra_star.h); $4015 and $4016 four and five logs (terra_bridge.h); $4020 is a Magirock; $4031-$4035 are the plants, birds, wind, animals and
  * humans (terra_revive.h); $4021 and $4022 are the next better weapon and armor
- * (terra_gear.h). Gifts cannot hold money or randomizer-only items but these two.
+ * (terra_gear.h). Gifts cannot hold money.
  *
  * The files are made by src/terra_rando.cpp and lie in seeds/, named after the
  * seed's number; each save knows its own (src/terra_newgame.h). Without a
@@ -114,6 +119,8 @@ const char *TerraSeedCode(void);
 #define TERRA_ITEM_SHIP      0x4012u
 #define TERRA_ITEM_PLANE     0x4013u
 #define TERRA_ITEM_BOMBS     0x4014u
+#define TERRA_ITEM_LOGS4     0x4015u   /* for the bridge (terra_bridge.h) */
+#define TERRA_ITEM_LOGS5     0x4016u
 #define TERRA_ITEM_MAGIROCK  0x4020u
 #define TERRA_ITEM_WEAPON    0x4021u   /* TerraGearNext says which one that is now */
 #define TERRA_ITEM_ARMOR     0x4022u
@@ -142,7 +149,12 @@ int TerraSeedTowns(void);
 /* How the land is split into continents (TerraRandoWorld); 0: as before the "world" line. */
 int TerraSeedWorld(void);
 bool TerraSeedSkipDryvale(void);
-bool TerraSeedStrongRocks(void);
+bool TerraSeedAirfieldsWait(void);
+/* Eklemata: no avalanche without the Sharp Claws, terra_cliff.c. Seeds from before may have
+ * them behind it. */
+bool TerraSeedAvalancheWaits(void);
+enum { TERRA_ROCKS_VANILLA, TERRA_ROCKS_STRONG, TERRA_ROCKS_ALL };
+int TerraSeedRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives
  * (its address, 0 past the end). */
 int TerraSeedPlaceCount(void);      /* without the excluded ones */
@@ -151,10 +163,10 @@ uint32 TerraSeedGiftSite(int n);
 
 typedef enum TerraPlaceKind {
     TERRA_PLACE_NONE, TERRA_PLACE_CHEST, TERRA_PLACE_TOWER, TERRA_PLACE_ROCK, TERRA_PLACE_EVENT,
-    TERRA_PLACE_SHOP
+    TERRA_PLACE_SHOP, TERRA_PLACE_GIFT
 } TerraPlaceKind;
-/* Where the seed puts item; *key is the chest flag, tower, crystal, event
- * or shop. */
+/* Where the seed puts item; *key is the chest flag, tower, crystal, event,
+ * shop or gift. */
 TerraPlaceKind TerraSeedPlacedAt(uint16 item, int *key);
 bool TerraSeedSkipCrysta(void);
 bool TerraSeedSkipIntro(void);
@@ -184,6 +196,8 @@ typedef struct TerraDock {
 #define TERRA_MAX_DOCKS 40
 int TerraSeedDockCount(void);
 const TerraDock *TerraSeedDocks(void);
+/* One of them is Greenland's, wherever older seeds have it. */
+bool TerraSeedGreenlandJetty(void);
 
 typedef struct TerraWare {
     uint32_t addr;
@@ -203,12 +217,13 @@ typedef struct TerraShopPlace {
 /* NULL: that ware is no place of the seed. */
 const TerraShopPlace *TerraSeedShop(int n);
 int TerraSeedShopCount(void);
+bool TerraSeedWareGone(int n);
+bool TerraSeedRingsFree(void);
 #define TERRA_MAX_TEXTS 64
 int TerraSeedTextCount(void);
 const char *TerraSeedText(int i, uint32_t *addr);
 bool TerraSeedGift(uint32 site, uint16 *item);
 /* Some script gives item. */
-bool TerraSeedGiftHas(uint16 item);
 int TerraSeedChestCount(void);
 int TerraSeedGiftCount(void);
 

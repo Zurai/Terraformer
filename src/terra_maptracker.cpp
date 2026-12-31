@@ -383,7 +383,7 @@ void Add(Box &box, int i)
     box.checks.push_back(i);
     box.skipped += c.skipped;
     box.open += !c.skipped && c.state == TERRA_CHECK_OPEN;
-    box.maybe += !c.skipped && (c.state == TERRA_CHECK_QUEST || c.state == TERRA_CHECK_UNSURE);
+    box.maybe += !c.skipped && (c.state != TERRA_CHECK_OPEN && c.state != TERRA_CHECK_SHUT);
 }
 
 /* Gives it its color. False: the player does not want to see it. */
@@ -480,8 +480,8 @@ void MakeBoxes()
         box.y = TERRA_SPOT_Y(c.spot) + 0.5f;
         if ((", " + box.title + ", ").find(", " + std::string(c.area) + ", ") == std::string::npos)
             box.title += (box.title.empty() ? "" : ", ") + std::string(c.area);
-        if (box.name.empty()) {     /* of the wilds the place itself: "Mu, lower chest" */
-            box.name = std::strncmp(c.area, "Wilds", 5) ? c.area : c.label;
+        if (box.name.empty()) {     /* of the wilds and Greenland the place itself: "Mu, lower chest" */
+            box.name = std::strncmp(c.area, "Wilds", 5) && std::strcmp(c.area, "Greenland") ? c.area : c.label;
             box.name.resize(std::min(box.name.size(), box.name.find(", ")));
         }
         box.here |= here == c.area;
@@ -536,13 +536,14 @@ ImU32 StateColor(const TerraCheck &c)
     return c.skipped ? IM_COL32(125, 125, 132, 255)
          : c.state == TERRA_CHECK_OPEN ? IM_COL32(110, 225, 120, 255)
          : c.state == TERRA_CHECK_QUEST ? IM_COL32(120, 190, 240, 255)
-         : c.state == TERRA_CHECK_UNSURE ? IM_COL32(240, 210, 90, 255) : IM_COL32(235, 105, 95, 255);
+         : c.state == TERRA_CHECK_UNSURE ? IM_COL32(240, 210, 90, 255)
+         : c.state == TERRA_CHECK_RISKY ? IM_COL32(195, 125, 250, 255) : IM_COL32(235, 105, 95, 255);
 }
 
 int Rank(const TerraCheck &c)
 {
-    return c.skipped ? 4 : c.state == TERRA_CHECK_OPEN ? 0 : c.state == TERRA_CHECK_QUEST ? 1
-         : c.state == TERRA_CHECK_UNSURE ? 2 : 3;
+    return c.skipped ? 5 : c.state == TERRA_CHECK_OPEN ? 0 : c.state == TERRA_CHECK_QUEST ? 1
+         : c.state == TERRA_CHECK_UNSURE ? 2 : c.state == TERRA_CHECK_RISKY ? 3 : 4;
 }
 
 void Head(const Box &box)
@@ -565,7 +566,7 @@ void Mark(const TerraCheck &c)
     const float fs = ImGui::GetFontSize();
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImDrawList *draw = ImGui::GetWindowDrawList();
-    if (!c.skipped && (c.state == TERRA_CHECK_QUEST || c.state == TERRA_CHECK_UNSURE))
+    if (!c.skipped && c.state != TERRA_CHECK_OPEN && c.state != TERRA_CHECK_SHUT)
         draw->AddText(ImVec2(at.x + fs * 0.2f, at.y), StateColor(c), c.state == TERRA_CHECK_QUEST ? "!" : "?");
     else
         draw->AddRectFilled(ImVec2(at.x + fs * 0.12f, at.y + fs * 0.32f), ImVec2(at.x + fs * 0.52f, at.y + fs * 0.72f),
@@ -734,16 +735,21 @@ bool Enter(float x, float y)
     return area >= 0 && Open(area);
 }
 
-/* Of the areas with this name the one Ark went into: the nearest to where he was last seen outside. */
-int AreaOf(const char *name, int world, float x, float y)
+/* Of the areas with this name the one Ark went into: the nearest to where he was last seen outside.
+ * Not seen there yet, as after a save state: map is where he is now, else 0. The rooms behind
+ * an entrance have numbers close to its own. */
+int AreaOf(const char *name, int world, float x, float y, int map)
 {
     MakeAreas();
     int best = -1;
     float least = 0.0f;
     for (int i = 0; i < (int)s_areas.size(); i++) {
         const Area &a = s_areas[i];
-        const float away = std::hypot(a.x - x, a.y - y) + (a.world == world ? 0.0f : 1000.0f);
-        if (a.name == name && (best < 0 || away < least)) {
+        if (a.name != name)
+            continue;
+        const float away = map ? (float)std::abs(Behind(a) - map)
+                               : std::hypot(a.x - x, a.y - y) + (a.world == world ? 0.0f : 1000.0f);
+        if (best < 0 || away < least) {
             least = away;
             best = i;
         }
@@ -783,7 +789,10 @@ void Follow(bool playing)
         was = was_floor = -1;
         return;
     }
-    const float x = (g_ram[0x966] | g_ram[0x967] << 8) / 16.0f, y = (g_ram[0x968] | g_ram[0x969] << 8) / 16.0f;
+    const bool world_map = map == 2 || map == 3 || map == 5;
+    /* Round the world the pixels count on beyond its 256 tiles. */
+    const int round = world_map ? 0xFFF : 0xFFFF;
+    const float x = ((g_ram[0x966] | g_ram[0x967] << 8) & round) / 16.0f, y = ((g_ram[0x968] | g_ram[0x969] << 8) & round) / 16.0f;
     const int floor = s_area < 0 ? -1 : FloorOf(s_areas[s_area], map);
     if (floor >= 0) {
         if (floor != was_floor && was_floor >= 0 && g_tracker.map_follow && floor != s_floor) {
@@ -801,13 +810,13 @@ void Follow(bool playing)
     /* Only when he gets somewhere else: what was opened by hand stays till then. */
     static std::string was_in;
     static struct { int world; float x, y; } outside = {-1, 0.0f, 0.0f};
-    const bool world_map = map == 2 || map == 3 || map == 5;
     if (world_map)
         outside = {map == 3 ? BELOW : ABOVE, x, y};
     if (world_map || map >= 10) {
         const std::string in = world_map ? "" : TerraPlaceAreaOf(map);
         if (in != was_in && g_tracker.map_follow && g_tracker.map_inside) {
-            const int area = in.empty() ? -1 : AreaOf(in.c_str(), outside.world < 0 ? s_here : outside.world, outside.x, outside.y);
+            const int area = in.empty() ? -1 : AreaOf(in.c_str(), outside.world, outside.x, outside.y,
+                                                         outside.world < 0 ? map : 0);
             if (area < 0 || !Open(area)) {
                 if (s_area >= 0)
                     Switch(-1, 0);
@@ -879,12 +888,14 @@ void Bar(bool playing)
         ImGui::SetItemTooltip("%d checks in reach", s_open_checks[w]);
         ImGui::SameLine();
     }
-    int done = 0;
-    for (int i = 0; i < TerraChecksCount(); i++)
-        done += TerraCheckAt(i)->done;
+    int done = 0, all = 0;
+    for (int i = 0; i < TerraChecksCount(); i++) {
+        done += TerraCheckAt(i)->done && !TerraCheckAt(i)->copy;
+        all += !TerraCheckAt(i)->copy;
+    }
     char text[64] = "No game is running";
     if (playing && TerraSeedActive())
-        std::snprintf(text, sizeof text, "%d of %d done", done, TerraChecksCount());
+        std::snprintf(text, sizeof text, "%d of %d done", done, all);
     else if (playing)
         std::snprintf(text, sizeof text, "This game has no seed");
     const float x = ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(text).x;

@@ -78,6 +78,7 @@ extern "C" {
 #include "keybinds.h"
 #include "snes_osd.h"
 #include "terra_cop_trace.h"
+#include "terra_discord.h"
 #include "terra_look.h"
 #include "terra_music.h"
 #include "terra_skip.h"
@@ -100,6 +101,11 @@ extern "C" {
 #include "terra_msg.h"
 #include "terra_quest.h"
 #include "terra_star.h"
+#include "terra_bridge.h"
+#include "terra_pack.h"
+#include "terra_flower.h"
+#include "terra_grave.h"
+#include "terra_king.h"
 #include "terra_tower.h"
 #include "terra_town.h"
 #include "terra_world.h"
@@ -121,6 +127,8 @@ struct Settings {
     bool pause = true;
     int ark_look = TERRA_LOOK_ARMOR; /* the colors of his clothes */
     uint32_t ark_colors[TERRA_PARTS] = {kTerraArkColors[0], kTerraArkColors[1], kTerraArkColors[2]};
+    int spear = TERRA_SPEAR_WEAPON;
+    uint32_t spear_color = TERRA_SPEAR_COLOR;
     int music = TERRA_MUSIC_ORIGINAL; /* terra_music.h */
     uint32_t music_number = 0; /* another one, another shuffle */
     bool auto_equip = true; /* terra_gear.h */
@@ -129,6 +137,7 @@ struct Settings {
     bool quit_to_start = false; /* no title screen then */
     bool less_slowdown = true; /* fast ROM access (terra_speed.h) */
     bool widescreen = false; /* 16:9, terra_wide.h */
+    bool discord = true; /* terra_discord.h */
     bool show_map = false; /* map number badge in the corner, also with the menu closed */
     int scale_pct = 0; /* 0 = follow the window height */
 };
@@ -173,6 +182,7 @@ struct ContextScope {
 
 const char *const kMessageKeys[TERRA_MSG_MODES] = {"none", "items", "all"};
 const char *const kLookKeys[TERRA_LOOKS] = {"original", "armor", "custom"};
+const char *const kSpearKeys[TERRA_SPEARS] = {"weapon", "custom"};
 const char *const kMusicKeys[TERRA_MUSIC_MODES] = {"original", "shuffled", "random"};
 
 /* ── Settings file ─────────────────────────────────────────────────────── */
@@ -203,6 +213,9 @@ void SaveSettings()
         "ArkTrousers = %06X\n"
         "ArkShoulders = %06X\n"
         "ArkHair = %06X\n"
+        "# weapon (each has its own color) or custom: the color below for all of them\n"
+        "Spear = %s\n"
+        "SpearColor = %06X\n"
         "# original, shuffled (by the seed and the number) or random\n"
         "Music = %s\n"
         "MusicNumber = %u\n"
@@ -218,6 +231,8 @@ void SaveSettings()
         "\n"
         "[Menu]\n"
         "PauseWhileOpen = %d\n"
+        "# Discord shows the area, the Starstones and the time of the run\n"
+        "Discord = %d\n"
         "ShowMapNumber = %d\n"
         "# Of the randomizer at the top edge: none, items (only what no text box names), all\n"
         "Messages = %s\n"
@@ -229,10 +244,12 @@ void SaveSettings()
         "PadBug = %s\n",
         kLookKeys[s_settings.ark_look], (unsigned)s_settings.ark_colors[TERRA_PART_TROUSERS],
         (unsigned)s_settings.ark_colors[TERRA_PART_SHOULDERS], (unsigned)s_settings.ark_colors[TERRA_PART_HAIR],
+        kSpearKeys[s_settings.spear], (unsigned)s_settings.spear_color,
         kMusicKeys[s_settings.music], (unsigned)s_settings.music_number,
         s_settings.auto_equip ? 1 : 0, s_settings.skip_level_text ? 1 : 0,
         s_settings.save_and_quit ? 1 : 0, s_settings.quit_to_start ? 1 : 0,
         s_settings.less_slowdown ? 1 : 0, s_settings.widescreen ? 1 : 0, g_terra_enemies ? 1 : 0, s_settings.pause ? 1 : 0,
+        s_settings.discord ? 1 : 0,
         s_settings.show_map ? 1 : 0, kMessageKeys[g_terra_messages], s_settings.scale_pct,
         PadKeyOrDash(TERRA_PADKEY_MENU), PadKeyOrDash(TERRA_PADKEY_STATES), PadKeyOrDash(TERRA_PADKEY_BUG));
     TerraKeySettingsWrite(f);
@@ -261,6 +278,7 @@ void LoadSettings()
             continue;
         const int value = std::atoi(text);
         if (!std::strcmp(key, "PauseWhileOpen"))      s_settings.pause = value != 0;
+        else if (!std::strcmp(key, "Discord"))        s_settings.discord = value != 0;
         else if (!std::strcmp(key, "ArmorColors"))    /* until Ark had colors of his own */
             s_settings.ark_look = value ? TERRA_LOOK_ARMOR : TERRA_LOOK_ORIGINAL;
         else if (!std::strcmp(key, "ArkColors")) {
@@ -271,6 +289,12 @@ void LoadSettings()
         else if (!std::strcmp(key, "ArkTrousers"))    s_settings.ark_colors[TERRA_PART_TROUSERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkShoulders"))   s_settings.ark_colors[TERRA_PART_SHOULDERS] = ColorOf(text);
         else if (!std::strcmp(key, "ArkHair"))        s_settings.ark_colors[TERRA_PART_HAIR] = ColorOf(text);
+        else if (!std::strcmp(key, "SpearColor"))     s_settings.spear_color = ColorOf(text);
+        else if (!std::strcmp(key, "Spear")) {
+            for (int i = 0; i < TERRA_SPEARS; i++)
+                if (!std::strcmp(text, kSpearKeys[i]))
+                    s_settings.spear = i;
+        }
         else if (!std::strcmp(key, "Music")) {
             for (int i = 0; i < TERRA_MUSIC_MODES; i++)
                 if (!std::strcmp(text, kMusicKeys[i]))
@@ -733,6 +757,10 @@ void NewGamePage()
                      "are items, too. The airplane starts and lands at an airfield with A,\n"
                      "L goes down, R up.");
     ImGui::BeginDisabled(!r->shuffle_revivals);
+    changed |= Check("Jetty in Greenland", &r->greenland_jetty,
+                     "The ship can land on the southwest coast of Greenland, it takes nothing else.\n"
+                     "Off: no jetty, as in the vanilla game. The gull in South America flies there\n"
+                     "once the birds and the wind are back.");
     changed |= Check("Key items", &r->shuffle_key_items,
                      "Giant Leaves, Ra Dewdrop, RocSpear, Sharp Claws, Snowgrass Leaf, Holy Seal,\n"
                      "Protect Bell, Dog Whistle, Tower Key, the four jewels of Sylvain Castle,\n"
@@ -745,7 +773,11 @@ void NewGamePage()
     changed |= Check("Quest items", &r->shuffle_quest_items,
                      "Mushroom, Red Scarf and Portrait can be anywhere, and where they were is a\n"
                      "place of the seed. The seed may need the Portrait for the election in Loire,\n"
-                     "never the others.");
+                     "never the other two. So can the logs for the bridge at Colorado, four and\n"
+                     "five of them: the two creatures in Gumin Forest are places, and what lies\n"
+                     "behind the bridge counts. And so can the Pretty Flower for the silent girl\n"
+                     "at the nomads: the flower girl in Loire sells one thing of the seed, once,\n"
+                     "and what lies in the apartment of the family in Yunkou counts.");
     ImGui::EndDisabled();
     changed |= Slide("Starstones", &r->starstones, 0, 5, r->starstones ? "%d of 5" : "Off",
         "The goal. The five Starstones can be anywhere, and whoever had one gives\n"
@@ -768,17 +800,20 @@ void NewGamePage()
     ImGui::EndDisabled();
     changed |= Check("Magirock crystals", &r->shuffle_magirocks,
                      "The free-standing crystals give anything, Magirocks can be in any chest.");
-    changed |= Check("NPC gifts", &r->shuffle_gifts, "Five pins that people hand out.");
+    changed |= Check("NPC gifts", &r->shuffle_gifts, "Five pins that people hand out, and the grave of the rich man in Louran.");
     Group("Weapons and armor");
     changed |= Check("Progressive weapons", &r->progressive_weapons,
                      "Every weapon of the seed is the next better one than the best Ark has.\n"
-                     "When his pack is full, the weakest one goes.");
+                     "When his pack is full, the weakest one goes.\n"
+                     "The RocSpear stays an item of its own.");
     changed |= Check("Progressive armor", &r->progressive_armor,
                      "The same for armor. The ElleCape stays an item of its own.");
     ImGui::BeginDisabled(r->progressive_weapons);
     bool strong = r->strong_weapons || r->progressive_weapons;
-    if (Check("Strong weapons break the rocks in Grecliff", &strong,
-              "Everything that is at least as strong as the RocSpear does what it does.\n"
+    if (Check("With the RocSpear every weapon breaks rocks", &strong,
+              "Once Ark has the RocSpear, all his weapons break the rocks in Grecliff,\n"
+              "weaker and stronger ones. Without it none does.\n"
+              "Off: he has to wield the RocSpear itself.\n"
               "Always so with progressive weapons.")) {
         r->strong_weapons = strong;
         changed = true;
@@ -796,8 +831,13 @@ void NewGamePage()
                      "every one of them can be anywhere.");
     ImGui::BeginDisabled(!r->shop_rings);
     changed |= Check("Ring checks cost Magirocks", &r->ring_magirocks,
-                     "As many as the ring or pin that was there, 1 to 3, besides the gems.\n"
-                     "Nothing important costs more Magirocks than can be found before.");
+                     "One each, besides the gems. Only 65 of the 134 stay for sale then, so\n"
+                     "that the 73 Magirocks of the game are enough for all of them.");
+    ImGui::BeginDisabled(!r->ring_magirocks);
+    changed |= Check("Magic shops take no gems", &r->rings_without_gems,
+                     "Ring checks cost their Magirock and nothing else, and the\n"
+                     "shop shows no gems.");
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     static const char *const kPrices[] = {"Random, 10 to 5000", "Fair, 100 to 1000", "Original, as the ware that was there"};
     changed |= Pick("Prices", &r->shop_prices, kPrices, 3, "What the items of the seed cost in the shops.");
@@ -818,6 +858,12 @@ void NewGamePage()
                      "anywhere. Who has them in the vanilla game gives something of the seed\n"
                      "instead, and so do Rich and Stoma, who pay for what they get. All of this\n"
                      "works in any order, also when the town has grown already.");
+    ImGui::BeginDisabled(!r->town_quest_items);
+    changed |= Check("Airfields need the plans", &r->airfields_need_plans,
+                     "The airfields appear once the Airfield Plans are found: the airplane alone\n"
+                     "goes nowhere.\n"
+                     "Off: they are there as soon as Ark has the airplane.");
+    ImGui::EndDisabled();
     changed |= Check("Towns are fully grown", &r->towns_fully_grown,
                      "Loire, Freedom, Litz, Nirlake and Suncoast are at their largest, with all\n"
                      "their shops, as soon as the humans are back.");
@@ -826,7 +872,7 @@ void NewGamePage()
                      "Loire is at its largest right after the election.\n"
                      "Off: it also takes Eddy's light in Freedom, Pierre's Camera, the Wine, the\n"
                      "Fancy Clothes and Matis's Painting.\n"
-                     "The election comes after the story around the Portrait.");
+                     "The election comes once Ark was in Storkolm and the King has the Portrait.");
     ImGui::EndDisabled();
     ImGui::Unindent();
     ImGui::EndDisabled();
@@ -1065,7 +1111,20 @@ const struct ArkPalette { const char *name; uint32_t color[TERRA_PARTS]; } kArkP
     {"Mint",   {0x30B890, 0xF0F0E0, 0xF08850}}, {"Mono",   {0x707078, 0xD8D8E0, 0xA0A0A8}},
 };
 
-/* Ark from all sides, each of his pixels a square. */
+/* Every pixel a square, 0 is left out. */
+void DrawPixels(const uint32_t *pixels, int w, int h, float left, float top, float size)
+{
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    for (int y = 0; y < h; y++, pixels += w)
+        for (int x = 0, end; x < w; x = end) {
+            for (end = x + 1; end < w && pixels[end] == pixels[x]; end++) {}
+            if (pixels[x])
+                draw->AddRectFilled(ImVec2(left + x * size, top + y * size),
+                                    ImVec2(left + end * size, top + (y + 1) * size), pixels[x]);
+        }
+}
+
+/* Ark from all sides. */
 void ArkPicture()
 {
     uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W];
@@ -1081,32 +1140,85 @@ void ArkPicture()
     draw->AddRectFilled(at, ImVec2(at.x + all.x, at.y + all.y), IM_COL32(0x4C, 0x68, 0x58, 0xFF), 4.0f);
     for (int view = 0; view < TERRA_ARK_VIEWS && TerraLookPicture(view, pixels); view++) {
         const float left = std::floor(at.x + gap + view * (size * TERRA_ARK_W + gap)), top = std::floor(at.y + gap);
-        for (int y = 0; y < TERRA_ARK_H; y++) {
-            for (int x = 0, end; x < TERRA_ARK_W; x = end) {
-                for (end = x + 1; end < TERRA_ARK_W && pixels[y][end] == pixels[y][x]; end++) {}
-                if (pixels[y][x])
-                    draw->AddRectFilled(ImVec2(left + x * size, top + y * size),
-                                        ImVec2(left + end * size, top + (y + 1) * size), pixels[y][x]);
-            }
-        }
+        DrawPixels(pixels[0], TERRA_ARK_W, TERRA_ARK_H, left, top, size);
     }
     ImGui::Dummy(all);
+}
+
+/* Every attack over and over, in the colors that he and his spear have now. */
+void SpearPicture()
+{
+    static const char *const kNames[TERRA_MOVES] = {"Thrust", "Many thrusts", "Dash", "Jump", "Dash and jump"};
+    static uint32_t pixels[TERRA_MOVE_H][TERRA_MOVE_W];
+    if (!TerraLookMove(0, 0, pixels))
+        return;
+    const float gap = ImGui::GetFontSize() * 0.4f, line = ImGui::GetTextLineHeight();
+    /* As many in a row as are still large, else three. */
+    const float room = ImGui::GetContentRegionAvail().x, best = std::max(2.0f, std::floor(ImGui::GetFontSize() / 9.0f));
+    const auto fits = [&](int n) { return std::floor((room - gap * (n - 1)) / (n * TERRA_MOVE_W)); };
+    int across = 3;
+    for (int n : {2, 3, (int)TERRA_MOVES})
+        if (fits(n) >= std::max(2.0f, best - 1.0f))
+            across = n;
+    const float size = std::clamp(fits(across), 1.0f, best);
+    const ImVec2 at = ImGui::GetCursorScreenPos(), box(size * TERRA_MOVE_W, size * TERRA_MOVE_H + line);
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    const int now = (int)(SDL_GetTicks() / 20 % 1000000);
+    for (int i = 0; i < TERRA_MOVES; i++) {
+        const float x = at.x + i % across * (box.x + gap), y = at.y + i / across * (box.y + gap);
+        draw->AddRectFilled(ImVec2(x, y), ImVec2(x + box.x, y + box.y), IM_COL32(0x4C, 0x68, 0x58, 0xFF), 4.0f);
+        TerraLookMove(i, now % TerraLookMoveTicks(i), pixels);
+        DrawPixels(pixels[0], TERRA_MOVE_W, TERRA_MOVE_H, x, y, size);
+        const float name = ImGui::CalcTextSize(kNames[i]).x;
+        draw->AddText(ImVec2(x + std::max(0.0f, (box.x - name) / 2.0f), y + size * TERRA_MOVE_H - line * 0.2f),
+                      IM_COL32(0xFF, 0xFF, 0xFF, 0xFF), kNames[i]);
+    }
+    const int rows = (TERRA_MOVES + across - 1) / across;
+    ImGui::Dummy(ImVec2(across * box.x + (across - 1) * gap, rows * box.y + (rows - 1) * gap));
+}
+
+void Split(uint32_t color, float rgb[3])
+{
+    for (int i = 0; i < 3; i++)
+        rgb[i] = (color >> (16 - 8 * i) & 255) / 255.0f;
+}
+
+uint32_t Joined(const float rgb[3])
+{
+    uint32_t color = 0;
+    for (int i = 0; i < 3; i++)
+        color = color << 8 | (uint32_t)std::lround(std::clamp(rgb[i], 0.0f, 1.0f) * 255.0f);
+    return color;
 }
 
 bool ArkColor(const char *label, uint32_t *color, const char *tip)
 {
     if (!Shown(label, tip))
         return false;
-    float rgb[3] = {(*color >> 16 & 255) / 255.0f, (*color >> 8 & 255) / 255.0f, (*color & 255) / 255.0f};
+    float rgb[3];
+    Split(*color, rgb);
     ImGui::PushID(label);
     Above(label, tip);
     const bool changed = ImGui::ColorEdit3("##color", rgb, ImGuiColorEditFlags_PickerHueWheel);
     ImGui::PopID();
-    if (changed) {
-        *color = 0;
-        for (float v : rgb)
-            *color = *color << 8 | (uint32_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f);
-    }
+    if (changed)
+        *color = Joined(rgb);
+    return changed;
+}
+
+/* The wheel stays open on the page, so that it never lies over the attacks beside it. */
+bool SpearWheel(uint32_t *color)
+{
+    static float rgb[3];        /* kept: a gray has no hue, and the wheel would jump */
+    if (Joined(rgb) != *color)
+        Split(*color, rgb);
+    ImGui::BeginGroup();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11.0f);
+    const bool changed = ImGui::ColorPicker3("##spear", rgb, ImGuiColorEditFlags_PickerHueWheel |
+        ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_DisplayHex);
+    ImGui::EndGroup();
+    if (changed)
+        *color = Joined(rgb);
     return changed;
 }
 
@@ -1181,8 +1293,27 @@ void CosmeticsPage()
     }
     EndColumns(columns);
 
-    if (changed) {
+    static const char *const kSpears[TERRA_SPEARS] = {"As weapon", "Custom"};
+    Group("Spear");
+    bool spear = Pick("Color of the spear", &s_settings.spear, kSpears, TERRA_SPEARS,
+                      "As weapon: every weapon has its own color, as in the game.\n"
+                      "Custom: the color that you pick, whatever weapon he holds.");
+    if (!s_query.empty()) {
+        ImGui::BeginDisabled(s_settings.spear != TERRA_SPEAR_CUSTOM);
+        spear |= ArkColor("Spear", &s_settings.spear_color,
+                          "A click on the field shows all colors. The darker and lighter shades follow from it.");
+        ImGui::EndDisabled();
+    } else {
+        if (s_settings.spear == TERRA_SPEAR_CUSTOM) {
+            spear |= SpearWheel(&s_settings.spear_color);
+            ImGui::SameLine(0.0f, ImGui::GetFontSize());
+        }
+        SpearPicture();
+    }
+
+    if (changed || spear) {
         TerraLookSet(s_settings.ark_look, color);
+        TerraLookSpearSet(s_settings.spear, s_settings.spear_color);
         unsaved = true;
     }
     if (unsaved && !ImGui::IsAnyItemActive()) { /* not for every step of a drag */
@@ -1256,6 +1387,12 @@ void GeneralPage()
     if (Check("Pause the game while the menu is open", &s_settings.pause,
               "Off: the game goes on behind the menu. The controller is the game's then."))
         SaveSettings();
+    if (Check("Show the game in Discord", &s_settings.discord,
+              "Your profile there shows Terraformer with the area, the Starstones and the time of the run.\n"
+              "Only if Discord runs on this computer and shares your activity.")) {
+        TerraDiscordSetEnabled(s_settings.discord);
+        SaveSettings();
+    }
     int now = 0;
     for (int i = 0; i < IM_ARRAYSIZE(kScales); i++)
         if (kScales[i] == s_settings.scale_pct)
@@ -1789,6 +1926,11 @@ void SavePage()
         TerraTowerInit();
         TerraReviveInit();
         TerraStarInit();
+        TerraBridgeInit();
+        TerraPackInit();
+        TerraKingInit();
+        TerraFlowerInit();
+        TerraGraveInit();
         TerraShopInit();
         TerraGearInit();
         TerraSkipInit();
@@ -2263,14 +2405,16 @@ const struct { const char *name, *label; } kCodeLabel[] = {
     {"portal_near_start", "Portal near the start"}, {"start_continents", "Continents"}, {"start_gems", "Gems"},
     {"open_towers", "All towers open"}, {"skip_scenes", "Skip scenes"}, {"scale_enemies", "Strength of enemies"},
     {"starstones", "Starstones"}, {"time_bombs", "Time Bombs"}, {"skip_dryvale", "Skip holding them up in Dryvale"},
-    {"shuffle_world", "Towers, continents, portal and box"},
+    {"shuffle_world", "Towers, continents, portal and box"}, {"greenland_jetty", "Jetty in Greenland"},
     {"shuffle_revivals", "Plants, birds, wind, animals and humans"}, {"shuffle_key_items", "Key items"},
     {"shuffle_quest_items", "Quest items"}, {"shuffle_gifts", "Gifts"}, {"shuffle_magirocks", "Magirocks"},
     {"progressive_weapons", "Progressive weapons"}, {"progressive_armor", "Progressive armor"},
-    {"strong_weapons", "Strong weapons break rocks"}, {"growth_checks", "Checks of grown towns"},
-    {"town_quest_items", "Quest items of towns"}, {"towns_fully_grown", "Towns are fully grown"},
+    {"strong_weapons", "RocSpear: every weapon breaks rocks"}, {"growth_checks", "Checks of grown towns"},
+    {"town_quest_items", "Quest items of towns"}, {"airfields_need_plans", "Airfields need the plans"},
+    {"towns_fully_grown", "Towns are fully grown"},
     {"loire_needs_vote", "Loire only needs a vote"}, {"shopsanity", "Weapons and armor in shops"},
-    {"shop_rings", "Rings in shops"}, {"ring_magirocks", "Rings cost Magirocks"}, {"shop_prices", "Prices"},
+    {"shop_rings", "Rings in shops"}, {"ring_magirocks", "Rings cost Magirocks"},
+    {"rings_without_gems", "Magic shops take no gems"}, {"shop_prices", "Prices"},
     {"excluded_checks", "Excluded checks"},
 };
 
@@ -2670,6 +2814,11 @@ extern "C" void TerraUiMachineReady(void)
     TerraTowerInit();
     TerraReviveInit();
     TerraStarInit();
+    TerraBridgeInit();
+    TerraPackInit();
+    TerraKingInit();
+    TerraFlowerInit();
+    TerraGraveInit();
     TerraShopInit();
     TerraGearInit();
     TerraSkipInit();
@@ -2686,12 +2835,14 @@ extern "C" void TerraUiMachineReady(void)
     TerraUiLoadSettings();
     TerraPadStart();
     TerraLookSet(s_settings.ark_look, s_settings.ark_colors);
+    TerraLookSpearSet(s_settings.spear, s_settings.spear_color);
     TerraMusicSet(s_settings.music, s_settings.music_number);
     TerraGearSetAutoEquip(s_settings.auto_equip);
     TerraSkipSetLevelText(s_settings.skip_level_text);
     TerraPauseSetEnabled(s_settings.save_and_quit);
     TerraPauseSetStay(s_settings.quit_to_start);
     TerraSpeedSetEnabled(s_settings.less_slowdown);
+    TerraDiscordSetEnabled(s_settings.discord);
     EnsureContext();
     const char *open = std::getenv("TERRA_UI_OPEN");
     s_open_on_first_frame = open && open[0] == '1';
@@ -2734,6 +2885,7 @@ extern "C" void TerraUiShutdown(void)
 {
     /* GL objects go with the host's context; settings are saved on change. */
     s_open = false;
+    TerraDiscordStop();
     MapTrackerClose();
     TrackerWindowsClose();
 }
