@@ -41,6 +41,7 @@
 #include "terra_music.h"
 #include "terra_newgame.h"
 #include "terra_pause.h"
+#include "terra_sign.h"
 #include "terra_region.h"
 #include "terra_rock.h"
 #include "terra_run.h"
@@ -63,6 +64,7 @@ static void GameInitialize(void)
     TerraMusicInstall();
     TerraNewGameInstall();
     TerraPauseInstall();
+    TerraSignInstall();
 }
 
 static void GameStateLoaded(uint32_t version)

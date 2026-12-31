@@ -42,8 +42,10 @@
  *   dock <x> <y> <north>    a jetty for the ship at this overworld tile; the
  *                           ship lies south of it, or north (1)
  *
- *   scale <mode>            enemies by Ark's level: 1 down, 2 both ways
+ *   scale <mode>            enemies by Ark's level: 1 down, 2 both ways; 3 by area
  *                           (terra_scale.h)
+ *   level <area> <from> <to>
+ *                           with "scale 3": the levels of the enemies there
  *
  *   stars <n>               the goal: so many Starstones open the airship
  *                           (terra_star.h)
@@ -173,6 +175,8 @@ bool TerraSeedSkipIntro(void);
 bool TerraSeedSkipTowers(void);
 /* TERRA_SCALE_... */
 int TerraSeedScale(void);
+/* The levels of an area of kPlaceName, with TERRA_SCALE_SEED; false: it has none. */
+bool TerraSeedLevels(const char *area, int *from, int *to);
 
 typedef struct TerraStart {
     int map, x, y, dir, b490;   /* arrival */

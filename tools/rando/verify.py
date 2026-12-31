@@ -554,7 +554,8 @@ def places(rom, settings):
 
 # ---- reading ----------------------------------------------------------------
 
-SCALES = "off", "down", "match"
+SCALES = "off", "down", "match", "seed"
+LEVEL_AREAS = 20           # kLevelArea in src/terra_places.c
 BOMBS = {"off": [], "together": [TIME_BOMBS], "single": [TIME_BOMB] * 7}
 
 
@@ -565,6 +566,7 @@ def read(text, all_starts):
     gates, rocks_strong = collections.defaultdict(set), False
     scale, stars, bombs, prices, towns = "off", 0, "off", {}, "quests"
     gone, rings_free = set(), False
+    levels = {}
     excluded, kinds = [], {"c": "chest", "r": "rock", "g": "gift", "e": "event", "t": "tower", "s": "shop"}
     for line in text.splitlines():
         word, *v = line.partition("#")[0].split() or [""]
@@ -585,6 +587,12 @@ def read(text, all_starts):
             excluded.append((v[0], int(v[1], 16)))
         elif word == "scale":
             scale = SCALES[int(v[0])]
+        elif word == "level":
+            area, low, high = (int(x, 16) for x in v)
+            assert area not in levels, f"area given twice: {line}"
+            assert 1 <= low < high <= low + 4 and high <= 50, f"levels: {line}"
+            assert not levels or low >= list(levels.values())[-1], f"levels fall: {line}"
+            levels[area] = low
         elif word == "rocks":
             assert v == ["all"], "rocks"
             rocks_strong = True
@@ -615,6 +623,7 @@ def read(text, all_starts):
             assert key not in items, f"place given twice: {line}"
             items[key] = int(v[1], 16)
     assert scale == settings["scale_enemies"], "enemy scaling"
+    assert set(levels) == (set(range(LEVEL_AREAS)) if scale == "seed" else set()), "levels of the areas"
     assert rocks_strong == (settings["strong_weapons"] == "yes") and \
         (rocks_strong or settings["progressive_weapons"] == "no"), "rocks"
     asked = settings.setdefault("excluded_checks", "none")

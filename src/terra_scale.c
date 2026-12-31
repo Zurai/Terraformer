@@ -40,6 +40,8 @@
 #include <string.h>
 
 #include "common_rtl.h"
+#include "terra_enemy.h"
+#include "terra_places.h"
 #include "terra_seed.h"
 #include "types.h"
 
@@ -65,11 +67,14 @@ static const Point kCurve[] = {
 };
 
 typedef struct Ark { int level, hp, strength, weapon, defence, armour; } Ark;
+/* The levels of the area Ark is in, with TERRA_SCALE_SEED. from 0: the seed names none. */
+typedef struct Range { const TerraLevelArea *area; int from, to; bool random; } Range;
 
 static uint8 s_vanilla[TYPES][LONGEST];
 static int s_state;                 /* 0 not looked at, 1 ready, -1 unknown ROM */
 static int s_forced = -1, s_mode;   /* of the table as it is */
 static Ark s_ark;
+static Range s_range;
 
 static int Word(const uint8 *p) { return p[0] | p[1] << 8; }
 
@@ -162,19 +167,35 @@ static int NewLevel(int type, const uint8 *r, const Ark *ark, int mode, int *cap
     return level;
 }
 
+/* Where an enemy stands between the weakest and the strongest of the area stays as it is;
+ * a boss is the strongest. A random enemy counts by its place among all of the game. */
+static int SeedLevel(int type, int level, const Range *range)
+{
+    int low = range->area->low, high = range->area->high;
+    if (IsBoss(type))
+        return range->to + (range->to >= 5);
+    if (range->random) {
+        low = 1;
+        high = 33;
+    }
+    level = level < low ? low : level > high ? high : level;
+    return range->from + ((level - low) * (range->to - range->from) * 2 + high - low) / (2 * (high - low));
+}
+
 static void Put(uint8 *p, int v)
 {
     p[0] = (uint8)v;
     p[1] = (uint8)(v >> 8);
 }
 
+/* ark NULL: whatever he wears. */
 static void PutAttack(uint8 *p, const uint8 *from, int level, int to, const Ark *ark)
 {
     const int v = Word(from);
-    Put(p, (v & ~0x3FF) | Attack(v & 0x3FF, level, to, ark));
+    Put(p, (v & ~0x3FF) | (ark ? Attack(v & 0x3FF, level, to, ark) : Scaled(v & 0x3FF, ATTACK, level, to, 0x3FF)));
 }
 
-static void Rewrite(const Ark *ark, int mode)
+static void Rewrite(const Ark *ark, int mode, const Range *range)
 {
     int changed = 0;
     for (int type = 1; type < TYPES; type++) {
@@ -186,22 +207,34 @@ static void Rewrite(const Ark *ark, int mode)
         if (mode == TERRA_SCALE_OFF || !r[8])
             continue;
         int cap;
-        const int from = r[8], to = NewLevel(type, r, ark, mode, &cap);
+        const int from = r[8], to = range->from ? SeedLevel(type, from, range) : NewLevel(type, r, ark, mode, &cap);
+        if (range->from)
+            cap = to;
         if (to == from && cap == from)
             continue;
         rom[8] = (uint8)to;
         Put(rom + 9, Scaled(Word(r + 9), HP, from, to, 9999));
         /* Poor gear must not cost experience as well: by the cap. */
         Put(rom + 11, ToBcd(Scaled(FromBcd(Word(r + 11)), EXP, from, cap, 9999)));
-        PutAttack(rom + 15, r + 15, from, to, ark);
-        Put(rom + 17, Scaled(Word(r + 17), DEFENCE, from, to, 0x3FF));
+        PutAttack(rom + 15, r + 15, from, to, range->from ? NULL : ark);
+        int defence = Scaled(Word(r + 17), DEFENCE, from, to, 0x3FF);
+        if (range->from && to > from) {
+            /* The boss of Tower 5 has twice the usual one: far above his level
+             * Ark's weapons would do nothing to him. */
+            const int most = (int)(1.4 * Usual(DEFENCE, to));
+            if (defence > most)
+                defence = most > Word(r + 17) ? most : Word(r + 17);
+        }
+        Put(rom + 17, defence);
         rom[19] = (uint8)Scaled(r[19], LUCK, from, to, 0xFF);
         for (int i = 20; i < Length(type); i += 5) {
-            PutAttack(rom + i, r + i, from, to, ark);
+            PutAttack(rom + i, r + i, from, to, range->from ? NULL : ark);
             rom[i + 4] = (uint8)Scaled(r[i + 4], LUCK, from, to, 0xFF);
         }
         changed++;
     }
+    if (range->from)
+        fprintf(stderr, "[terra] enemies: %s, levels %d-%d\n", range->area->area, range->from, range->to);
     fprintf(stderr, "[terra] enemies: mode %d, Ark level %d, HP %d, weapon %d, armour %d: %d of 97 types changed\n",
             mode, ark->level, ark->hp, ark->weapon, ark->armour, changed);
     fflush(stderr);
@@ -212,7 +245,7 @@ static int Ready(void)
     if (s_state)
         return s_state;
     const char *env = getenv("TERRA_SCALE");
-    if (env && env[0] >= '0' && env[0] <= '2')
+    if (env && env[0] >= '0' && env[0] <= '3')
         s_forced = env[0] - '0';
     s_state = -1;
     const uint8 *last = Record(0x41);       /* the final boss: level 37, 972 HP */
@@ -237,9 +270,18 @@ void TerraScalePoll(void)
         mode = TERRA_SCALE_OFF;             /* no game yet */
     if (mode == TERRA_SCALE_OFF)
         memset(&ark, 0, sizeof ark);
-    if (mode == s_mode && memcmp(&ark, &s_ark, sizeof ark) == 0)
+    Range range = {0};
+    if (mode == TERRA_SCALE_SEED) {
+        const char *area = TerraPlaceAreaOf(Word(g_ram + 0x47E));
+        if (TerraSeedLevels(area, &range.from, &range.to))
+            range.area = &kLevelArea[TerraLevelAreaOf(area)];
+        range.random = g_terra_enemies;
+    }
+    if (mode == s_mode && memcmp(&ark, &s_ark, sizeof ark) == 0 && range.area == s_range.area &&
+        range.from == s_range.from && range.to == s_range.to && range.random == s_range.random)
         return;
     s_mode = mode;
     s_ark = ark;
-    Rewrite(&ark, mode);
+    s_range = range;
+    Rewrite(&ark, mode, &range);
 }

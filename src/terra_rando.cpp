@@ -1418,7 +1418,7 @@ const char *const kSettingName[SET_COUNT] = {
 };
 const char *const kPriceMode[] = {"random", "fair", "original"};
 const char *const kBombMode[] = {"off", "together", "single"};
-const char *const kScaleMode[] = {"off", "down", "match"};
+const char *const kScaleMode[] = {"off", "down", "match", "seed"};
 
 bool *SettingSwitch(TerraRandoSettings *s, int i)
 {
@@ -1490,6 +1490,8 @@ struct Setup {
     bool voyage;                /* starts on the overworld, the cave is far */
     std::vector<int> dropped = {};      /* items that made room for the fillers of excluded places */
     bool mu = false;            /* starts on Mu: the ship goes into one of its chests */
+    struct Levels { int area, from, to; };
+    std::vector<Levels> levels = {};    /* with "scale 3", in the order Ark gets there */
     bool Has(int item) const
     {
         return std::count(have.begin(), have.end(), item) || std::count(up.begin(), up.end(), item);
@@ -2478,6 +2480,8 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
         out += "skip airfields   # until the Airfield Plans are found\n";
     if (su.settings.scale_enemies)
         out += Format("scale %d   # %s\n", su.settings.scale_enemies, kScaleMode[su.settings.scale_enemies]);
+    for (const Setup::Levels &l : su.levels)
+        out += Format("level %X %X %X   # %s: %d-%d\n", l.area, l.from, l.to, kLevelArea[l.area].area, l.from, l.to);
     if (const Start *s = su.start)
         out += Format("start %X %X %X %X %X %X %X %X   # %s\n", s->map, s->x, s->y, s->dir, s->b490,
                       s->out_map, s->out_x, s->out_y, s->label.c_str());
@@ -2613,6 +2617,10 @@ std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const
             if (p.item == kTimeBomb || p.item == kTimeBombs)
                 out += "  " + p.name + "\n";
     }
+    if (!su.levels.empty())
+        out += "\nLevels of the enemies, in the order the areas open\n";
+    for (const Setup::Levels &l : su.levels)
+        out += Format("  %-15s %d-%d\n", kLevelArea[l.area].area, l.from, l.to);
     for (int region = kRegionStart; region <= kRegionSurface; region++) {
         bool first = true;
         for (const Place &p : places) {
@@ -2639,6 +2647,8 @@ bool SaveText(const char *path, const std::string &text)
 }
 
 std::set<int> s_found;
+/* In which round each area opened when the seed was played last, by kLevelArea; -1: never. */
+int s_opened[TERRA_LEVEL_AREAS];
 
 /* Plays the seed by what the tracker says. A ware that costs Magirocks counts
  * as bought once nothing else is open and there are enough for all of them that
@@ -2665,8 +2675,9 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
         if (std::none_of(places.begin(), places.end(), [&](const Place &p) { return p.item == item; }))
             s_found.insert(item);
     tower5 = false;
-    int rocks = 0;
-    for (bool more = true; more;) {
+    std::fill(std::begin(s_opened), std::end(s_opened), -1);
+    int rocks = 0, round = 0;
+    for (bool more = true; more; round++) {
         more = false;
         /* Not all from the start: what is behind them may pay for a ware. */
         for (bool keys = !su.settings.shuffle_key_items; keys;) {
@@ -2702,6 +2713,10 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
             found = wares;
         }
         for (const Place *p : found) {
+            const TerraPlaceName *name = p->kind == kShopWare ? nullptr : TerraPlaceNameOf(kKindLetter[p->kind], p->key);
+            const int area = name ? TerraLevelAreaOf(name->area) : -1;
+            if (area >= 0 && s_opened[area] < 0)
+                s_opened[area] = round;
             left.erase({kKindLetter[p->kind], p->key});
             s_found.insert(p->item);
             tower5 |= p->kind == kTower && p->key == 5;
@@ -2718,6 +2733,57 @@ bool Winnable(const std::vector<Place> &places, const Setup &su, Map *map)
             return false;
     }
     return true;
+}
+
+/* EXP of a usual enemy, as kCurve in terra_scale.c. */
+int EnemyExp(int level)
+{
+    static const int kExp[][2] = {{1, 2}, {2, 4}, {4, 7}, {8, 10}, {11, 14}, {13, 19}, {15, 23}, {17, 25},
+                                  {20, 32}, {23, 50}, {25, 75}, {28, 98}, {33, 110}, {37, 150}, {50, 400}};
+    for (size_t i = 1; i < std::size(kExp); i++)
+        if (level <= kExp[i][0])
+            return kExp[i - 1][1] + (kExp[i][1] - kExp[i - 1][1]) * (level - kExp[i - 1][0]) / (kExp[i][0] - kExp[i - 1][0]);
+    return kExp[std::size(kExp) - 1][1];
+}
+
+/* What Ark needs for a level, $8D:B92A: BCD, 11 bytes for each. */
+int ExpFor(int level)
+{
+    const int at = 0x8DB92A + 11 * (level - 1);
+    return (int)std::strtol(Format("%X", W(at) | B(at + 2) << 16).c_str(), nullptr, 10);
+}
+
+/* The levels of the enemies in every area: as many as Ark will have when he gets there, if
+ * he goes where the seed opens the way, by the EXP of what stood in the areas before. Often
+ * several open at once; chance says which of them is the easy one. played: s_opened is that
+ * of this seed, else the areas follow each other as in the vanilla game. */
+void SetLevels(Setup *su, const std::string &key, bool played)
+{
+    const int kAirship = TERRA_LEVEL_AREAS - 2, kGaia = TERRA_LEVEL_AREAS - 1;
+    const int kLast = 40, kWidest = 4;
+    std::vector<int> order;
+    for (int i = 0; i < kAirship; i++)
+        order.push_back(i);
+    Rng rng("levels|" + key);
+    if (played)
+        rng.Shuffle(order);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        auto when = [&](int i) { return !played ? kLevelArea[i].low : s_opened[i] < 0 ? 999 : s_opened[i]; };
+        return when(a) < when(b);
+    });
+    int level = 1, exp = 0;
+    su->levels.clear();
+    for (int area : order) {
+        const int from = level;
+        for (int n = kLevelArea[area].enemies * 4 / 5; n > 0; n--) {    /* nobody meets all of them */
+            exp += EnemyExp(level + 1);
+            while (level < kLast && exp >= ExpFor(level + 1))
+                level++;
+        }
+        su->levels.push_back({area, from, std::clamp(level + 1, from + 2, from + kWidest)});
+    }
+    su->levels.push_back({kAirship, level, level + 3});
+    su->levels.push_back({kGaia, level + 2, level + 4});
 }
 
 } // namespace
@@ -2846,7 +2912,7 @@ extern "C" bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, co
         return true;
     }
     if (i == SET_PRICES || i == SET_SCALE || i == SET_BOMBS) {
-        for (int mode = 0; mode < 3; mode++) {
+        for (int mode = 0; mode < (i == SET_SCALE ? 4 : 3); mode++) {
             if (v == (i == SET_PRICES ? kPriceMode : i == SET_SCALE ? kScaleMode : kBombMode)[mode]) {
                 (i == SET_PRICES ? s->shop_prices : i == SET_SCALE ? s->scale_enemies : s->time_bombs) = mode;
                 return true;
@@ -2949,7 +3015,7 @@ int *SmallSetting(TerraRandoSettings *s, int i, int *bits, int *last)
     switch (i) {
     case SET_PRICES: return &s->shop_prices;
     case SET_BOMBS: return &s->time_bombs;
-    case SET_SCALE: return &s->scale_enemies;
+    case SET_SCALE: *last = 3; return &s->scale_enemies;
     }
     *bits = 3;
     *last = 5;
@@ -3664,6 +3730,8 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
         return false;
     }
     Cheapen(&places, s);
+    if (s.scale_enemies == TERRA_SCALE_SEED)
+        SetLevels(&su, key, s.shuffle_revivals && Winnable(places, su, &map));
     if ((seed_path && !SaveText(seed_path, SeedText(places, slots, su, seed))) ||
         (spoiler_path && !SaveText(spoiler_path, SpoilerText(places, su, seed)))) {
         std::snprintf(error, error_size, "cannot write %s", seed_path);

@@ -39,6 +39,18 @@ const char *TerraPlaceAreaOf(int map);
 /* The same for the overworld: continent 1-5, 0 = Antarctica and the sea; x, y: the tile. */
 const char *TerraPlaceWilds(int continent, int x, int y);
 
+/* Areas with enemies whose level a seed can set ("scale 3", terra_scale.h). The number
+ * in a seed file is the place in this list, so new ones go to the end. */
+typedef struct TerraLevelArea {
+    const char *area;
+    int enemies;            /* as many stand in its rooms */
+    int low, high;          /* their levels in the vanilla game, without a few odd ones */
+} TerraLevelArea;
+enum { TERRA_LEVEL_AREAS = 20 };
+extern const TerraLevelArea kLevelArea[TERRA_LEVEL_AREAS];
+/* Its place in the list, -1: none. */
+int TerraLevelAreaOf(const char *area);
+
 /* NULL if it has none. */
 const TerraPlaceName *TerraPlaceNameOf(char kind, int key);
 
