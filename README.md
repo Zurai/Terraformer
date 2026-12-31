@@ -7,6 +7,8 @@ location trackers and seeds that are made inside the game.
 
 Built on [snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp).
 
+**Questions, feedback or someone to race?** [Join the Discord](https://discord.gg/Yfazxz7Ts3).
+
 > **Early test version.** Expect bugs and rough edges. The logic is checked by
 > tools over thousands of seeds, but much less by hand.
 
