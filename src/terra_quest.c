@@ -44,9 +44,14 @@ static const Patch kPatch[] = {
     /* Room? else $C9DB. Takes the thread, then the rest of the morning. */
     {0x88C959, 17, {0x02, 0x09, 0x01, 0x21},
      {0x02, 0x56, ITEM_CAPE, 0xDB, 0xC9,
-      0x02, 0x1B, 0x36, 0xD1,  0x02, 0x1F,
       0x02, 0x55, ITEM_THREAD,
       0x4C, 0xB4, 0xC9}},
+    /* Behind her gift: the wait of terra_skip.c's, then the window closes ($88:DEE1), no
+     * word on being careful. */
+    {0x88C90D, 10, {0x02, 0xC1, 0xE0, 0x01}, {0x02, 0xC1, 0x5A, 0x00, 0x02, 0x1B, 0xE1, 0xDE, 0x02, 0x1F}},
+    /* "Don't! Please don't come in!": with $074, the portal in a seed, someone stands behind
+     * her door and keeps Ark out for good once $247 is set. Nobody does. */
+    {0x96C496, 4, {0x02, 0x48, 0x74, 0x00}, {0x02, 0xA7, 0x6B, 0xEA}},
     /* The shop of Crysta has more to sell in the night after Ark gave her the thread
      * ($0D8), which is gone here: from then on. Its second head, list $D062. */
     {0x99CE31, 2, {0xD8, 0x00, 0x62, 0xD0}, {FLAG_WORD(FLAG_CAPE, 0)}},
@@ -84,12 +89,8 @@ static const struct { uint32 addr, site; int room; const char *text; } kText[] =
     {0x88CF38, 0, 177,
      "{C4 01 C1 D2 02}/Oh hello, {ark}.|I would like to/weave something/for you.|"
      "But it takes a/thread of crystal,/and I have none."},
-    {0x88D136, 0, 161,
-     "{C4 01 C1 D2 02}/{C5 34}...That thread?/It's beautiful.|It is crystal/thread!|"
-     "May I have it?/I will give you/something for it."},
     {0x88CD96, ELLE_SITE, 245,
-     "{C4 01 C1 D2 02}/Here. Take this.|I prayed that it/will protect you/from harm.|"
-     "{ark} obtained/{C6 04}%s{C6 00}!"},
+     "{C4 01 C1 D2 02}/Crystal thread!/Take this for it.|{ark} obtained/{C6 04}%s{C6 00}!"},
     {0x88C9E2, 0, 95, "{C4 01 DA}I want to give you/this...|But you appear/overburdened."},
     {0x91A44D, 0, 68, "{C4 01 C1}Something gleams/where the acid/was.|"},
     {0x91A4F1, 0, 60, "{C4 01 C1}Something lies in/the soot of the/fireplace.|"},
