@@ -36,6 +36,8 @@ extern "C" {
 
 /* After TerraTowerInit, and again whenever the seed changes. */
 void TerraReviveInit(void);
+/* The same for the towns. */
+void TerraReviveStateLoaded(void);
 /* Has the scripts that ask for room ask for the right item. */
 void TerraReviveGifts(void);
 /* Once per frame, after TerraTowerPoll. */
