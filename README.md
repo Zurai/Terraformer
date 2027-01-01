@@ -145,7 +145,7 @@ tracker*.
 ## Reporting bugs
 
 Press **Delete** (or *Dev Tools > Logs > Report a bug*). The game pauses, you
-describe what happened and press Enter. A folder appears in `bugs\` with your
+describe what happened and press Ctrl+Enter or click *OK*. A folder appears in `bugs\` with your
 text, a screenshot, version, seed, place, inventory, a save state and a memory
 dump.
 
@@ -190,6 +190,11 @@ game is run from your ROM while you play.
 | `recomp/` | analysis input and hook points |
 | `tools/rando/` | seed generator tools and checks |
 | `tools/re/` | reverse engineering scripts |
+| `docs/` | how it all works, and recipes for changes |
+| `tests/` | tests that need no ROM |
+
+Want to change something? [CONTRIBUTING.md](CONTRIBUTING.md) is the short way in,
+[docs/](docs/README.md) the long one: architecture, memory map, how-tos, testing.
 
 Work happens on the build branch (`build-<n>`), features on `feature/<name>` branches
 from there. Each brings a note along in [changes/](changes/), which become the
