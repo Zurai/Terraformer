@@ -22,6 +22,10 @@ and every push to `main` and the build branches:
 | Windows build without a ROM | everything compiles and links, without a warning in `src/terra_*` | [building.md](building.md#without-a-rom) |
 | All checks | the four above passed | |
 
+"All checks" is what the rules of `main` and `build-*` ask for: without it GitHub merges
+nothing there, and it refuses direct pushes. A new job counts once it is in the `needs` of
+that one; the settings of the repository stay as they are.
+
 `check_tree.py` looks at the files git knows: `git add` new ones first.
 
 ## Unit tests

@@ -26,8 +26,10 @@ merged pull request; the details are in [docs/](docs/README.md).
    [changes/README.md](changes/README.md)
 5. Run the [checks](docs/testing.md). Those without a ROM run on GitHub as well; those with
    one only you can run
-6. Open a pull request against the build branch. It is merged with a merge commit, never
-   squashed or rebased: branches get the build branch merged in again later
+6. Open a pull request against the build branch. Nothing gets into `main` or a build branch
+   any other way, not even from the maintainer, and only when "All checks" is green. It is
+   merged with a merge commit, never squashed or rebased: branches get the build branch
+   merged in again later
 
 [CLAUDE.md](CLAUDE.md) has the same rules in more detail, with releases and the maintainer's
 own test plan. It is written for coding agents, and nothing in it is a secret. Paths like

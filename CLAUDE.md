@@ -22,16 +22,26 @@ merge into `main` is the next release.
 
 | Branch | From | Goes to |
 |---|---|---|
-| `build-<n>` | `main`, right after a release | `main`, as release `v0.<n>.0` |
+| `build-<n>` | `main`, right after a release | `main`, as release `v0.<n>.0`, by way of `release/v0.<n>.0` |
 | `feature/<what-it-does>` | the build branch | the build branch |
 | `hotfix/<what-it-fixes>` | `main` | `main` as `v0.<n>.1`, then `main` into the build branch |
 
-- Merge commits only, never squash or rebase what is pushed: a feature branch gets
+- **`main` and every `build-*` change only through a pull request with a green "All checks"**.
+  GitHub refuses a direct push, from everybody, and a merge made at home as well. No
+  approval is needed. Push the branch, `gh pr create --base build-<n>`, and after the merge
+  get the result with `git pull --ff-only`
+- Merge commits only ("Create a merge commit", `gh pr merge --merge`; GitHub offers the
+  others too), never squash or rebase what is pushed: a feature branch gets
   the build branch merged in again later, and that only works with a shared history
 - `<n>` is also `TERRA_RANDO_VERSION`, and `VERSION` is `0.<n>.0`. Both are raised
   once, when the build branch is opened, not with every feature
 - When a new build branch is opened, every open feature branch merges it
 - An unfinished feature stays on its branch. Dev switches are no reason to merge it
+- `main` into the build branch after a hotfix: a pull request from `main` itself, which needs
+  no change note. If it has conflicts (`VERSION` usually does), merge `main` into the next
+  feature branch instead and solve them there; it comes along with that pull request
+- `main` has no pipeline before v0.25.0. Until then "All checks" never starts for a hotfix
+  branch off `main`, so it cannot be merged: ask the user what to do
 
 ## Before a feature goes into the build branch
 
@@ -91,12 +101,19 @@ a game or seed has to go through `RtlSaveRoot` or `TerraSeedRunDir`**, or a test
 
 Only when the user says so. GitHub cannot build it, a build needs the ROM.
 
-1. On the build branch: no `runs: unchecked` left, no open test in the test plan that the
-   user wants done first, `python scripts/changelog.py release`,
-   commit
-2. `git merge --no-ff build-<n>` on `main`, build in Release mode from there,
+1. Branch `release/v0.<n>.0` off the build branch: no `runs: unchecked` left, no open test in
+   the test plan that the user wants done first, `python scripts/changelog.py release`,
+   commit. Build it in Release mode and start it: a mistake is cheap only before the merge
+2. Pull request from the release branch to `main`, not to the build branch: there the check
+   would ask for a change note, and the release has just used them up. Merge it when it is green
+3. `git pull --ff-only` on `main`, build in Release mode from there,
    `scripts/package_windows.sh <build-dir>`
-3. Tag `v0.<n>.0` (never named like a branch), push `main` and the tag,
+4. Tag that merge commit `v0.<n>.0` (never named like a branch), push the tag alone,
    `gh release create` with the zip and `dist/release-notes-<VERSION>.md`
-4. Open `build-<n+1>` from `main`, raise `VERSION` and `TERRA_RANDO_VERSION`, merge it into
-   the open feature branches
+5. Open `build-<n+1>` from `main`, raise `VERSION` and `TERRA_RANDO_VERSION` and commit that
+   before the branch is pushed for the first time. Should GitHub refuse it, push `main` as it
+   is as `build-<n+1>` and raise both in the first feature branch. Merge the new build branch
+   into the open feature branches
+
+A hotfix goes the same way from its own branch: changelog and `VERSION` there, pull request to
+`main`, then steps 3 and 4 with `v0.<n>.1`, then `main` into the build branch.
