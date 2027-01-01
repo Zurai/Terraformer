@@ -259,7 +259,7 @@ What each flag of a save means, for the save editor (*Dev Tools > Save editor > 
 | 11F | `$7E:06E3` bit 7 | Towers: Mu raised | Resurrection Secret 1 (298), Resurrection Secret 2 (299) | Resurrection Secret 1 (298), Resurrection Secret 2 (299) |
 | 120 | `$7E:06E4` bit 0 | Towers: Polynesia raised | Resurrection Secret 1 (298), Resurrection Secret 2 (299) | Resurrection Secret 1 (298), Resurrection Secret 2 (299) |
 | 121 | `$7E:06E4` bit 1 | Ra Tree: Remark "an underground cavern" seen | Ra Tree (303) | Ra Tree (303) |
-| 127 | `$7E:06E4` bit 7 |  | Canyon (531) | Canyon (531) |
+| 127 | `$7E:06E4` bit 7 |  | Canyon (531), map 1148 (1148) | Canyon (531) |
 | 128 | `$7E:06E5` bit 0 |  | Canyon (536) | Canyon (536), Canyon - Boss (Mud Man) (537) |
 | 129 | `$7E:06E5` bit 1 |  | Eklemata - Boss (395) | Eklemata - Boss (395) |
 | 12A | `$7E:06E5` bit 2 | Astarica: The two at the altar seen | Astarica - Altar (637) | Crysta - Fortune Teller (31), Loire - Fortune Teller (209), Astarica - temple (293), Astarica - Altar (637) and 2 more |
@@ -620,23 +620,24 @@ What the overworld looks like, and where its entrances lead.
 
 ## Shops, and ours (600-7FF)
 
-600 + n: ware n of the seed was sold. 740 + n: shop n was opened. 7A0 on: given by the save editor. 7C0 + n: event n was paid. 7D0 on: gifts from the 21st on. 7F0 on: kept when the pack was full. **707 to 713 are the game's as well**, see [known limits](architecture.md#known-limits).
+600 + n: ware n of the seed was sold. 740 + n: shop n was opened. 7A0 on: given by the save editor. 7C0 + n: event n was paid. 7D0 on: gifts from the 21st on. 7F0 on: kept when the pack was full. 707 to 713 are not wares but the game's; wares 107 to 113 have 72C to 738 instead.
 
 | Flag | Address | Name | Set | Asked |
 |---|---|---|---|---|
-| 707 | `$7E:07A0` bit 7 | Zue: Altar 1, part 1 of 4 |  | Zue - Altar 1 (364) |
-| 708 | `$7E:07A1` bit 0 | Zue: Altar 1, part 2 of 4 |  | Zue - Altar 1 (364) |
-| 709 | `$7E:07A1` bit 1 | Zue: Altar 1, part 3 of 4 |  | Zue - Altar 1 (364) |
-| 70A | `$7E:07A1` bit 2 | Zue: Altar 1, part 4 of 4 |  | Zue - Altar 1 (364) |
-| 70B | `$7E:07A1` bit 3 | Zue: Altar 2, part 1 of 4 |  | Zue - Altar 2 (365) |
-| 70C | `$7E:07A1` bit 4 | Zue: Altar 2, part 2 of 4 |  | Zue - Altar 2 (365) |
-| 70D | `$7E:07A1` bit 5 | Zue: Altar 2, part 3 of 4 |  | Zue - Altar 2 (365) |
-| 70E | `$7E:07A1` bit 6 | Zue: Altar 2, part 4 of 4 |  | Zue - Altar 2 (365) |
-| 70F | `$7E:07A1` bit 7 | Zue: Altar 3, part 1 of 4 |  | Zue - Altar 3 (366) |
-| 710 | `$7E:07A2` bit 0 | Zue: Altar 3, part 2 of 4 |  | Zue - Altar 3 (366) |
-| 711 | `$7E:07A2` bit 1 | Zue: Altar 3, part 3 of 4 |  | Zue - Altar 3 (366) |
-| 712 | `$7E:07A2` bit 2 | Zue: Altar 3, part 4 of 4 |  | Zue - Altar 3 (366) |
-| 713 | `$7E:07A2` bit 3 | Ra Tree: Way to Lily (set in 309, asked in 313) | Ra Tree (309) | Ra Tree (313) |
+| 707 | `$7E:07A0` bit 7 | Zue: Soul 1 of 4 for altar 1 is free | Zue (353) | Zue (353), Zue - Altar 1 (364) |
+| 708 | `$7E:07A1` bit 0 | Zue: Soul 2 of 4 for altar 1 is free | Zue - south of the 1st Rainfall Altar (354) | Zue - south of the 1st Rainfall Altar (354), Zue - Altar 1 (364) |
+| 709 | `$7E:07A1` bit 1 | Zue: Soul 3 of 4 for altar 1 is free | Zue (355) | Zue (355), Zue - Altar 1 (364) |
+| 70A | `$7E:07A1` bit 2 | Zue: Soul 4 of 4 for altar 1 is free | Zue - behind the crawlway (356) | Zue - behind the crawlway (356), Zue - Altar 1 (364) |
+| 70B | `$7E:07A1` bit 3 | Zue: Soul 1 of 4 for altar 2 is free | Zue (357) | Zue (357), Zue - Altar 2 (365) |
+| 70C | `$7E:07A1` bit 4 | Zue: Soul 2 of 4 for altar 2 is free | Zue - north exit (358) | Zue - north exit (358), Zue - Altar 2 (365) |
+| 70D | `$7E:07A1` bit 5 | Zue: Soul 3 of 4 for altar 2 is free | Zue - river area (359) | Zue - river area (359), Zue - Altar 2 (365) |
+| 70E | `$7E:07A1` bit 6 | Zue: Soul 4 of 4 for altar 2 is free | Zue - river area (359) | Zue - river area (359), Zue - Altar 2 (365) |
+| 70F | `$7E:07A1` bit 7 | Zue: Soul 1 of 4 for altar 3 is free | Zue (360) | Zue (360), Zue - Altar 3 (366) |
+| 710 | `$7E:07A2` bit 0 | Zue: Soul 2 of 4 for altar 3 is free | Zue (360) | Zue (360), Zue - Altar 3 (366) |
+| 711 | `$7E:07A2` bit 1 | Zue: Soul 3 of 4 for altar 3 is free | Zue (362) | Zue (362), Zue - Altar 3 (366) |
+| 712 | `$7E:07A2` bit 2 | Zue: Soul 4 of 4 for altar 3 is free | Zue (363) | Zue (363), Zue - Altar 3 (366) |
+| 713 | `$7E:07A2` bit 3 | Ra Tree: Way to Lily is open | Ra Tree (309) | Ra Tree (309) |
+| 739 | `$7E:07A7` bit 1 | Randomizer: Wares 107-113 have flags of their own |  |  |
 | 7C9 | `$7E:07B9` bit 1 | Randomizer: Nirlake's nine letters are in the pack |  |  |
 | 7CA | `$7E:07B9` bit 2 | Randomizer: Mu's cave gave its item |  |  |
 | 7CB | `$7E:07B9` bit 3 | Randomizer: Polynesia's temple gave its item |  |  |

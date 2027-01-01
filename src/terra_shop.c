@@ -19,14 +19,22 @@
 #define WARES_FIRST 0x99D04Du   /* right behind the shop heads */
 #define WARES_END   0x99D4E7u   /* one past the last list's $FF */
 
-/* The save has room for these flags ($0780-$07C7), and the game clears them for a new
- * game. It has $707-$713 itself, for the altars in Zue and the Ra Tree: wares $107-$113 clash
- * with those, see docs/architecture.md, known limits. */
+/* The save has room for these flags, and the game clears them for a new game. It has some of
+ * them itself: $707-$712 for the souls in Zue, $713 for the way to Lily in the Ra Tree. The
+ * wares that would be there are behind the last one instead, see Sold() and Move(). */
 #define FLAG_SOLD   0x600       /* + n, to TERRA_MAX_SHOPS */
+#define FLAG_MOVED  0x72C       /* + 0-12: wares $107-$113 */
+#define MOVED_FIRST 0x107
+#define MOVED       13
+#define FLAG_MOVE_DONE 0x739    /* this game has them there */
+#define FIRST_SINGLE 0x20       /* items before it are rings, pins and potions: any number of them */
+#define ITEM_TIME_BOMB 0x48
+#define ITEM_STARSTONE 0x4C
 #define FLAG_LOOKED 0x740       /* + shop head: so it was when Ark last opened it */
 #define MAX_HEADS   0x60
 
 #define MAP_NOW     0x047Eu
+#define MAP_SAVES   4
 
 static uint8 s_vanilla[WARES_END - WARES_FIRST];
 static uint8 s_wares[WARES_END - WARES_FIRST];  /* with those of the seed */
@@ -420,16 +428,48 @@ void TerraShopRestock(void)
     s_map = -1;
 }
 
+/* The flag of ware n. */
+static int Sold(int n)
+{
+    _Static_assert(FLAG_SOLD + TERRA_MAX_SHOPS <= FLAG_MOVED && FLAG_MOVE_DONE < FLAG_LOOKED, "flags overlap");
+    return n >= MOVED_FIRST && n < MOVED_FIRST + MOVED ? FLAG_MOVED + n - MOVED_FIRST : FLAG_SOLD + n;
+}
+
+/* A game from before the 13 had flags of their own: what is set may be a sale, a soul that Ark
+ * set free in Zue, or the way to Lily ($713). Nothing tells them apart for sure, and to get a ware
+ * twice is better than never: it is for sale, unless Ark has it and a seed has but one. The
+ * game's own flags stay as they are. */
+static void Move(void)
+{
+    for (int i = 0; i < MOVED; i++) {
+        const int n = MOVED_FIRST + i;
+        const TerraShopPlace *p = TerraSeedShop(n);
+        if (!p || !TerraFlag(FLAG_SOLD + n))
+            continue;
+        const bool one = p->item >= FIRST_SINGLE && p->item < TERRA_ITEM_COUNT
+                         && p->item != ITEM_TIME_BOMB && p->item != ITEM_STARSTONE;
+        const bool sold = one && TerraInvCount(p->item) > 0;
+        TerraSetFlag(Sold(n), sold);
+        fprintf(stderr, "[terra] shops: ware %03X from before, %s\n", n, sold ? "sold" : "for sale");
+        fflush(stderr);
+    }
+    TerraSetFlag(FLAG_MOVE_DONE, true);
+}
+
 void TerraShopPoll(void)
 {
     const int map = g_ram[MAP_NOW] | g_ram[MAP_NOW + 1] << 8;
+    if (TerraSeedShopCount() && map > 1 && map != MAP_SAVES && !TerraFlag(FLAG_MOVE_DONE)) {
+        Move();
+        s_map = -1;
+    }
     if (map != s_map)
         Stock(map);
 }
 
 bool TerraShopSold(int n)
 {
-    return TerraFlag(FLAG_SOLD + n);
+    return TerraFlag(Sold(n));
 }
 
 bool TerraShopSeen(int n)
@@ -619,7 +659,7 @@ uint32 TerraShopSell(CpuState *cpu, uint32 pc24)
     const TerraShopPlace *p = TerraSeedShop(n);
     if (!p)
         return 0;
-    TerraSetFlag(FLAG_SOLD + n, true);
+    TerraSetFlag(Sold(n), true);
     const uint16 item = TerraGearNext(p->item);
     if (!NoItem(item)) {
         cpu->A = item;

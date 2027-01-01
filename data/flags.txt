@@ -208,19 +208,20 @@
 5F7	Randomizer	Items of the start were given
 5F8	Randomizer	Sealed chest room: left chest opened
 5F9	Randomizer	Sealed chest room: right chest opened
-707	Zue	Altar 1, part 1 of 4
-708	Zue	Altar 1, part 2 of 4
-709	Zue	Altar 1, part 3 of 4
-70A	Zue	Altar 1, part 4 of 4
-70B	Zue	Altar 2, part 1 of 4
-70C	Zue	Altar 2, part 2 of 4
-70D	Zue	Altar 2, part 3 of 4
-70E	Zue	Altar 2, part 4 of 4
-70F	Zue	Altar 3, part 1 of 4
-710	Zue	Altar 3, part 2 of 4
-711	Zue	Altar 3, part 3 of 4
-712	Zue	Altar 3, part 4 of 4
-713	Ra Tree	Way to Lily (set in 309, asked in 313)
+707	Zue	Soul 1 of 4 for altar 1 is free
+708	Zue	Soul 2 of 4 for altar 1 is free
+709	Zue	Soul 3 of 4 for altar 1 is free
+70A	Zue	Soul 4 of 4 for altar 1 is free
+70B	Zue	Soul 1 of 4 for altar 2 is free
+70C	Zue	Soul 2 of 4 for altar 2 is free
+70D	Zue	Soul 3 of 4 for altar 2 is free
+70E	Zue	Soul 4 of 4 for altar 2 is free
+70F	Zue	Soul 1 of 4 for altar 3 is free
+710	Zue	Soul 2 of 4 for altar 3 is free
+711	Zue	Soul 3 of 4 for altar 3 is free
+712	Zue	Soul 4 of 4 for altar 3 is free
+713	Ra Tree	Way to Lily is open
+739	Randomizer	Wares 107-113 have flags of their own
 7C9	Randomizer	Nirlake's nine letters are in the pack
 7CA	Randomizer	Mu's cave gave its item
 7CB	Randomizer	Polynesia's temple gave its item

@@ -93,6 +93,23 @@ static void Ready(void)
 int TerraKeyCount(void) { return KEYS; }
 const char *TerraKeyLabel(int i) { return kKeys[i].label; }
 
+/* As SDL_GetKeyName(), which asks the keyboard layout for the capital letter. With a dead key (^)
+ * pending while SDL reads the layout it gets two characters and answers U+FFFD, a "?" in the menu. */
+static const char *KeyName(SDL_Keycode key)
+{
+    static char name[8];
+    if (key >= SDLK_A && key <= SDLK_Z) {
+        name[0] = (char)(key - SDLK_A + 'A');
+        name[1] = 0;
+        return name;
+    }
+    const char *text = SDL_GetKeyName(key);
+    if (strcmp(text, "\xEF\xBF\xBD") != 0)
+        return text;
+    *SDL_UCS4ToUTF8(key, name) = 0;
+    return name;
+}
+
 const char *TerraKeyText(int i)
 {
     static char text[64];
@@ -101,7 +118,7 @@ const char *TerraKeyText(int i)
         return "";
     SDL_snprintf(text, sizeof text, "%s%s%s%s", s_bind[i].mod & SDL_KMOD_CTRL ? "Ctrl+" : "",
                  s_bind[i].mod & SDL_KMOD_SHIFT ? "Shift+" : "", s_bind[i].mod & SDL_KMOD_ALT ? "Alt+" : "",
-                 SDL_GetKeyName(s_bind[i].key));
+                 KeyName(s_bind[i].key));
     return text;
 }
 

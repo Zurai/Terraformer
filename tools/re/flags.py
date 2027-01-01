@@ -79,7 +79,7 @@ class Found:
                     for n in range(10, 14):
                         to = rom.w(o["at"] + n) | rom.b(o["at"] + n + 2) << 16
                         if is_script(to):
-                            work.append(to + 5)
+                            work.append(to)
         seen = set()
         while work:
             start = work.pop()
@@ -139,7 +139,8 @@ RANGES = (
      "`tools/re/chests.py` has them all. Here only what scripts ask for, and ours."),
     (0x600, 0x7FF, "Shops, and ours", "600 + n: ware n of the seed was sold. 740 + n: shop n was opened. 7A0 on: given by the save "
      "editor. 7C0 + n: event n was paid. 7D0 on: gifts from the 21st on. 7F0 on: kept when the pack was full. "
-     "**707 to 713 are the game's as well**, see [known limits](architecture.md#known-limits)."),
+     "707 to 713 are not wares but the "
+     "game's; wares 107 to 113 have 72C to 738 instead."),
     (0x900, 0x9FF, "Crystals", "900 + the number of the crystal: it was taken."),
 )
 

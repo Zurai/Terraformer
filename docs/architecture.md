@@ -141,8 +141,9 @@ second opinion is the point.
   are, so a picture can be one change behind until it is drawn again
 - Free ROM and RAM are handed out by hand, see [memory-map.md](memory-map.md). Nothing finds
   an overlap for you
-- Flags 0x707-0x713 are used twice: by the game for the three altars in Zue and the way to Lily
-  in the Ra Tree, and by `terra_shop.c` for "sold" of wares 0x107-0x113, in the magic shop of
-  Yunkou. One can set off the other. Moving ours needs a way for saves that have them already
+- Until 0.24.2 a sale of wares 0x107-0x113 (magic shop of Yunkou) set the game's own flags
+  0x707-0x713, and the other way round. They have 0x72C-0x738 now. A save from before cannot say
+  which it was: such a ware is for sale again unless Ark has it and a seed has only one (`Move()`
+  in `terra_shop.c`), and a soul in Zue that only a sale set free stays free
 - The seed's number ends up in the save, the seed's file does not. A save without its file
   in `seeds/` plays as the unchanged game and says so
