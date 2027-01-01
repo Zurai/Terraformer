@@ -1,5 +1,5 @@
 /*
- * The seed generator of the game (src/terra_rando.cpp) as a command line
+ * The seed generator of the game (src/terra_rando*.cpp) as a command line
  * tool, for tests and for making seeds outside of the game.
  *
  *   terra_rando ROM --seed NAME [--set NAME=VALUE ...] [--out seed.txt]

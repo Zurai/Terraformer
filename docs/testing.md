@@ -120,5 +120,5 @@ Pictures: `TERRA_WIDE_SHOTS=FOLDER` the whole wide picture of every map, or ever
 
 The menu: `TERRA_UI_OPEN=1` opens it, `TERRA_UI_TOUR` goes through all pages and its relatives
 (`TERRA_UI_TOUR_...`, `TERRA_MAP_TOUR`) click and type. They are explained beside their
-`getenv` in `terra_ui.cpp` and `terra_maptracker.cpp`. `TERRA_TEST_LOAD`, `_WAIT` and `_BACK`
+`getenv` in `terra_ui.cpp`, `terra_ui_menu.cpp` and `terra_maptracker.cpp`. `TERRA_TEST_LOAD`, `_WAIT` and `_BACK`
 belong to the test plan (`terra_testplan.h`), `TERRA_DISCORD` to `terra_discord.h`.

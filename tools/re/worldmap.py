@@ -73,7 +73,7 @@ def is_africa(x, y):
     Horn of Africa touches Arabia: in rows 121-123 the mouth of the Red Sea is at
     x 61 and Arabia's tip east of it, from row 124 on there is only the Horn.
     Seed files from before "world 2" have x 72 in rows 121-123 too
-    (src/terra_rando.cpp IsAfrica)."""
+    (src/terra_rando_world.cpp IsAfrica)."""
     if y >= 124:
         return x < 72
     if y >= 121:

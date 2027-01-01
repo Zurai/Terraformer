@@ -2,7 +2,7 @@
 #define TERRA_BUG_H
 
 /*
- * Bug reports (the text field is in src/terra_ui.cpp): each one is a folder
+ * Bug reports (the text field is in src/terra_ui_bug.cpp): each one is a folder
  * bugs/<date>_<time>/ next to the program with
  *
  *   report.json     the text, and where and with what it happened

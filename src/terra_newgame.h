@@ -30,7 +30,7 @@ extern "C" {
  *
  * Dev switches: with TERRA_SEED set that file counts for every game and
  * nothing is asked. TERRA_NEW_GAME=normal, =<seed name> or =<code> answers the
- * question by itself (automation; see terra_ui.cpp).
+ * question by itself (automation; see terra_ui_seed.cpp).
  */
 
 /* Arms the hooks below. Once, at the start. */
