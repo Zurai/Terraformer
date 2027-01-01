@@ -28,6 +28,23 @@ class Verify(unittest.TestCase):
         self.assertIn("-O", done.stderr + done.stdout)
 
 
+class Flags(unittest.TestCase):
+    """data/flags.txt: terra_state.c skips or cuts what does not fit."""
+    def test_names(self):
+        page = (ROOT / "docs/flags.md").read_text(encoding="utf-8")
+        last = -1
+        for line in (ROOT / "data/flags.txt").read_text(encoding="utf-8").splitlines():
+            if line.startswith("#"):
+                continue
+            with self.subTest(line=line):
+                number, group, name = line.split("\t")
+                self.assertGreater(int(number, 16), last, "sorted, and none twice")
+                self.assertLess(int(number, 16), 0x840)
+                self.assertTrue(0 < len(group.encode()) < 32 and 0 < len(name.encode()) < 64)
+                self.assertIn(f"| {group}: {name} |", page, "run tools/re/flags.py")
+                last = int(number, 16)
+
+
 class Notes(unittest.TestCase):
     def errors(self, text):
         with tempfile.TemporaryDirectory(dir=ROOT / "changes") as folder:

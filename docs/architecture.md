@@ -141,5 +141,8 @@ second opinion is the point.
   are, so a picture can be one change behind until it is drawn again
 - Free ROM and RAM are handed out by hand, see [memory-map.md](memory-map.md). Nothing finds
   an overlap for you
+- Flags 0x707-0x713 are used twice: by the game for the three altars in Zue and the way to Lily
+  in the Ra Tree, and by `terra_shop.c` for "sold" of wares 0x107-0x113, in the magic shop of
+  Yunkou. One can set off the other. Moving ours needs a way for saves that have them already
 - The seed's number ends up in the save, the seed's file does not. A save without its file
   in `seeds/` plays as the unchanged game and says so

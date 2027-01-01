@@ -85,7 +85,8 @@ frame later is too late.
      take everything back
    - does something every frame: `...Poll()` in `AfterRunFrame()`
    - compares two frames: `...StateLoaded()` in `GameStateLoaded()`
-3. Its flags and ROM go into [memory-map.md](memory-map.md), its row into architecture.md
+3. Its flags and ROM go into [memory-map.md](memory-map.md), the names of the flags into
+   `data/flags.txt` (then `python tools/re/flags.py ROM`), its row into architecture.md
 
 ## Show a text in the game
 

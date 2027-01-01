@@ -1,6 +1,7 @@
 runs: continue
 
 ## Menus and trackers
+- Save editor: about 200 more flags have a name, those of the story as well as our own
 - A seed file with lines that cannot be read says so when the game is loaded and in the menu, instead of leaving items out in silence
 
 ## Fixes

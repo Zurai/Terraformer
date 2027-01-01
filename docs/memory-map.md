@@ -38,8 +38,9 @@ flags if possible. A file beside the save goes wrong as soon as somebody loads a
 ## Flags
 
 Flag n is bit `n & 7` of `$7E:06C0 + n / 8`. Use `TerraFlag()` and `TerraSetFlag()`.
-`data/flags.txt` names those of the game that are known. A chest's flag in the lists of the
-ROM is counted from 0x500. Ours are numbers the game never uses:
+[flags.md](flags.md) lists all that are known, with the maps that use them; the names are in
+`data/flags.txt`, and the save editor shows them. A chest's flag in the lists of the
+ROM is counted from 0x500. Ours are numbers the game does not use, with one exception:
 
 | Flags | For | File |
 |---|---|---|
@@ -52,7 +53,7 @@ ROM is counted from 0x500. Ours are numbers the game never uses:
 | 0x3FC | gulls | `terra_revive.c` |
 | 0x3FD | nine logs | `terra_bridge.c` |
 | 0x5F7 | the "have" lines of the seed were given | `terra_story.c` |
-| 0x600-0x72B | wares of a shop that are places: sold | `terra_shop.c` |
+| 0x600-0x72B | wares of a shop that are places: sold. 0x707-0x713 are the game's too, [known limits](architecture.md#known-limits) | `terra_shop.c` |
 | 0x740-0x79F | seen in a shop | `terra_shop.c` |
 | 0x7A0 on | items given by the save editor | `terra_tower.c` |
 | 0x7C0 on | events paid, 0x7C9 letters, 0x7CA-0x7CD Mu and Polynesia | `terra_town.c`, `terra_tower.c` |

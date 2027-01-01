@@ -19,8 +19,9 @@
 #define WARES_FIRST 0x99D04Du   /* right behind the shop heads */
 #define WARES_END   0x99D4E7u   /* one past the last list's $FF */
 
-/* The save has room for these flags ($0780-$07C7), the game uses none above $5FF
- * and clears them for a new game. */
+/* The save has room for these flags ($0780-$07C7), and the game clears them for a new
+ * game. It has $707-$713 itself, for the altars in Zue and the Ra Tree: wares $107-$113 clash
+ * with those, see docs/architecture.md, known limits. */
 #define FLAG_SOLD   0x600       /* + n, to TERRA_MAX_SHOPS */
 #define FLAG_LOOKED 0x740       /* + shop head: so it was when Ark last opened it */
 #define MAX_HEADS   0x60

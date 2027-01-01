@@ -7,6 +7,7 @@ It lives beside the code so that one pull request can change both.
 | [building.md](building.md) | How do I get from a clone to a running game? |
 | [architecture.md](architecture.md) | What runs when, and which file does what? |
 | [memory-map.md](memory-map.md) | Which flags, RAM and ROM bytes are ours? Where is room for more? |
+| [flags.md](flags.md) | What does flag 1B8 mean, and where is it used? |
 | [how-to.md](how-to.md) | How do I add an item, a setting, a hook, a seed line? |
 | [testing.md](testing.md) | How do I check a change? Which switches help? What does GitHub check? |
 
