@@ -40,6 +40,7 @@ struct TerraRoom {
 
 /* Places on this map where a house is still to come. */
 struct TerraRoomPlot { int flag, x, y, w, h; };
+/* By the flags of the running game. */
 std::vector<TerraRoomPlot> TerraRoomPlots(int map);
 
 /* all: also what the camera does not show. False: this map cannot be drawn. */

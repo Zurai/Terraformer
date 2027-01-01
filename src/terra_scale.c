@@ -195,6 +195,8 @@ static void PutAttack(uint8 *p, const uint8 *from, int level, int to, const Ark 
     Put(p, (v & ~0x3FF) | (ark ? Attack(v & 0x3FF, level, to, ark) : Scaled(v & 0x3FF, ATTACK, level, to, 0x3FF)));
 }
 
+/* Writes all enemy types into the ROM image, always from the original values. range->from: the
+ * levels of the seed for this area, and Ark's gear does not matter. */
 static void Rewrite(const Ark *ark, int mode, const Range *range)
 {
     int changed = 0;

@@ -21,6 +21,7 @@
 extern "C" {
 #endif
 
+/* The setting for the text box at level up; patches the ROM image at once. */
 void TerraSkipSetLevelText(bool skip);
 /* Patches the ROM image. After the seed is (re)loaded. */
 void TerraSkipInit(void);

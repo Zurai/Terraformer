@@ -45,6 +45,8 @@ static uint16 Text(uint8 *code, int *size, const char *text, bool stays)
     return (uint16)((CODE & 0xFFFF) + (unsigned)at);
 }
 
+/* Writes the script of the grave: room in the pack, the text, the COP 54 that is the place of
+ * the seed, Ark holds the item up. False: a text has no room. */
 static bool Build(uint16 item)
 {
     enum { SITE = 11, HOLD = 20, FULL = 65, TEXTS = 72, BASE = CODE & 0xFFFF };

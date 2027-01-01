@@ -45,7 +45,9 @@ void TerraRevivePoll(void);
 
 /* Deed n (1-5) is done. */
 bool TerraReviveDone(int n);
+/* n: 1-5. "Plants", ... */
 const char *TerraReviveName(int n);
+/* What the player reads when the item is found. */
 const char *TerraReviveMessage(int n);
 /* A script gift was handed out (terra_gift.c). */
 void TerraReviveGift(uint32 site);

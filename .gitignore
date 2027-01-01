@@ -13,6 +13,27 @@
 /dist/
 /saves/
 
+# What the game writes beside itself when it is run from here. bugs/ above all: save states and
+# memory dumps hold data of the game and must not become public.
+/bugs/
+/logs/
+/seeds/
+/testplan/
+/randomizer.ini
+/check_names.txt
+/last_run_report.json
+/map_log.txt
+/flag_log.txt
+/chest_log.txt
+/music_log.txt
+/cop_trace.log
+/enemies.txt
+*.sav
+*.tmp
+
+# Python
+__pycache__/
+
 # What terra_rando and terra_play write into the current folder
 /seed.txt
 /spoiler.txt

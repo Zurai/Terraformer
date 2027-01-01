@@ -1,5 +1,7 @@
 # Terranigma story flags: <flag hex><TAB><group><TAB><name>. Edited in
 # game (Save Editor > Flags) or by hand. Flag n = bit n&7 of $7E:06C0 + n/8.
+001	Engine	Scratch flag of many scenes
+002	Engine	Scratch flag of many scenes
 020	Crysta	Woke up (end of the first scene, map 15)
 021	Crysta	Elder talked after the village froze
 022	Crysta	Seal on the box broken
@@ -8,16 +10,220 @@
 026	Crysta	Elder scolded Ark, house can be left
 027	Crysta	Guys at the blue door asked Ark, elder gone out
 028	Crysta	Apologized to the weaver, blue door breakable
+02D	Crysta	Elle gave the cape
 02E	Crysta	Ark helps the guys with the blue door
 02F	Crysta	Ark said no, the guys went in alone
+038	Lumina	Halts on the way to the tree seen
 03C	Crysta	Ark looked at the village gate
+040	Birds	Wind is back
+041	Birds	King of Birds asked for the wind
 042	Crysta	Scene about the vanished guys shown
-0FE	Story	Ark has the box (menu on SELECT)
+043	Birds	King of Birds gave his reward for the wind
+044	Birds	Safarium: remark "no animals" seen
+046	Gobi	Sand storm seen
+04F	Lhasa	Monk announced Meihou
+059	Loire Castle	Three maids in the kitchen seen
+05A	Loire Castle	Suitors' queue: Ark joined
+05E	Loire	First night: the bill in the pub
+060	Loire Castle	Suitors' queue: Ark's turn
+061	Loire Castle	Audience: butler
+062	Loire Castle	Audience: Queen
+063	Loire Castle	Audience: Princess
+06B	Loire Castle	King has the Portrait, or is about to
+06E	Loire Castle	King threw Ark out (after the Portrait)
+06F	Chapters	Chapter text after the portal shown
+071	Loire Castle	Room next to the throne seen
+072	Loire	Ark woke up in the inn
+073	Loire	Innkeeper talked to Ark
+074	Towers	Portal can be used
+078	Loire	Town grown after the election
+079	Loire	Town at its largest
+07A	Loire	Vote counted
+07B	Loire	Jean's speech
+07C	Loire	Ballot box set up
+07D	Loire	Jean counts the votes
+07E	Loire	Ark voted
+081	Loire	Jean was elected
+083	Loire Castle	Toll: opens the way to the eating contest
+084	Freedom	Marily gave the clothes
+09A	Freedom	Tom showed his skateboard
+09B	Freedom	Eddy's experiment
+09C	Freedom	Looked at the children's house
+09D	Freedom	Sailor with the Royal Letter in the harbour
+0B5	Freedom	Will's airplane flies
+0B6	Litz	Glassmaker has the Crystal
+0BC	Dragoon Castle	Throne room seen
+0BD	Dragoon Castle	Chain is down
+0C2	Dragoon Castle	Meilin's words upstairs
+0C3	Dragoon Castle	Meilin's scolding
+0D9	Freedom	Woman in the pub has the Wine
+0DB	Loire	Rich has Matis's Painting
+0DC	Loire	Matis knows about Rich
+0DF	Litz	Sailor has the Tin Sheet
+0E3	Loire	Talked to Pierre
+0E4	Freedom	Will draws the Airfield Plans
+0E8	Loire Castle	Audience: King
+0E9	Bridge	Man has the logs
+0EA	Nirlake	Cook got the burger
+0EB	Nirlake	Burnt down
+0EC	Nirlake	Rebuilt
+0ED	Loire	Silent girl has the flower
 0F2	Engine	Map 2 entered via COP 18
 0F3	Engine	World map entered via COP 17
+0FE	Story	Ark has the box (menu on SELECT)
+0FF	Engine	Box is shut: a fight or a scene
 100	Towers	First talk in front of tower 1 done
+101	Towers	Tower 1 done
+103	Towers	Tower 2 done
+105	Towers	Tower 3 done
+107	Towers	Tower 4 done
+109	Towers	Tower 5 done
 115	Towers	Talked to the face on tower 1
+11F	Towers	Mu raised
+120	Towers	Polynesia raised
+121	Ra Tree	Remark "an underground cavern" seen
+12A	Astarica	The two at the altar seen
+12B	Great Lakes	Will is saved
+135	Sylvain Castle	Scene with the painting seen
+13F	Norfest	Dark forest: a shape crossed the way
+140	Storkolm	Scene at the village seen
+141	Norfest	Scream from behind, and Meilin
+142	Louran	By night: remark about the walking corpses seen
+143	Louran	By night: scarf seen
+14A	Zue	Altar 1 solved
+14B	Zue	Altar 2 solved
+14C	Zue	Altar 3 solved
+15D	Chapters	Wake-up scene on the surface seen
+168	Great Lakes	Shadow in the cavern seen
+16F	Neotokio	Sewers: stench
+170	Neotokio	Sewers: chase with the lion
+171	Neotokio	Sewers: lion is tame
+173	Labtower	Scene 1 of 4 seen
+174	Labtower	Scene 2 of 4 seen
+175	Labtower	Scene 3 of 4 seen
+176	Labtower	Scene 4 of 4 seen
+177	Labtower	Crane seen
+179	Dryvale	Starstone 1 held up
+17A	Dryvale	Starstone 2 held up
+17B	Dryvale	Starstone 3 held up
+17C	Dryvale	Starstone 4 held up
+17D	Dryvale	Starstone 5 held up
+17E	Dryvale	First remark seen
+188	Airship	Time Bomb 1 set
+189	Airship	Time Bomb 2 set
+18A	Airship	Time Bomb 3 set
+18B	Airship	Time Bomb 4 set
+18C	Airship	Time Bomb 5 set
+18D	Airship	Time Bomb 6 set
+18E	Airship	Time Bomb 7 set
+192	Labtower	Lasers seen
+193	Labtower	Fyda seen
+194	Airship	Take-off seen
+196	Airship	Finale begins (no way back)
+198	Airship	Portal after it seen
+19C	Ra Tree	Yomi talked about the Giant Leaves
+19F	Storkolm	Wolves leave Ark alone
+1A0	Ra Tree	Lily is saved
+1A3	Zue	Remark at the rock wall seen
+1A7	Eklemata	Yeti in the hot spring seen
+1A9	Neotokio	Sewers: scream
+1AA	Neotokio	Sewers: lion seen
+1AD	Lab	Scene at the computer seen
+1B4	Ending	The last scene
+1B7	Storkolm	Meilin said goodbye
+1B8	Eklemata	Remark before the avalanche seen
+201	Yunkou	Family: done
+202	Freedom	Bell's message: Ark was asked
+203	Freedom	Bell's message: Amanda knows
+207	Freedom	Bell's thanks
+209	Freedom	Bell's thanks, second part
+20B	Freedom	Stoma has the Tasty Meat
+20C	Freedom	Stoma has the Tinned Sardines
+20D	Suncoast	Mayor has the Airfield Plans
+20E	Litz	Sailor knows about Stoma
+20F	Freedom	Eddy's light
+210	Nirlake's letters	Rich has his
+211	Nirlake's letters	Matis has his
+212	Nirlake's letters	Marily has hers
+213	Nirlake's letters	Eddy has his
+214	Nirlake's letters	Bell has his
+215	Nirlake's letters	Pierre has his
+216	Nirlake's letters	The winemaker has one
+217	Nirlake's letters	The sailor in Litz has one
+218	Nirlake's letters	Will has his
+22A	Freedom	Bell's telephone
+22C	Louran	Temjin takes it to his grave
+22E	Louran	Temjin's grave is empty
+247	Crysta	Farewell to Elle
+250	Loire	Tourist office
+258	Freedom	King of Birds bought at the black market
+25B	Loire	Voice through the portal
+25E	Freedom	A gift of the mermaids was given
+264	Sylvain Castle	Scene with the oil can seen
 292	Crysta	Blue door broken
 296	Crysta	Elder sent Ark out of the village
+297	Eklemata	Avalanche came down
+299	Norfest	Remark about somebody behind Ark seen
+29C	Eklemata	Cave below the avalanche is open
+2A5	Freedom	Ladies have the Fancy Clothes
+2A6	Labtower	Shutter opened by Fyda's lever
+2A7	Labtower	Shutter opened by the cannon
+2A8	Airship	Ark is aboard
+2B1	Bridge	Bridge stands
+2BB	Loire	Largest Loire: a door instead of a table
+3D1	Randomizer	Plants: item given
+3D2	Randomizer	Birds: item given
+3D3	Randomizer	Wind: item given
+3D4	Randomizer	Animals: item given
+3D5	Randomizer	Humans: item given
+3D6	Randomizer	Wind raised in the wind room
+3D7	Randomizer	Gull still offers the flight to Windvale
+3D8	Randomizer	Overworld leads to Lumina, map 72
+3D9	Randomizer	Overworld leads to Lumina, map 71
+3DA	Randomizer	Never set (do not change)
+3DB	Randomizer	Spring in the Ra Tree gave its item
+3DC	Randomizer	Periton's nest in Grecliff gave its item
+3DD	Randomizer	Snowgrass in Eklemata gave its item
+3DE	Randomizer	Always set (do not change)
+3DF	Randomizer	Overworld leads to Louran by night
+3E0	Randomizer	Overworld leads to the eating contest
+3E1	Randomizer	Ark was in Storkolm
+3E2	Randomizer	Nana in the Mermaid Tower gave her item
+3E3	Randomizer	Enough Starstones
+3E4	Randomizer	Last switch in the Labtower is locked
+3E5	Randomizer	Goblet in Astarica gave its item
+3E6	Randomizer	Seven Time Bombs are in the pack
+3E7	Randomizer	Columbus gave his item
+3FC	Randomizer	Gulls fly without a talk
+3FD	Randomizer	All nine logs are in the pack
+404	Overworld	The grown Freedom
+405	Overworld	The largest Freedom
+409	Overworld	Airfields are open
+40A	Overworld	Labtower is there
+40D	Overworld	Polynesia is there
+40E	Overworld	Mu is there
+40F	Overworld	Airfield of Suncoast
+415	Overworld	The grown Litz
+416	Overworld	The grown Suncoast
+5F7	Randomizer	Items of the start were given
 5F8	Randomizer	Sealed chest room: left chest opened
 5F9	Randomizer	Sealed chest room: right chest opened
+707	Zue	Soul 1 of 4 for altar 1 is free
+708	Zue	Soul 2 of 4 for altar 1 is free
+709	Zue	Soul 3 of 4 for altar 1 is free
+70A	Zue	Soul 4 of 4 for altar 1 is free
+70B	Zue	Soul 1 of 4 for altar 2 is free
+70C	Zue	Soul 2 of 4 for altar 2 is free
+70D	Zue	Soul 3 of 4 for altar 2 is free
+70E	Zue	Soul 4 of 4 for altar 2 is free
+70F	Zue	Soul 1 of 4 for altar 3 is free
+710	Zue	Soul 2 of 4 for altar 3 is free
+711	Zue	Soul 3 of 4 for altar 3 is free
+712	Zue	Soul 4 of 4 for altar 3 is free
+713	Ra Tree	Way to Lily is open
+739	Randomizer	Wares 107-113 have flags of their own
+7C9	Randomizer	Nirlake's nine letters are in the pack
+7CA	Randomizer	Mu's cave gave its item
+7CB	Randomizer	Polynesia's temple gave its item
+7CC	Randomizer	Mu's cave: asked for its item
+7CD	Randomizer	Polynesia's temple: asked for its item

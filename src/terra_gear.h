@@ -44,6 +44,7 @@ int TerraGearBest(bool armor);
 /* Ark can break the rocks, with something in his pack. */
 bool TerraGearBreaksRocks(void);
 
+/* The setting "auto equip", see above. */
 void TerraGearSetAutoEquip(bool on);
 
 /* Patches the ROM image. After the seed is (re)loaded. */

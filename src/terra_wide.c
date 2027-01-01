@@ -191,6 +191,8 @@ static int s_letters;       /* sprites of the picture that stand still on the sc
 
 #define SHOP_BOX 160        /* the first line of the box that shops talk in */
 
+/* Keeps text and display in the middle of the wide picture, moved by shift columns, and the
+ * wares of a shop beside their counter. */
 static void ThirdLayer(int shift)
 {
     const uint16 *map = g_ppu->vram + PPU_bgTilemapAdr(g_ppu, 2);

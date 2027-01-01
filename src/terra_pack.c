@@ -206,7 +206,7 @@ static void TellNext(void)
         snprintf(msg, sizeof msg, kText[s_tell[i]], TerraItemName(FIRST + i));
         s_tell[i] = NOTHING;
         s_tell_wait = 0;
-        TerraMsgItem(msg, 5000);
+        TerraMsgItem(msg);
         return;
     }
 }

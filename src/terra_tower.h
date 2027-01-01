@@ -53,12 +53,14 @@ void TerraTowerShow(const char *from, uint16_t item);
 
 /* Continent n (1-5, 6 Mu, 7 Polynesia) is on the map. */
 bool TerraContinentPresent(int n);
+/* n: 1-7 as above, "" for any other. */
 const char *TerraContinentName(int n);
 /* Names and pick-up messages of the randomizer-only items ($4001-$4007,
  * $4010-$4012, see terra_seed.h). */
 const char *TerraOurItemName(uint16_t item);
 /* As it stands after "obtained": "the Box", "Africa". */
 const char *TerraOurItemTextName(uint16_t item);
+/* A whole sentence. The buffer is reused by the next call. */
 const char *TerraOurItemMessage(uint16_t item);
 /* Hands out a seed item outside of chests and scripts; from names the place
  * in the message. */
@@ -75,6 +77,7 @@ typedef enum TerraDevState {
     TERRA_DEV_FOUND,    /* from the seed or the story */
     TERRA_DEV_NONE      /* nothing to give in this game */
 } TerraDevState;
+/* What the save editor shows for it. */
 TerraDevState TerraDevItemState(uint16_t item);
 /* Ticks or unticks one of those. */
 void TerraDevItemSet(uint16_t item, bool on);

@@ -36,6 +36,7 @@ bool TerraWorldReady(void);
 void TerraWorldSetSunk(unsigned mask);
 /* The seed in play decides how the land is split into continents (its "world" line). */
 void TerraWorldUseSeed(void);
+/* The mask of the last TerraWorldSetSunk. */
 unsigned TerraWorldSunk(void);
 /* The 256 x 256 tiles as they are with every continent risen: with the cave and
  * the jetties of the seed, and what has come since (towns, harbours, Mu). */

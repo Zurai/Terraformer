@@ -14,7 +14,7 @@ word per map, read at $C0:F3F1. Two header bytes, then records:
   FE     arg script(3)                 5 bytes, actor without position
   FF     end
 
-A script starts with a 5 byte header (arg, two words; 3 bytes for FB and FE
+A script starts with a 5 byte header (arg, two words; 3 bytes for FB
 objects), then code: 65816
 instructions with COP commands. Parameter lengths and jump
 operands of every COP are derived from its handler (bank $80, table
@@ -370,8 +370,8 @@ def main():
             print(f"[{o['cond']}] {o['at']:06X} {o['kind']} {pos} arg={o.get('arg', 0):02X} "
                   f"script={o.get('script', 0):06X}")
             if a.full and o.get("script", 0) >= 0x800000 and o["script"] != PLAYER_SCRIPT:
-                # FB and FE objects have no size words: 3 header bytes.
-                show(rom, cops, o["script"] + (3 if o["kind"] in ("FB", "FE") else 5), a.max)
+                # FB objects have no size words: 3 header bytes.
+                show(rom, cops, o["script"] + (3 if o["kind"] == "FB" else 5), a.max)
     if a.at:
         show(rom, cops, int(a.at, 16), a.max)
     if a.flag:

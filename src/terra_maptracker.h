@@ -32,8 +32,18 @@
 /* Before each swap of the game's window. Opens, draws and closes the window as
  * g_tracker.map says. True if a setting was changed: it was moved or closed. */
 bool MapTrackerFrame(SDL_Window *game, bool playing);
+/* Closes the window and lets go of its textures. Before the GL context of the game goes. */
 void MapTrackerClose(void);
 
+extern "C" {
+#endif
+
+/* Before the ROM is patched for another seed: waits for the thread that draws a room from
+ * it, and has that room drawn again. */
+void MapTrackerRomChanges(void);
+
+#ifdef __cplusplus
+}
 #endif
 
 #endif

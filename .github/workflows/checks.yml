@@ -1,0 +1,122 @@
+# What has to be green before something is merged into a build branch or main.
+# docs/testing.md says what each job looks for and how to run it at home.
+#
+# No ROM, here or in any secret. So the seeds are not checked here (verify.py, terra_play),
+# nor is the game started: that stays with whoever makes the pull request.
+name: Checks
+
+on:
+  pull_request:
+    branches: [main, "build-*"]
+  push:
+    branches: [main, "build-*"]
+  workflow_dispatch:
+
+# Pull requests can come from strangers: this token can read and nothing else.
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  repository:
+    name: Files and change note
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Nothing of a ROM, versions and pins agree
+        run: python3 scripts/check_tree.py
+      - name: Change notes are well formed
+        run: python3 scripts/changelog.py check
+      # Into main goes a build branch, whose notes are in CHANGELOG.md by then, or a hotfix.
+      - name: The branch brings a change note
+        if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'build-') && github.head_ref != 'main'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: python3 scripts/changelog.py check --base "$BASE"
+
+  lint:
+    name: Linters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python
+        run: pipx run ruff==0.17.8 check --output-format github
+      - name: Shell
+        run: shellcheck --severity=warning scripts/*.sh tools/*.sh
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 snesrecomp
+      # With the sanitizers, which MinGW does not have.
+      - run: cmake -S tests -B build-tests -DTERRA_SANITIZE=ON
+      - run: cmake --build build-tests -j
+      - run: ctest --test-dir build-tests --output-on-failure
+
+  build:
+    name: Windows build without a ROM
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: MINGW64
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-python
+      # The "setup host" is the whole program without the two routines that are translated
+      # from the ROM. It cannot run the game, but every file of ours is compiled and linked.
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSNESRECOMP_SETUP_HOST=ON
+      - name: Build
+        run: |
+          set -o pipefail
+          cmake --build build --target Terraformer terra_rando terra_play 2>&1 | tee build.log
+      - name: No warnings in our own files
+        run: |
+          if grep -E '(^|[/\\])(src|tools[/\\]rando)[/\\](terra_|main|game_rtl|gen_stubs|cli|play)[^ ]*:.*warning:' build.log | grep -v snesrecomp; then
+            exit 1
+          fi
+      - name: The same tests with the compiler of the release
+        run: |
+          cmake -S tests -B build-tests -G Ninja
+          cmake --build build-tests
+          ctest --test-dir build-tests --output-on-failure
+
+  # The one check that the branch rules ask for, so that jobs can be added or renamed
+  # without touching the settings of the repository.
+  all:
+    name: All checks
+    if: always()
+    needs: [repository, lint, tests, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

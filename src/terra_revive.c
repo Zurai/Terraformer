@@ -485,7 +485,7 @@ static void GatesPoll(int map)
             y >= e[1] && y < e[1] + e[3]) {
             on_gate = true;
             if (told != (y << 8 | x) && s_gate[i].seen && !TerraWorldHiddenAt(x, y))
-                TerraMsgHint(kDeed[missing].missing, 4000);
+                TerraMsgHint(kDeed[missing].missing);
             told = y << 8 | x;
         }
     }
@@ -605,7 +605,7 @@ static void LuminaPoll(int map, int prev)
     if (TerraFlag(0x15E))
         SetIf(0x293, true);
     if (map == MAP_LUMINA && prev == MAP_OVERWORLD && done && !empty)
-        TerraMsgHint("The Ra Tree still has items", 4000);
+        TerraMsgHint("The Ra Tree still has items");
 }
 
 /* The night in the inn turns Louran into the town of the dead for good. Here
@@ -615,11 +615,11 @@ static void LouranPoll(int map, int prev)
 {
     const bool empty = RockDone(0x49) && TerraShopEmpty(0xD0E1);
     if (map >= 96 && map <= 112 && empty && !TerraFlag(FLAG_LOURAN_NIGHT))
-        TerraMsgHint("Night falls over Louran: leave and come back", 6000);
+        TerraMsgHint("Night falls over Louran: leave and come back");
     SetIf(FLAG_LOURAN_NIGHT, empty);
     if (map == MAP_LOURAN && prev == MAP_OVERWORLD && !empty)
         TerraMsgHint(RockDone(0x49) ? "Louran by day: the shop still sells items"
-                                    : "Louran by day: a crystal waits here", 4000);
+                                    : "Louran by day: a crystal waits here");
     if (map == MAP_LOURAN_NIGHT && prev == MAP_OVERWORLD)
         SetIf(0x132, true);     /* as after the inn; no scene in its room */
 }
@@ -636,10 +636,10 @@ static void CastlePoll(void)
     const bool portrait = TerraInvCount(ITEM_PORTRAIT) > 0;
     SetIf(FLAG_STORKOLM, there);
     if (there && !was_there && !portrait)
-        TerraMsgHint("The King in Loire Castle still wants the Portrait", 6000);
+        TerraMsgHint("The King in Loire Castle still wants the Portrait");
     if (there && portrait && !TerraFlag(0x148)) {
         TerraSetFlag(0x148, true);
-        TerraMsgHint("The King in Loire Castle expects Ark", 6000);
+        TerraMsgHint("The King in Loire Castle expects Ark");
     }
     if (TerraFlag(0x148)) {
         /* Awake: the castle sleeps while only one of $065 and $148 is set. With

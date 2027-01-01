@@ -166,7 +166,7 @@ def main():
         for k in range(1, 6):
             draw.rectangle([8, 8 + (k - 1) * 18, 22, 22 + (k - 1) * 18], fill=COLORS[k])
             draw.text((28, 9 + (k - 1) * 18), f"Tower {k}: {NAMES[k]}", fill=(255, 255, 255))
-        for x, y, n in entrances:
+        for x, y, _ in entrances:
             draw.rectangle([x * 3 - 2, y * 3 - 2, x * 3 + 2, y * 3 + 2], outline=(255, 255, 255))
         img.save(args.png)
 

@@ -110,7 +110,6 @@ def main():
     for i in range(256):
         o = off(TABLE_BANK, TABLE_ADDR + 2 * i)
         handlers.append(rom[o] | (rom[o + 1] << 8))
-    lo = min(handlers + [0x8390])
     hi = max(handlers) + 0x200
     epilogues = find_epilogues(rom, TABLE_BANK, 0x8380, min(hi, 0xFFF0))
 

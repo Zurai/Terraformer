@@ -115,6 +115,9 @@ void Cut(TerraRoom *room, const Marks &marks)
     room->h = nh;
 }
 
+/* Gives every room its place on the picture. The first lies where it is; then always the next
+ * one that has a door to what is there already: of all corners where it touches nothing, the one
+ * that keeps its doors close together and the picture small and not too long. */
 void Lay(std::vector<TerraAreaRoom> &rooms, const std::vector<Link> &links)
 {
     const size_t n = rooms.size();

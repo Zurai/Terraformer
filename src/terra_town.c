@@ -247,6 +247,8 @@ static void EmitMarily(void)
     EMIT(0x02, 0x1B, (uint8)TEXT_FULL, (uint8)(TEXT_FULL >> 8), 0x02, 0x1F, 0x6B);
 }
 
+/* The script of one giver in our code, and the jump to it from the original: first whether the
+ * item was given, only then what else has happened. */
 static void PutGiver(const Giver *g)
 {
     const uint32 begin = 0x970000u | (uint32)At();
@@ -375,6 +377,8 @@ static int ListLength(const uint8 *list)
     return a;
 }
 
+/* The crystals of ours (kRock): a copy of the map's list of objects with one more, in a part of
+ * the ROM that nothing uses, and the map's pointer to it. */
 static void PutRocks(void)
 {
     for (int i = 0; i < ROCKS; i++) {
@@ -488,7 +492,7 @@ static void NirlakeWaits(void)
         if (TerraFlag(kBurns[i])) {
             TerraSetFlag(kBurns[i], false);
             if (!told)
-                TerraMsgHint("Nirlake will change once its old chest is open", 6000);
+                TerraMsgHint("Nirlake will change once its old chest is open");
             told = true;
         }
 }
@@ -551,6 +555,8 @@ static void PutPay(int i)
     Put(kPay[i].addr, to_us, sizeof to_us);
 }
 
+/* All patches of this file. It looks first whether every place has the bytes it expects and
+ * changes nothing if one does not: then false. */
 static bool PatchIn(void)
 {
     static const uint8 kTailor[2] = {0xA5, 0x02};

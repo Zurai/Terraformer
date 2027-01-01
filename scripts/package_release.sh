@@ -16,7 +16,7 @@
 # the cmake-clang-v1 pack named by RETCOMM_TOOLCHAIN_DIR into the zip so the
 # player downloads nothing.
 #
-# Writes: dist/terranigma-<VERSION>-<platform-tag>.zip
+# Writes: dist/terraformer-<VERSION>-<platform-tag>.zip
 set -euo pipefail
 
 # A silent exit is the worst outcome a packaging step can have: the first

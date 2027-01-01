@@ -43,8 +43,12 @@ typedef struct TerraCheck {
 const char *TerraChecksHere(void);
 /* Looks again; what TerraCheckAt gave before is no longer good. */
 void TerraChecksUpdate(void);
+/* How many there are since the last TerraChecksUpdate, copies and skipped ones included. */
 int TerraChecksCount(void);
+/* i: 0 to TerraChecksCount() - 1. Good until the next TerraChecksUpdate. */
 const TerraCheck *TerraCheckAt(int i);
+/* Marks one as skipped, or takes that back, in every town that sells it, and writes the .skip
+ * file. */
 void TerraCheckSkip(int i, bool skip);
 /* The end of the game can be reached: Starstones, Time Bombs and the way. */
 bool TerraChecksGoal(void);

@@ -201,6 +201,9 @@ void LogError(const std::string &answer)
 
 /* ---- the thread ---------------------------------------------------------- */
 
+/* Keeps the line to Discord: opens its pipe, greets, waits for READY, then sends what the game
+ * wants to show whenever that changes. Whatever fails closes the pipe and is tried again after
+ * kRetry, so Discord can be started later or end. */
 void Work(Shared *shared)
 {
     using Clock = std::chrono::steady_clock;

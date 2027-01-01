@@ -38,6 +38,7 @@ extern "C" {
 /* Patches the ROM image, in seeds with "event" lines. After TerraStoryInit,
  * and again whenever the seed's items have other names. */
 void TerraTownInit(void);
+/* Once per frame: crystals of ours, and the flags that make the towns grow. */
 void TerraTownPoll(void);
 
 /* Rich (6), Stoma for the meat (7) and for the sardines (8) gave the item. */

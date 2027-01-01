@@ -347,7 +347,6 @@ static const RomPatch kChestPointer = {
     {LIST_ADDR & 0xFF, LIST_ADDR >> 8},
 };
 
-/* -> whether the patch is in place now. */
 /* Remarks without a flag of their own. Mermaid Tower: after the boss. Neotokio
  * Sewers: the voice in the radio. Sylvain Castle: The acid in the courtyard: no
  * dialog. On the roof Ark jumps across to the dragon's eye: BRA
@@ -395,6 +394,7 @@ static const RomPatch kRemarks[] = {
     {"roofs", 0x91AB76u, 6, {0x02, 0x1B, 0xE6, 0xAC, 0x02, 0x1F}, {0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA}},
 };
 
+/* -> whether the patch is in place now. */
 static bool Patch(const RomPatch *r, bool on)
 {
     uint8 *p = RomPtr(r->addr);
@@ -433,7 +433,7 @@ static void ShortTexts(bool scenes)
         len[i] = 0;
         const bool on = kShort[i].always ? TerraSeedActive() : scenes;
         const int n = on ? TextEncode(kShort[i].text, code, sizeof code) : 0;
-        if (n < 1 || n > TextLength(p))
+        if (n < 1 || n > (int)sizeof code || n > TextLength(p))     /* more: it did not fit */
             continue;
         memcpy(saved[i], p, (size_t)n);
         memcpy(p, code, (size_t)n);
@@ -646,14 +646,13 @@ static void RemarksSkip(void)
         0x168,          /* Great Lakes Cavern: the shadow, $91:BB53 */
         0x16F, 0x1A9,   /* Neotokio Sewers: stench, scream, $93:A83D, $93:A68E */
         0x1AA, 0x170,   /* ... the lion; with $1A9 the door wants just its key. The chase, $93:A745, $93:A966 */
-        0x171,          /* ... the lion is tame, the girl can be spoken to at once, $93:AAF5 */
+        0x171,          /* ... the lion is tame, the girl can be spoken to at once, $93:AAF5, and it does not growl at Ark, $93:AAEC */
         0x135,          /* Sylvain Castle: the painting, $91:928C */
         0x264,          /* Sylvain Castle: the oil can, $96:F889 */
         0x1AD,          /* Lab: the computer, $91:D0B1 */
         0x173, 0x174, 0x175, 0x176,     /* Labtower: friends, camera, robot, $93:B750 */
         0x177, 0x192, 0x193,    /* ... the crane, lasers, Fyda, $93:C1DE, $93:C2F9, $93:C011 */
         0x194, 0x198,   /* airship: it takes off, $93:C4FC; the portal after it, $90:8024 */
-        0x171,          /* Neotokio: the lion growls at Ark, $93:AAEC */
         0x12A,          /* Astarica: the two at the altar, $97:D199 */
         0x2A6, 0x2A7,   /* ... both shutters: Fyda's lever, the cannon, $93:C184, $93:BE0B */
     };

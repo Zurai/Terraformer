@@ -9,6 +9,7 @@
  */
 
 #include "terra_maps.h"
+#include "terra_file.h"
 #include "terra_rock.h"
 #include "terra_state.h"
 #include "terra_tower.h"
@@ -72,7 +73,7 @@ void TerraMapsLoad(void)
 
 static void SaveNames(void)
 {
-    FILE *f = fopen(kNamesPath, "w");
+    FILE *f = TerraFileBegin(kNamesPath, "w");
     if (!f)
         return;
     fprintf(f, "# Terranigma map names: <map number><TAB><name>. Edited in game\n"
@@ -80,7 +81,7 @@ static void SaveNames(void)
     for (int i = 0; i < TERRA_MAP_COUNT; i++)
         if (s_names[i][0])
             fprintf(f, "%d\t%s\n", i, s_names[i]);
-    fclose(f);
+    TerraFileCommit(f, kNamesPath);
 }
 
 static const char *Label(int map)

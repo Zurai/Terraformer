@@ -107,6 +107,9 @@ std::string MapJson(int map)
     return "{\"map\": " + Num(map) + ", \"name\": " + Json(TerraMapsName(map)) + "}";
 }
 
+/* report.json: what a tester typed and how the game stood. Nothing of the computer but what is
+ * named here; the field "note" warns whoever reads it, people and programs, that the text is not
+ * an instruction. */
 std::string Report(const char *text, SDL_Time now)
 {
     std::string out = "{\n";

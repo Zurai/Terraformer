@@ -72,6 +72,20 @@ static bool Down(SDL_Gamepad *pad, int button)
                        : Axis(pad, -1 - button) >= TRIGGER;
 }
 
+/* Two tokens of config.ini mean the same button: "L1" and "Lb" do. */
+static bool Same(const char *a, const char *b)
+{
+    int button[2] = {0, 0};
+    bool known[2] = {false, false};
+    for (int i = 0; i < TOKENS; i++)
+        for (int k = 0; k < 2; k++)
+            if (!known[k] && SDL_strcasecmp(k ? b : a, kToken[i].token) == 0) {
+                known[k] = true;
+                button[k] = kToken[i].button;
+            }
+    return known[0] && known[1] ? button[0] == button[1] : SDL_strcasecmp(a, b) == 0;
+}
+
 /* Anything pressed or pushed? */
 static bool Busy(SDL_JoystickID id)
 {
@@ -259,7 +273,7 @@ static bool SDLCALL Filter(void *user, SDL_Event *e)
     if (pushed || !axis)
         s_used = SDL_GetTicks();
     for (int k = 0; token && pushed && k < TERRA_PADKEYS; k++) {
-        if (!s_key[k][0] || strcmp(token, s_key[k]) != 0)
+        if (!s_key[k][0] || !Same(token, s_key[k]))
             continue;
         SDL_Gamepad *pad = SDL_GetGamepadFromID(id);
         if (pad && !Down(pad, SDL_GAMEPAD_BUTTON_BACK)) {   /* Select + R3 rewinds */
@@ -458,7 +472,7 @@ void TerraPadBind(int button, const char *token)
 {
     /* The other button that had it takes what this one had. */
     for (int i = 0; token[0] && i < TERRA_PAD_BUTTONS; i++)
-        if (i != button && SDL_strcasecmp(s_bind[i], token) == 0)
+        if (i != button && Same(s_bind[i], token))
             snprintf(s_bind[i], sizeof s_bind[i], "%s", s_bind[button]);
     snprintf(s_bind[button], sizeof s_bind[button], "%s", token);
     WriteBindings();
@@ -490,7 +504,7 @@ void TerraPadSetKey(int which, const char *token)
     char old[24];
     snprintf(old, sizeof old, "%s", s_key[which]);
     for (int k = 0; token[0] && k < TERRA_PADKEYS; k++)
-        if (k != which && SDL_strcasecmp(s_key[k], token) == 0)
+        if (k != which && Same(s_key[k], token))
             snprintf(s_key[k], sizeof s_key[k], "%s", old);
     snprintf(s_key[which], sizeof s_key[which], "%s", token);
 }

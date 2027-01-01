@@ -160,6 +160,8 @@ static void Shown(uint32 packed, const Left *left, Look *l)
 #undef AT
 }
 
+/* What a sprite record loads and shows. left: the parts that go on from the record loaded
+ * before, if this one does not name them; it is changed to what the next one finds. */
 static Look LookOf(uint32 record, Left *left)
 {
     static struct { Look look; Left left; } known[1024];    /* those that need nothing from before */
@@ -482,6 +484,8 @@ static int ByMap(const char *spec, int map)
     return 0;
 }
 
+/* Writes the lists of objects anew with other enemies. spec as TERRA_ENEMY_SWAP has it. The
+ * lists are the original ones before (TerraEnemyReset). */
 static void Apply(const char *spec)
 {
     const bool all = !strncmp(spec, "all:", 4), list = getenv("TERRA_ENEMY_LIST") != NULL;
@@ -516,8 +520,7 @@ static void Apply(const char *spec)
                     deck[left] = kind[left];
             const int at = (int)(Next(&x) % (unsigned)left), t = deck[at];
             deck[at] = deck[--left];
-            if (list)
-                {
+            if (list) {
                 if (!here)
                     fprintf(stderr, "[terra] enemizer map %d:", map);
                 fprintf(stderr, " %02X>%02X", s_enemy[i].type, t);
@@ -572,6 +575,8 @@ static void Uncut(void)
     s_cut = 0;
 }
 
+/* The record is about to be loaded for this object: shortens its tiles part to the blocks that
+ * the room needs, as more kinds of enemies than before share the video memory. */
 static void Cut(CpuState *cpu, uint32 record, int object)
 {
     const int map = cpu->ram[0x47E] | cpu->ram[0x47F] << 8;
@@ -687,6 +692,9 @@ static int Ground(int x, int y)
     return RamWord(0xA000 + 2 * (ty * width + tx)) >> 9 & 0x7F;
 }
 
+/* Enemies that got to ground where Ark never walks, over a cliff or into water, go back to
+ * where they last stood well: a room that wants all of them dead could not be finished. If all are
+ * gone but still counted, the counter is set to none. */
 static void Return(void)
 {
     static int map = -1, on, frames, last, since, nobody;

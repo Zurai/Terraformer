@@ -36,6 +36,7 @@ enum { TERRA_MUSIC_ORIGINAL, TERRA_MUSIC_SHUFFLED, TERRA_MUSIC_RANDOM, TERRA_MUS
 void TerraMusicSet(int mode, uint32_t number);
 /* Once per frame. */
 void TerraMusicPoll(void);
+/* Arms the hooks in the loader. Once, at the start. */
 void TerraMusicInstall(void);
 
 #ifdef __cplusplus

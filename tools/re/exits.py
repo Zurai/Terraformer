@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dump the map exit graph of a Terranigma (EU) ROM.
 
-Layout (see the vault note "Terranigma Maps"):
+Layout:
   pointer table $81:8000, one word per map (index = map * 2), each word a
   pointer into bank $81 to that map's exit list (0 = none). Entries are 12
   bytes, the list ends with $FF. The engine checks them at $CD:87AA:

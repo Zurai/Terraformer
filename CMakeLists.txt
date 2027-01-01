@@ -2,11 +2,15 @@ cmake_minimum_required(VERSION 3.20)
 project(Terraformer C CXX)
 
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Release pin for lobby matching. Release builds stamp the VERSION file so two
 # peers can prove they are the same build; everything else stamps "dev".
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _GAME_VER_RAW)
 string(STRIP "${_GAME_VER_RAW}" GAME_RELEASE_VERSION)
+# A raised version has to reach a build folder that exists already.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 set(SNESRECOMP_BUILD_VERSION "" CACHE STRING
     "Lobby release pin (empty = Release uses VERSION, else dev)")
 if(SNESRECOMP_BUILD_VERSION STREQUAL "")
@@ -46,6 +50,7 @@ add_executable(Terraformer
     src/terra_chest.c
     src/terra_gift.c
     src/terra_ui.cpp
+    src/terra_file.c
     src/terra_maps.c
     src/terra_state.c
     src/terra_wide.c
@@ -101,9 +106,9 @@ add_executable(Terraformer
 
 # The seed generator on its own, for tools/rando/verify.py. Not part of a
 # normal build: cmake --build <build> --target terra_rando
-add_executable(terra_rando EXCLUDE_FROM_ALL tools/rando/cli.cpp src/terra_rando.cpp src/terra_places.c)
+add_executable(terra_rando EXCLUDE_FROM_ALL tools/rando/cli.cpp src/terra_rando.cpp src/terra_places.c src/terra_file.c)
 target_include_directories(terra_rando PRIVATE src)
-add_executable(terra_play EXCLUDE_FROM_ALL tools/rando/play.cpp src/terra_rando.cpp src/terra_places.c)
+add_executable(terra_play EXCLUDE_FROM_ALL tools/rando/play.cpp src/terra_rando.cpp src/terra_places.c src/terra_file.c)
 target_include_directories(terra_play PRIVATE src)
 target_compile_definitions(terra_rando PRIVATE
     TERRA_MAP_NAMES="${CMAKE_SOURCE_DIR}/data/maps.txt")

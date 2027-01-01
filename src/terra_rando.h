@@ -70,15 +70,21 @@ typedef struct TerraRandoSettings {
  * names for the spoiler log. False if the ROM is not the one expected. */
 bool TerraRandoInit(const uint8_t *rom, size_t size, const char *(*map_name)(int map));
 
+/* The settings of a new installation. */
 void TerraRandoDefaults(TerraRandoSettings *s);
 /* Settings by name, as they stand in seed files and randomizer.ini. */
 int TerraRandoSettingCount(void);
+/* i: 0 to TerraRandoSettingCount() - 1. */
 const char *TerraRandoSettingName(int i);
 /* Room for every value. */
 #define TERRA_RANDO_VALUE 2560
+/* The value as text, which TerraRandoSettingSet reads again. */
 void TerraRandoSettingGet(const TerraRandoSettings *s, int i, char *out, size_t size);
-/* False for an unknown name or a value that does not fit. */
+/* False for an unknown name or a value that does not fit. Before TerraRandoInit the starts are not known yet: then any well-formed id is taken, and
+ * TerraRandoCheckStart has to follow. */
 bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, const char *value);
+/* After TerraRandoInit: a start that does not exist becomes the default. */
+void TerraRandoCheckStart(TerraRandoSettings *s);
 /* Settings that exclude each other: what the generator will really use. */
 void TerraRandoNormalize(TerraRandoSettings *s);
 
@@ -106,7 +112,9 @@ void TerraRandoInGame(const TerraRandoSettings *s, bool in[TERRA_PLACES_MAX]);
 
 /* Every place a game can begin, for the menu. */
 int TerraRandoStartCount(void);
+/* i: 0 to TerraRandoStartCount() - 1. "190": inside map 190, "o190": outside of it. */
 const char *TerraRandoStartId(int i);
+/* What the menu calls it. */
 const char *TerraRandoStartLabel(int i);
 
 /* ---- for the location tracker (terra_checks.h) ---- */

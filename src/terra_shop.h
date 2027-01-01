@@ -31,6 +31,7 @@ extern "C" {
 
 /* Patches the wares as the seed asks. After the seed is (re)loaded. */
 void TerraShopInit(void);
+/* Arms the hooks in the shops. Once, at the start. */
 void TerraShopInstall(void);
 /* Once per frame. */
 void TerraShopPoll(void);
@@ -51,6 +52,7 @@ int TerraShopOnceWares(TerraShopOnce *out, int max);
 
 /* Place n was bought; Ark has seen that it is for sale. */
 bool TerraShopSold(int n);
+/* Ark was in a shop that has it. */
 bool TerraShopSeen(int n);
 /* All places of the list at $99:list were bought, or are excluded. */
 bool TerraShopEmpty(int list);

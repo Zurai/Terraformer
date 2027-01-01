@@ -47,6 +47,7 @@ void TerraStatePoll(void);
 
 /* Item name from the ROM ($D2:81A4), "" for unused ids. */
 const char *TerraItemName(int item);
+/* How many of it are in the pack, 0 for an id that is no item. */
 int TerraInvCount(int item);
 /* Count 0 removes the item. False if its slot range is full. */
 bool TerraInvSet(int item, int count);
@@ -55,19 +56,26 @@ int TerraInvMaxCount(int item);
 /* Slots in use / slots in total in the range the item goes into. */
 void TerraInvSlots(int item, int *used, int *total);
 
+/* How many gems Ark has. */
 int TerraGems(void);
+/* 0 to 99999999. */
 void TerraSetGems(int gems);
 
+/* False for a flag that does not exist. */
 bool TerraFlag(int flag);
+/* Our own changes are not in the log of flag changes. */
 void TerraSetFlag(int flag, bool on);
 
 /* Named flags from flags.txt. */
 const char *TerraFlagName(int flag);
+/* The heading it stands under in the save editor. */
 const char *TerraFlagGroup(int flag);
+/* Rewrites flags.txt. */
 void TerraSetFlagName(int flag, const char *group, const char *name);
 
 /* Chests from the ROM's chest lists ($99:D859): opened flag, map, item. */
 int TerraChestCount(void);
+/* i: 0 to TerraChestCount() - 1, else all three are 0. */
 void TerraChestInfo(int i, int *opened_flag, int *map, int *item);
 
 /* Recent flag changes, newest first. A burst of more than 16 changes in one
@@ -76,11 +84,16 @@ typedef struct TerraFlagChange {
     int flag, on, map, count;
     char time[12];
 } TerraFlagChange;
+/* How many are remembered. */
 int TerraFlagChangeCount(void);
+/* 0 is the newest; NULL past the end. */
 const TerraFlagChange *TerraFlagChangeAt(int i);
+/* Forgets them; the log file stays. */
 void TerraFlagChangesClear(void);
 
+/* flag_log.txt: on goes on at its end. */
 void TerraFlagLogSetEnabled(bool on);
+/* It is being written. */
 bool TerraFlagLogEnabled(void);
 
 #ifdef __cplusplus

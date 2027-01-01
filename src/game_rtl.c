@@ -76,6 +76,7 @@ static void GameStateLoaded(uint32_t version)
     TerraTowerStateLoaded();
     TerraReviveStateLoaded();
     TerraPauseStateLoaded();
+    TerraRunStateLoaded();
 }
 
 void GameRunOneFrame(void)

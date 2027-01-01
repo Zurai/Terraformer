@@ -35,18 +35,24 @@ ImVec4 Accent() { return ImVec4(0xF2 / 255.0f, 0x8C / 255.0f, 0x28 / 255.0f, 1.0
 
 char s_filter[64];
 
-bool Matches(const char *text)
+/* filter is somewhere in text, in whatever case; an empty one fits everything. */
+bool Contains(const char *text, const char *filter)
 {
-    if (!s_filter[0])
+    if (!filter[0])
         return true;
     for (const char *t = text; *t; t++) {
-        const char *a = t, *b = s_filter;
+        const char *a = t, *b = filter;
         while (*a && *b && std::tolower((unsigned char)*a) == std::tolower((unsigned char)*b))
             a++, b++;
         if (!*b)
             return true;
     }
     return false;
+}
+
+bool Matches(const char *text)
+{
+    return Contains(text, s_filter);
 }
 
 /* ---- name popup -------------------------------------------------------- */
@@ -392,7 +398,9 @@ void ChestFlags()
 
 void AllFlags()
 {
-    if (!ImGui::CollapsingHeader("All flags $000-$7FF"))
+    char header[32];
+    std::snprintf(header, sizeof header, "All flags $000-$%03X", TERRA_FLAG_COUNT - 1);
+    if (!ImGui::CollapsingHeader(header))
         return;
     ImGui::TextDisabled("Most story flags are below $340, chests at $500-$5FF.");
     for (int block = 0; block < TERRA_FLAG_COUNT; block += 0x40) {
@@ -472,14 +480,7 @@ bool s_rename_request;
 
 bool WarpMatches(const char *text)
 {
-    if (!s_warp_filter[0])
-        return true;
-    char saved[64];
-    std::memcpy(saved, s_filter, sizeof saved);
-    std::memcpy(s_filter, s_warp_filter, sizeof s_filter);
-    const bool m = Matches(text);
-    std::memcpy(s_filter, saved, sizeof s_filter);
-    return m;
+    return Contains(text, s_warp_filter);
 }
 
 /* "Tower 1 - 3F (?)" -> "Tower 1": the part before " - ", tags removed. */

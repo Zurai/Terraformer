@@ -1,6 +1,7 @@
 /* Names of the places, see terra_places.h. */
 
 #include "terra_places.h"
+#include "terra_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -654,7 +655,7 @@ void TerraPlaceNamesLoad(const char *path)
 
 bool TerraPlaceNamesSave(const char *path)
 {
-    FILE *f = fopen(path, "w");
+    FILE *f = TerraFileBegin(path, "w");
     if (!f)
         return false;
     fprintf(f, "# Names of checks that were changed in the game: right click on a check in the\n"
@@ -668,7 +669,7 @@ bool TerraPlaceNamesSave(const char *path)
         TerraPlaceTitle(i, true, was, sizeof was);
         fprintf(f, "%c%X\t%s\t%s - %s\n", s_place[i].kind, (unsigned)s_place[i].key, now, s_place[i].area, was);
     }
-    return fclose(f) == 0;
+    return TerraFileCommit(f, path);
 }
 
 /* ---- where a map is ------------------------------------------------------ */

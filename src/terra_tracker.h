@@ -114,6 +114,7 @@ extern const char *const kTrackerGroup[TRACK_GROUPS];
 
 /* One line of the settings file, without and with "Tracker" keys; false: not ours. */
 bool TrackerSettingSet(const char *key, const char *value);
+/* All of them as lines for TrackerSettingSet. */
 void TrackerSettingsWrite(FILE *f);
 
 /* Where the picture is in the window, in ImGui's units. */
@@ -132,6 +133,7 @@ bool TrackerKeepWindow(SDL_Window *window);
 void TrackerLook(bool playing);
 /* The windows of their own. True if a setting was changed. */
 bool TrackerWindows(SDL_Window *game, bool playing);
+/* Before the program ends. */
 void TrackerWindowsClose(void);
 /* Inside of a frame of the overlay. menu: something of it is open, and the mouse is for
  * that alone. True if a setting was changed by a click. */
@@ -151,9 +153,12 @@ extern "C" {
 
 /* For the host (src/main.c). */
 struct SnesDisplayViewport;
+/* How wide the window has to be for a picture of frame_w, with the panels. The first call of
+ * ours that the host makes: it reads randomizer.ini. */
 int TerraTrackerBaseWidth(int frame_w);
 /* So much of the width is the picture's when the panels are as wide as they shall be. */
 int TerraTrackerRoom(int drawable_w, int drawable_h);
+/* Where the picture goes in the window, beside the panels. */
 void TerraTrackerViewport(int frame_w, int frame_h, int drawable_w, int drawable_h,
                           struct SnesDisplayViewport *viewport);
 

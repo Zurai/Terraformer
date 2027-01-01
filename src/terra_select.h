@@ -32,6 +32,7 @@ typedef struct TerraSelectView {
  * Calls plot for every pixel of them and their shadow; returns the width. NULL
  * only measures. */
 typedef void (*TerraPlot)(int x, int y, int color);
+/* x, y: its upper left corner. color and shade are handed to plot. */
 int TerraText(int x, int y, const char *text, int color, int shade, TerraPlot plot);
 
 /* What the game has packed at src, up to size bytes; returns how many. */

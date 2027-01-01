@@ -24,6 +24,7 @@
  * TERRA_TEST_WAIT=<n> frames), TERRA_TEST_BACK=<n> goes back to the own game n frames later.
  */
 
+/* There is a testplan/plan.txt with tests in it. */
 bool TestPlanAny(void);
 /* Draws the page; true if a test failed and wants a bug report. */
 bool TestPlanPage(void);

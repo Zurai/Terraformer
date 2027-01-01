@@ -17,13 +17,17 @@ extern "C" {
 struct SDL_Window;
 union SDL_Event;
 
+/* The game has a window, perhaps a new one. */
 void TerraUiAttachWindow(struct SDL_Window *window);
+/* 1: the event was for the overlay or a tracker, the host leaves it alone. */
 int TerraUiHandleEvent(const union SDL_Event *event);
+/* paused: the host's own wish. 1: the game stands still. */
 int TerraUiPollPause(int paused);
 /* After the machine is ready: load randomizer.ini and announce the menu. */
 void TerraUiMachineReady(void);
 /* randomizer.ini; only the first call reads it. */
 void TerraUiLoadSettings(void);
+/* The program ends: writes the statistics, closes the windows. */
 void TerraUiShutdown(void);
 
 /* Makes a seed with the settings of the Randomizer menu and starts the new

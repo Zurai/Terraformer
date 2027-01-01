@@ -33,6 +33,7 @@ static bool s_ready;
 static unsigned s_forced;              /* TERRA_SINK */
 static unsigned s_sunk;
 static unsigned s_hidden;
+static bool s_minimap_stale, s_docks_stale;     /* other continents or jetties: to be made anew */
 
 /* ---- tiles that change --------------------------------------------------
  *
@@ -199,6 +200,8 @@ static uint8 NewCoast(int i, const uint8 *sunk)
     return west ? 0xBB : east ? 0xBA : north ? 0xB3 : south ? 0xB2 : SHELF;
 }
 
+/* Writes the overworld with these continents under water into the ROM image, always from the
+ * original tiles. -> how many tiles were changed. */
 static int Apply(unsigned mask)
 {
     for (int i = 0; i < WORLD_TILES; i++)
@@ -355,6 +358,7 @@ void TerraWorldUseSeed(void)
     ChangesFind();
     NearestFind();
     s_areas_known = false;
+    s_minimap_stale = s_docks_stale = true;
     if (!first) {
         Apply(s_sunk);
         AreasSink(s_sunk);
@@ -513,6 +517,7 @@ void TerraWorldSetDocks(const TerraDock *docks, int count)
         return;
     memcpy(s_dock, dock, (size_t)count * sizeof *docks);
     s_dock_count = count;
+    s_docks_stale = true;
     Rebuild();
 }
 
@@ -589,6 +594,8 @@ static void MinimapSink(uint16 *words, unsigned mask)
 {
     static uint8 continent[64][64];
     static bool known;
+    known &= !s_minimap_stale;
+    s_minimap_stale = false;
     for (int y = 3; y < SOUTH_POLE; y++)
         for (int x = 3; x < 61; x++) {
             /* Two rows of sprites lie side by side in VRAM, 16 tiles wide. */
@@ -647,7 +654,7 @@ static void MinimapPoll(void)
     uint16 *words = &g_ppu->vram[MINIMAP_VRAM];
     const bool is_ours = known && memcmp(words, ours, sizeof ours) == 0;
     const unsigned want = s_sunk | Risen() << 8;
-    if (is_ours && drawn == want)
+    if (is_ours && drawn == want && !s_minimap_stale)
         return;
     if (!is_ours && !(known && memcmp(words, vanilla, sizeof vanilla) == 0)) {
         if (Sum(words) != MINIMAP_SUM)
@@ -679,10 +686,11 @@ void TerraWorldPoll(int map)
                 near = i;
         }
     }
-    if (near == at && sunk == s_sunk)
+    if (near == at && sunk == s_sunk && !s_docks_stale)
         return;
     at = near;
     sunk = s_sunk;
+    s_docks_stale = false;
     if (s_ready)
         DocksWrite(at < 0 ? NULL : &s_dock[at]);
 }
