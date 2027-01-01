@@ -87,11 +87,13 @@ a game or seed has to go through `RtlSaveRoot` or `TerraSeedRunDir`**, or a test
 Only when the user says so. GitHub cannot build it, a build needs the ROM.
 
 1. On the build branch: no `runs: unchecked` left, no open test in the test plan that the
-   user wants done first, `python scripts/changelog.py release`,
-   commit
+   user wants done first, `python scripts/changelog.py release`, the Discord post as
+   `announcements/v<VERSION>.md` ([how](announcements/README.md)), shown to the user
+   before it goes out, commit
 2. `git merge --no-ff build-<n>` on `main`, build in Release mode from there,
    `scripts/package_windows.sh <build-dir>`
 3. Tag `v0.<n>.0` (never named like a branch), push `main` and the tag,
-   `gh release create` with the zip and `dist/release-notes-<VERSION>.md`
+   `gh release create` with the zip and `dist/release-notes-<VERSION>.md`. Publishing it
+   posts the announcement (workflow *Discord release post*): look whether it ran
 4. Open `build-<n+1>` from `main`, raise `VERSION` and `TERRA_RANDO_VERSION`, merge it into
    the open feature branches
