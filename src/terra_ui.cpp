@@ -225,7 +225,7 @@ void SaveSettings()
         "SkipLevelText = %d\n"
         "SaveAndQuit = %d\n"
         "QuitToStart = %d\n"
-        "# The levels of the enemies after the name of an area Ark enters\n"
+        "# The levels of the enemies below the name of an area Ark enters\n"
         "AreaLevels = %d\n"
         "LessSlowdown = %d\n"
         "# The picture shows more of a room at the sides, 16:9\n"
@@ -920,6 +920,15 @@ void NewGamePage()
         "and high where it leads last. They do not change with Ark, so an area he enters\n"
         "too early is hard. The spoiler log lists them.\n"
         "EXP changes with the levels, gems do not.");
+    ImGui::Indent();
+    if (Check("Levels when entering an area", &s_settings.area_levels,
+              "Below its name on the screen: the levels of the enemies there.\n"
+              "Only in games with enemies \"By the order of the seed\". Counts at once,\n"
+              "also in a game that has begun.")) {
+        TerraSignSetLevels(s_settings.area_levels);
+        SaveSettings();
+    }
+    ImGui::Unindent();
 
     Group("Story");
     changed |= Check("All towers open", &r->open_towers,
@@ -1376,12 +1385,6 @@ void GameplayPage()
     }
     ImGui::Unindent();
     ImGui::EndDisabled();
-    if (Check("Levels when entering an area", &s_settings.area_levels,
-              "After its name on the screen: the levels of the enemies there.\n"
-              "Only in games with enemies \"By the order of the seed\".")) {
-        TerraSignSetLevels(s_settings.area_levels);
-        SaveSettings();
-    }
 }
 
 void PerformancePage()
