@@ -1,0 +1,9 @@
+# Mistakes, not taste: undefined and unused names, closures over loop variables, broken
+# comparisons. https://docs.astral.sh/ruff/rules/
+target-version = "py311"
+line-length = 130
+extend-exclude = ["snesrecomp", "recomp-ui", "src/gen"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "W"]
+ignore = ["E701", "E731"]     # one-line ifs and named lambdas are fine
