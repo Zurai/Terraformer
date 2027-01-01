@@ -148,7 +148,7 @@ extern "C" void TerraRandoNumber(const char *name, char out[TERRA_NUMBER_SIZE])
         const uint64_t h = Hash(name);
         n = (int64_t)((h ^ h >> NUMBER_BITS) & ((1ull << NUMBER_BITS) - 1));
     }
-    std::snprintf(out, TERRA_NUMBER_SIZE, "%lld", (long long)n);
+    std::snprintf(out, TERRA_NUMBER_SIZE, "%s", std::to_string(n).c_str());
 }
 
 extern "C" bool TerraRandoCode(const TerraRandoSettings *settings, const char *seed, char out[TERRA_CODE_SIZE])
