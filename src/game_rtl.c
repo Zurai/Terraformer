@@ -82,10 +82,12 @@ void GameRunOneFrame(void)
 void GameDrawPpuFrame(void)
 {
     TerraWideBeginDraw();
+    TerraSignBeginDraw();
     if (!TerraNewGameDraw() && !TerraWideDraw())
         snes_beam_frame_driver_draw_ppu_frame();
     TerraRunDraw();
     TerraPauseDraw();
+    TerraSignEndDraw();
     TerraWideEndDraw();
 }
 
