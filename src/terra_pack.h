@@ -21,7 +21,10 @@ extern "C" {
 /* The game will take one more of it; if need be a potion makes room. For what does
  * not share the 27 slots it only looks. */
 bool TerraPackMakeRoom(uint16_t item);
-/* One that found no slot. False: not of that kind, or he has nine of it. */
+/* The same for what somebody gives him: of nine potions one is set aside, for his is one more.
+ * Not for shops, he could buy without end. */
+bool TerraPackMakeRoomForGift(uint16_t item);
+/* One that found no slot. False: not of that kind, or he has nine of it and it is no potion. */
 bool TerraPackKeep(uint16_t item);
 /* The potion that was set aside and of which nothing has been said, else NULL; and it has. */
 const char *TerraPackAside(void);

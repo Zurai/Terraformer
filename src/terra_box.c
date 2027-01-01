@@ -145,6 +145,13 @@ void TerraBoxHoldCode(int item, unsigned char out[TERRA_BOX_HOLD_SIZE])
     out[HOLD_ITEM + 5] = (uint8)(at >> 16);
 }
 
+uint32_t TerraBoxHold(void)
+{
+    if (memcmp(RomPtr(HOLD_CODE), kHold, HOLD_ITEM) != 0)
+        memcpy(RomPtr(HOLD_CODE), kHold, sizeof kHold);
+    return HOLD_CODE;
+}
+
 void TerraBoxTowerCode(int tower, const unsigned char *jump, unsigned char *out_jml)
 {
     const uint32 at = TOWER_CODE + TOWER_SIZE * (uint32)(tower - 1);
