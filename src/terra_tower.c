@@ -498,6 +498,12 @@ static void IslePatch(bool on)
 
 /* ---- tower ends -------------------------------------------------------- */
 
+/* Of the same seed, but maybe with other continents, and on the overworld. */
+void TerraTowerStateLoaded(void)
+{
+    s_new_seed |= s_patched;
+}
+
 void TerraTowerInit(void)
 {
     int key;
@@ -686,9 +692,9 @@ void TerraTowerPoll(void)
     TerraWorldPoll(map);
 
     /* Sink or raise continents while the overworld is not on screen, so
-     * it reads the new tiles the next time it loads. Only a save state with
-     * another seed can make that too late; then at least what is drawn from
-     * now on is right. */
+     * it reads the new tiles the next time it loads. Only a save state can
+     * make that too late; it has its own tiles around Ark, and what is drawn
+     * from now on is right. */
     if ((s_new_seed || (s_patched && map != MAP_OVERWORLD && map != MAP_FLIGHT)) &&
         TerraWorldReady()) {
         unsigned mask = 0;

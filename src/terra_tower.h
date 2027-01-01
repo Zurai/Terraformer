@@ -39,6 +39,8 @@ extern "C" {
 /* Patches the tower ends if the seed asks for it. Call after the seed and
  * TerraWorldInit. Again after the seed file is reloaded. */
 void TerraTowerInit(void);
+/* A save state was loaded: its continents count, also if it is on the overworld. */
+void TerraTowerStateLoaded(void);
 /* Once per frame, after TerraMapsPoll. */
 void TerraTowerPoll(void);
 /* Its end was reached and gave its item. */

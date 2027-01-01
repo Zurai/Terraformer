@@ -43,10 +43,12 @@
 #include "terra_pause.h"
 #include "terra_sign.h"
 #include "terra_region.h"
+#include "terra_revive.h"
 #include "terra_rock.h"
 #include "terra_run.h"
 #include "terra_shop.h"
 #include "terra_story.h"
+#include "terra_tower.h"
 #include "terra_wide.h"
 
 static void GameInitialize(void)
@@ -71,6 +73,8 @@ static void GameStateLoaded(uint32_t version)
 {
     snes_beam_frame_driver_state_loaded(version);
     TerraNewGameStateLoaded();  /* it may be of a game with another seed */
+    TerraTowerStateLoaded();
+    TerraReviveStateLoaded();
     TerraPauseStateLoaded();
 }
 

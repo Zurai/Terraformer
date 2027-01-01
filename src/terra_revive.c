@@ -701,14 +701,22 @@ static void StorkolmPoll(int map)
     SetIf(0xF2, false);         /* on foot */
 }
 
+static bool s_loaded;
+
+void TerraReviveStateLoaded(void)
+{
+    s_loaded = true;
+}
+
 void TerraRevivePoll(void)
 {
     const int map = TerraMapsCurrent(), prev = s_last_map;
     uint16 wind;
     s_last_map = map;
     /* As the continents: while the overworld is not on screen. */
-    if (map != MAP_OVERWORLD && map != MAP_FLIGHT)
+    if (s_loaded || (map != MAP_OVERWORLD && map != MAP_FLIGHT))
         TownsHide();
+    s_loaded = false;
     if (map > 1) {
         GatesPoll(map);
         GullsPoll(map);
