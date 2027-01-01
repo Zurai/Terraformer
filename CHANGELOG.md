@@ -3,6 +3,14 @@
 What is new in each release of Terraformer. The notes of the coming one are in
 [changes/](changes/).
 
+## 0.24.2 (2027-01-01)
+
+Runs from the last version go on: copy `saves\` and `seeds\` into the new folder.
+
+### Fixes
+
+- Stoma in Freedom: the game crashed to a black screen after he had given Ark his item (new in 0.24.1)
+
 ## 0.24.1 (2027-01-01)
 
 Runs from the last version go on: copy `saves\` and `seeds\` into the new folder.
