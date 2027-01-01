@@ -535,7 +535,8 @@ static void PutPay(int i)
     if (rich)
         PAY(0x02, 0x29, 0x50, 0xFF,  0x02, 0xC0, LONG(RICH_STANDS), 0x6B);
     else
-        PAY(0x5C, LONG(STOMA_NEXT));
+        PAY(0x02, 0xC0, LONG(STOMA_NEXT), 0x6B);    /* no JML: the waiting above has left our bank
+                                                     * with him, and his next one keeps it */
 #undef PAY
     const uint8 to_us[5] = {0x5C, LONG(at), NOP};
     Put(at, code, n);
