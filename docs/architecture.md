@@ -92,10 +92,14 @@ does it for the statistics.
 
 Each `src/terra_<name>.h` begins with what the feature is and how the game does it by itself.
 
+Three features are cut into parts, `terra_<name>_<part>.cpp`: the generator, the menu and the
+trackers. What the parts share is in `terra_<name>_internal.h`, which begins with a list of them;
+only the parts include it. Everybody else goes by `terra_<name>.h`.
+
 | Part | Files |
 |---|---|
 | Host | `main.c` (hooks of the program, the list of polls), `game_rtl.c` (frame, hooks armed, save states), `terra_gl_swap.c`, `terra_speed.c`, `terra_region` (the game's check for a European console) |
-| Seeds | `terra_rando` (generator, logic, codes), `terra_seed` (reader), `terra_newgame` (which save has which seed), `terra_select` (its screen), `terra_places` (names of all checks) |
+| Seeds | `terra_rando` (generator: `_rom`, `_world`, `_start`, `_settings`, `_code`, `_places`, `_logic`, `_fill`, `_play`, `_text`, `_checks`), `terra_seed` (reader), `terra_newgame` (which save has which seed), `terra_select` (its screen), `terra_places` (names of all checks) |
 | Places that give items | `terra_chest`, `terra_gift`, `terra_rock`, `terra_shop`, `terra_tower`, `terra_revive` |
 | Story and quests | `terra_story`, `terra_skip`, `terra_star`, `terra_quest`, `terra_town`, `terra_bridge`, `terra_cliff`, `terra_flower`, `terra_grave`, `terra_king` |
 | Items | `terra_state` (pack, gems, flags), `terra_pack` (when it is full), `terra_gear` (progressive gear), `terra_icon` |
@@ -103,8 +107,8 @@ Each `src/terra_<name>.h` begins with what the feature is and how the game does 
 | World | `terra_maps` (which map, warps), `terra_world` (overworld tiles) |
 | Words on the screen | `terra_box` (the game's text box), `terra_msg` (messages at the edge), `terra_sign` |
 | Picture and sound | `terra_wide`, `terra_look` (`terra_look_moves`: its table), `terra_music`, `terra_sound` |
-| Menu | `terra_ui`, `terra_checklist`, `terra_editor`, `terra_testplan`, `terra_bug`, `terra_keys`, `terra_pad`, `terra_pause`, `terra_discord` |
-| Trackers | `terra_checks` (what is open now), `terra_tracker`, `terra_maptracker`, `terra_area` and `terra_room` (pictures of maps), `terra_window`, `terra_run` (statistics) |
+| Menu | `terra_ui` (`_settings`, `_parts`, `_menu`, `_newgame`, `_seed`, `_cosmetics`, `_pages`, `_controls`, `_dev`, `_bug`), `terra_checklist`, `terra_editor`, `terra_testplan`, `terra_bug`, `terra_keys`, `terra_pad`, `terra_pause`, `terra_discord` |
+| Trackers | `terra_checks` (what is open now), `terra_tracker` (`_items`, `_over`, `_arrange`, `_checks`, `_settings`), `terra_maptracker`, `terra_area` and `terra_room` (pictures of maps), `terra_window`, `terra_run` (statistics) |
 | Help for developers | `terra_cop_trace`, `terra_file` (files that are replaced in one step) |
 
 Beside `src/`: `recomp/*.cfg` names the hooks, `data/` has the names of maps and flags,
@@ -126,16 +130,17 @@ A chest, as the shortest example:
 
 ## The logic exists twice, on purpose
 
-`terra_rando.cpp` knows what can be reached with what and fills the seed by it. The location
-tracker asks the same code (`TerraRandoChecks()`), so both are right or wrong together.
+The generator knows what can be reached with what and fills the seed by it (`terra_rando_places.cpp`,
+`terra_rando_logic.cpp`). The location tracker asks the same code (`TerraRandoChecks()` in
+`terra_rando_checks.cpp`), so both are right or wrong together.
 `tools/rando/verify.py` was written without a line in common and plays every seed by its own
 rules. When you change the logic, change both, and do not copy from one to the other: the
 second opinion is the point.
 
 ## Known limits
 
-- `terra_rando.cpp`, `terra_ui.cpp` and `terra_tracker.cpp` are large, and a few functions in
-  them are as well (`NewGamePage`, `TrackerArrange`, `TerraRandoChecks`)
+- A few functions are still long: `TerraUiRenderGl`, `TerraUiHandleEvent` and `CosmeticsPage` in the
+  menu, `Places` and `Fill` in the generator
 - The thread that draws rooms reads the ROM image and the flags while the game runs. It is
   waited for before the ROM is patched (`MapTrackerRomChanges()`); the flags are read as they
   are, so a picture can be one change behind until it is drawn again

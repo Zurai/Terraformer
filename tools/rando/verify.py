@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check seeds of the generator (src/terra_rando.cpp) on their own terms.
+"""Check seeds of the generator (src/terra_rando*.cpp) on their own terms.
 
 This does not share a line with the generator: it reads the ROM with the
 tools of tools/re, works out every place that takes part, plays the seed

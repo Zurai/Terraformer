@@ -40,6 +40,8 @@ set(SNESRECOMP_ENABLE_MODS ON CACHE BOOL
     "Mod package loader + trusted plugins (required for every title)" FORCE)
 include(${SNESRECOMP_ROOT}/runner/runner.cmake)
 
+include(src/terra_rando.cmake)
+
 add_executable(Terraformer
     ${SNESRECOMP_RUNNER_SOURCES}
     src/main.c
@@ -50,6 +52,16 @@ add_executable(Terraformer
     src/terra_chest.c
     src/terra_gift.c
     src/terra_ui.cpp
+    src/terra_ui_bug.cpp
+    src/terra_ui_controls.cpp
+    src/terra_ui_cosmetics.cpp
+    src/terra_ui_dev.cpp
+    src/terra_ui_menu.cpp
+    src/terra_ui_newgame.cpp
+    src/terra_ui_pages.cpp
+    src/terra_ui_parts.cpp
+    src/terra_ui_seed.cpp
+    src/terra_ui_settings.cpp
     src/terra_file.c
     src/terra_maps.c
     src/terra_state.c
@@ -83,7 +95,7 @@ add_executable(Terraformer
     src/terra_star.c
     src/terra_editor.cpp
     src/terra_seed.c
-    src/terra_rando.cpp
+    ${TERRA_RANDO_SOURCES}
     src/terra_places.c
     src/terra_newgame.c
     src/terra_select.c
@@ -93,6 +105,11 @@ add_executable(Terraformer
     src/terra_sound.c
     src/terra_bug.cpp
     src/terra_tracker.cpp
+    src/terra_tracker_arrange.cpp
+    src/terra_tracker_checks.cpp
+    src/terra_tracker_items.cpp
+    src/terra_tracker_over.cpp
+    src/terra_tracker_settings.cpp
     src/terra_maptracker.cpp
     src/terra_window.cpp
     src/terra_room.cpp
@@ -106,9 +123,9 @@ add_executable(Terraformer
 
 # The seed generator on its own, for tools/rando/verify.py. Not part of a
 # normal build: cmake --build <build> --target terra_rando
-add_executable(terra_rando EXCLUDE_FROM_ALL tools/rando/cli.cpp src/terra_rando.cpp src/terra_places.c src/terra_file.c)
+add_executable(terra_rando EXCLUDE_FROM_ALL tools/rando/cli.cpp ${TERRA_RANDO_SOURCES} src/terra_places.c src/terra_file.c)
 target_include_directories(terra_rando PRIVATE src)
-add_executable(terra_play EXCLUDE_FROM_ALL tools/rando/play.cpp src/terra_rando.cpp src/terra_places.c src/terra_file.c)
+add_executable(terra_play EXCLUDE_FROM_ALL tools/rando/play.cpp ${TERRA_RANDO_SOURCES} src/terra_places.c src/terra_file.c)
 target_include_directories(terra_play PRIVATE src)
 target_compile_definitions(terra_rando PRIVATE
     TERRA_MAP_NAMES="${CMAKE_SOURCE_DIR}/data/maps.txt")

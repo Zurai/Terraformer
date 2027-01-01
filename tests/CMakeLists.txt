@@ -46,5 +46,6 @@ endfunction()
 
 terra_test(test_file test_file.c ${SRC}/terra_file.c)
 terra_test(test_seed test_seed.c ${SRC}/terra_seed.c ${SRC}/terra_places.c ${SRC}/terra_file.c)
-terra_test(test_settings test_settings.cpp ${SRC}/terra_rando.cpp ${SRC}/terra_places.c ${SRC}/terra_file.c)
+include(${SRC}/terra_rando.cmake)
+terra_test(test_settings test_settings.cpp ${TERRA_RANDO_SOURCES} ${SRC}/terra_places.c ${SRC}/terra_file.c)
 add_test(NAME test_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_tools.py)

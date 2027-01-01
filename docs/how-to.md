@@ -21,14 +21,14 @@ version is part of every seed code.
 ## Add a setting for new seeds
 
 1. `terra_rando.h`: a field in `TerraRandoSettings`
-2. `terra_rando.cpp`: a number in `enum SET_...` and its name in `kSettingName`, both at the
-   same place; the default in `TerraRandoDefaults()`; yes/no settings in `SettingSwitch()`,
+2. A number in `enum SET_...` (`terra_rando_internal.h`) and its name in `kSettingName`
+   (`terra_rando_settings.cpp`), both at the same place. Also in `terra_rando_settings.cpp`: the default in `TerraRandoDefaults()`; yes/no settings in `SettingSwitch()`,
    numbers and lists in `SmallSetting()`, anything else in
    `TerraRandoSettingGet()` and `TerraRandoSettingSet()`; what excludes what in
    `TerraRandoNormalize()`
 3. The seed code packs every setting by itself if step 2 is one of the two functions. Else look
-   at `TerraRandoCode()` and its counterpart. A code is only read by the version that made it
-4. `terra_ui.cpp`: `NewGamePage()`, with a tip. `randomizer.ini` and the spoiler log get it by
+   at `TerraRandoCode()` and its counterpart in `terra_rando_code.cpp`. A code is only read by the version that made it
+4. `terra_ui_newgame.cpp`: the group it belongs to (`ShuffleGroup()`, `StartGroup()` ...), with a tip. `randomizer.ini` and the spoiler log get it by
    themselves
 5. `tools/rando/verify.py` if the logic depends on it. `--many` draws random settings; make
    sure that it draws yours
@@ -38,7 +38,7 @@ version is part of every seed code.
 1. Find out how the game gives the item: chest list, COP $54 or $60, a shop, something else
 2. If it is none of those, write a line for it in `terra_seed.h` and `terra_seed.c`, and the
    module that reads it
-3. `Places()` in `terra_rando.cpp`: the place, its door and what is needed to get there
+3. `Places()` in `terra_rando_places.cpp`: the place, its door and what is needed to get there
 4. `terra_places.c`: its name and area. (`tools/rando/names.py` takes over names that were
    changed in the game)
 5. `verify.py`: where it is and what it needs, **from what you know of the game and not from
