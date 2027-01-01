@@ -16,6 +16,8 @@
 extern "C" {
 #endif
 
+/* Queues a text (codes as in TerraStoryEncode) and returns at once. With the queue full it goes
+ * to the top edge. */
 void TerraBoxSay(const char *text);
 
 /* Text for the script at the end of a tower, see terra_tower.c: writes it and
@@ -24,6 +26,7 @@ void TerraBoxSay(const char *text);
 void TerraBoxTowerCode(int tower, const unsigned char *jump, unsigned char *out_jml);
 /* Where that text is. */
 #define TERRA_BOX_TOWER_TEXT 0x97F5F0u
+/* Writes the text there; one that is too long is replaced by a general one. */
 void TerraBoxTowerText(const char *text);
 /* What he holds up there: an item of the game, an id of TerraShopPicture() or gems. */
 void TerraBoxTowerPicture(int item);
@@ -38,6 +41,7 @@ void TerraBoxWindCode(void);
 /* The pose alone, to be called with JSL: with the picture of TerraBoxTowerPicture. */
 uint32_t TerraBoxHold(void);
 
+/* Once per frame: opens the next text of the queue as soon as Ark may move. */
 void TerraBoxPoll(void);
 /* How many frames Ark has been free to walk: no text, no scene, no map change. */
 int TerraBoxFreeFrames(void);

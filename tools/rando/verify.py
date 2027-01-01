@@ -43,8 +43,11 @@ With "excluded_checks" those places hold a small filler; what has no place then
 is the least useful there is (RANKS), and never anything that counts.
 
 Usage:
-  terra_rando ROM --many 1000 [--set ...] | verify.py ROM
+  terra_rando ROM --many 1000 [--set ...] | verify.py ROM --expect 1000
   verify.py ROM seed.txt ...
+
+A pipe hides that the generator stopped early, so say with --expect how many seeds
+there have to be. No seed at all is always an error.
 """
 
 import collections
@@ -134,8 +137,7 @@ AIRSHIP, AIRSHIP_NEED = 0xD3D8B6, frozenset({"the airship"})
 
 # Script gifts (COP $54/$60) that are safe to shuffle without logic:
 # equipment handed out once, not a story requirement, no second variant.
-# Site = ROM address of the COP byte. See the vault note
-# "Terranigma Item-Quellen". Not yet confirmed in game one by one.
+# Site = ROM address of the COP byte. Not yet confirmed in game one by one.
 SAFE_GIFTS = {
     0xC98429: 0x0D,  # Bone Pin
     0xCC806F: 0x0F,  # WaterPin
@@ -978,16 +980,29 @@ def verify(rom, overworld, all_starts, all_places, seed):
 
 
 def main():
-    if len(sys.argv) < 2:
+    if not __debug__:
+        sys.exit("verify.py checks with assert: run it without -O and PYTHONOPTIMIZE")
+    args, expect = sys.argv[1:], None
+    if "--expect" in args:
+        at = args.index("--expect")
+        if not args[at + 1:at + 2] or not args[at + 1].isdigit():
+            sys.exit("--expect wants a number")
+        expect = int(args[at + 1])
+        del args[at:at + 2]
+    if not args:
         sys.exit(__doc__)
-    rom, all_starts, overworld = Rom(sys.argv[1]), S.starts(sys.argv[1]) + [S.mu(sys.argv[1])], Wo.Overworld(sys.argv[1])
+    rom, all_starts, overworld = Rom(args[0]), S.starts(args[0]) + [S.mu(args[0])], Wo.Overworld(args[0])
     sea = overworld.ship_sails()
     for x, y, north in overworld.docks | set(Wo.NEW_DOCKS):
         shore = (x, y - 1 if north else y + 1)
         off = (x, y - 2 if north else y + 2)
         assert shore in sea or off in sea, f"no ship gets to the jetty at {(x, y)}"
-    texts = [open(p, encoding="utf-8").read() for p in sys.argv[2:]] or \
+    texts = [open(p, encoding="utf-8").read() for p in args[1:]] or \
         ["# Terra" + t for t in sys.stdin.read().split("# Terra")[1:]]
+    if not texts:
+        sys.exit("no seed to verify: did the generator fail?")
+    if expect is not None and len(texts) != expect:
+        sys.exit(f"{len(texts)} seeds instead of {expect}: the generator stopped early")
     spots, places_of = collections.defaultdict(collections.Counter), {}
     for text in texts:
         seed = read(text, all_starts)

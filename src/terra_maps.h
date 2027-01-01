@@ -31,18 +31,24 @@ void TerraMapsLoad(void);
 /* Once per simulated frame: notices map changes and logs them. */
 void TerraMapsPoll(void);
 
+/* $7E:047E: 0 boot, 1 title, 2 and 5 overworld, 3 Underworld, 4 save screen. */
 int TerraMapsCurrent(void);
+/* $7E:0482. */
 int TerraMapsPrevious(void);
 /* "" when the map has no name yet. */
 const char *TerraMapsName(int map);
 /* Sets (or clears, with "") a name and rewrites maps.txt. */
 void TerraMapsSetName(int map, const char *name);
+/* How many maps have a name. */
 int TerraMapsNamedCount(void);
 /* Maps entered this session. */
 int TerraMapsVisitedCount(void);
+/* This one was entered in this session. */
 bool TerraMapsVisited(int map);
 
+/* map_log.txt: on goes on at its end. */
 void TerraMapsLogSetEnabled(bool on);
+/* It is being written. */
 bool TerraMapsLogEnabled(void);
 
 /*
@@ -70,6 +76,7 @@ typedef struct TerraMapSpawn {
     bool valid;
     int from, dir, b490, x, y;
 } TerraMapSpawn;
+/* Never NULL; valid says whether there is one. */
 const TerraMapSpawn *TerraMapsSpawn(int map);
 /* Warp to a map's arrival point, the way its exit enters it. False if the
  * map has no arrival point. */

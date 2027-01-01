@@ -18,11 +18,13 @@ extern "C" {
  * (--wrap=SDL_MixAudio). What the headless capture records stays as it was.
  */
 int TerraSoundVolume(void);
+/* 0 to 100; the host writes it to config.ini. */
 void TerraSoundSetVolume(int percent);
 
 /* While the menu pauses the game there is nothing to hear: plays the last second
  * of the game again, at the volume that is set. Called while the slider moves. */
 void TerraSoundPreview(void);
+/* Silence, when the slider is let go or the menu closes. */
 void TerraSoundPreviewStop(void);
 
 #ifdef __cplusplus

@@ -38,6 +38,7 @@ void TerraEnemyTest(const char *spec);
 
 /* Hooks at $80:FA65 and $80:FA63. */
 uint32 TerraEnemyLoad(CpuState *cpu, uint32 pc24);
+/* Behind it: the record is loaded, its tiles part is the original again. */
 uint32 TerraEnemyLoaded(CpuState *cpu, uint32 pc24);
 
 #ifdef __cplusplus

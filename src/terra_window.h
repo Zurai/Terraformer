@@ -39,6 +39,7 @@ struct TerraWindow {
 /* Before each swap of the game's window. Opens, draws and closes the window as *on
  * says. True if a setting was changed: it was moved or closed. */
 bool TerraWindowFrame(TerraWindow *w, SDL_Window *game, bool *on, bool playing);
+/* With its textures and contexts. It can be opened again. */
 void TerraWindowClose(TerraWindow *w);
 /* For every window that is open. True: the event was for one of them. */
 bool TerraWindowEvent(SDL_Event *event, SDL_Window *game);

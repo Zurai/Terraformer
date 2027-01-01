@@ -64,9 +64,12 @@ void TerraPlaceTitle(int i, bool built_in, char *out, size_t size);
 const char *TerraPlaceWare(int i);
 /* Another title, for a ware that of its shop; "" or the built-in one: as it was. */
 void TerraPlaceRename(int i, const char *title);
+/* The player gave it another name. */
 bool TerraPlaceRenamed(int i);
 
+/* Reads check_names.txt; lines of checks that do not exist are left out. */
 void TerraPlaceNamesLoad(const char *path);
+/* Writes what was changed. False if that is not possible; the old file stays then. */
 bool TerraPlaceNamesSave(const char *path);
 
 #ifdef __cplusplus

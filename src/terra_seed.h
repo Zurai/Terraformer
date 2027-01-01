@@ -66,8 +66,11 @@
  *   skip airfields          none is there before the Airfield Plans are found
  *   skip intro              no chapter card and no talk with Elle at the start
  *   skip towers             every tower is open, not one after the other
+ *   skip avalanche           the one in Eklemata waits until the Sharp Claws are found
  *   skip crysta             open the start of the game, and no remarks on rooms
  *                           Ark sees for the first time (terra_story.h)
+ *   world <n>               how the land is split into continents: 2 is today's, without
+ *                           the line it is the older one (terra_rando.h)
  *   exclude <kind> <key>    the player excluded this place (terra_places.h; a shop
  *                           by its first ware): it holds a filler, no tracker
  *                           shows it and nothing waits for it
@@ -94,6 +97,7 @@
 /* Where the statistics and the skipped checks of a seed go: TERRA_SEED_DIR, but while a
  * test is loaded (terra_testplan.h) somewhere else. NULL = TERRA_SEED_DIR again. */
 void TerraSeedSetRunDir(const char *dir);
+/* That folder, without a slash at the end. */
 const char *TerraSeedRunDir(void);
 
 /* First call reads TERRA_SEED and TERRA_CHEST_LOG; later calls do nothing. */
@@ -105,10 +109,16 @@ bool TerraSeedFixed(void);
 /* Loads seeds/<id>.txt, 0: no seed. False if there is no such file. The
  * caller patches the ROM anew (TerraStoryInit and so on). */
 bool TerraSeedSelect(uint32 id);
+/* Of the seed chosen last, also if its file is missing; 0: none. */
 uint32 TerraSeedId(void);
+/* seeds/<id>.txt; whether the file is there is not looked at. */
 void TerraSeedPathOf(uint32 id, char *out, size_t size);
+/* So many lines of it could not be read and count for nothing: the file is damaged, or
+ * from a newer version. Each is named on stderr. */
+int TerraSeedBadLines(void);
 /* A seed file is loaded. */
 bool TerraSeedActive(void);
+/* The file of the seed that is loaded, "" without one. */
 const char *TerraSeedPath(void);
 /* Name from the "# seed <name>" header line, "" if there is none. */
 const char *TerraSeedName(void);
@@ -131,36 +141,48 @@ const char *TerraSeedCode(void);
 #define TERRA_ITEM_IS_OURS(i) (((i) & 0xC000u) == 0x4000u)
 #define TERRA_ITEM_GEMS      0x8000u   /* | BCD amount */
 
+/* What the seed has in the chest with this flag. Like all of its kind below: false, and *item
+ * as it was, if the seed says nothing about the place. */
 bool TerraSeedChest(uint16 flag, uint16 *item);
 /* Tower n = 1-5, the rooms of Mu and Polynesia 6 and 7; the count is of the towers. */
 #define TERRA_TOWERS 7
+/* What tower n gives. */
 bool TerraSeedTower(int n, uint16 *item);
+/* How many of the towers 1-5 the seed changes. */
 int TerraSeedTowerCount(void);
 #define TERRA_EVENTS 8
+/* What event n of TERRA_EVENTS gives. */
 bool TerraSeedEvent(int n, uint16 *item);
+/* How many "event" lines there are. */
 int TerraSeedEventCount(void);
 /* What must be revived before the overworld leads to map: bit n = deed n (1-5). */
 unsigned TerraSeedGate(int map);
+/* How many "gate" lines there are. */
 int TerraSeedGateCount(void);
 /* Starstones the goal wants, 1-5; 0: the airship stays shut. */
 int TerraSeedStars(void);
 /* Time Bombs: 0 Ark gets them in the airship, 1 and 2 as the "bombs" line. */
 int TerraSeedBombs(void);
 enum { TERRA_TOWNS_QUESTS, TERRA_TOWNS_VOTE, TERRA_TOWNS_FULL };
+/* TERRA_TOWNS_..., the "town" line. */
 int TerraSeedTowns(void);
 /* How the land is split into continents (TerraRandoWorld); 0: as before the "world" line. */
 int TerraSeedWorld(void);
+/* "skip dryvale". */
 bool TerraSeedSkipDryvale(void);
+/* "skip airfields". */
 bool TerraSeedAirfieldsWait(void);
 /* Eklemata: no avalanche without the Sharp Claws, terra_cliff.c. Seeds from before may have
  * them behind it. */
 bool TerraSeedAvalancheWaits(void);
 enum { TERRA_ROCKS_VANILLA, TERRA_ROCKS_STRONG, TERRA_ROCKS_ALL };
+/* TERRA_ROCKS_..., the "rocks" line. */
 int TerraSeedRocks(void);
 /* Places of the seed: all of them, and the nth one that a script gives
  * (its address, 0 past the end). */
 int TerraSeedPlaceCount(void);      /* without the excluded ones */
 bool TerraSeedExcluded(char kind, int key);
+/* n: 0 on; as TerraSeedGift wants it. */
 uint32 TerraSeedGiftSite(int n);
 
 typedef enum TerraPlaceKind {
@@ -170,8 +192,11 @@ typedef enum TerraPlaceKind {
 /* Where the seed puts item; *key is the chest flag, tower, crystal, event,
  * shop or gift. */
 TerraPlaceKind TerraSeedPlacedAt(uint16 item, int *key);
+/* "skip crysta". */
 bool TerraSeedSkipCrysta(void);
+/* "skip intro". */
 bool TerraSeedSkipIntro(void);
+/* "skip towers". */
 bool TerraSeedSkipTowers(void);
 /* TERRA_SCALE_... */
 int TerraSeedScale(void);
@@ -185,10 +210,13 @@ typedef struct TerraStart {
 /* NULL if the seed starts in Crysta as usual. */
 const TerraStart *TerraSeedStart(void);
 #define TERRA_MAX_HAVE 16
+/* How many "have" lines there are. */
 int TerraSeedHaveCount(void);
+/* The item of the ith, from 0 on. */
 uint16 TerraSeedHave(int i);
 /* The seed has a "have" line for item. */
 bool TerraSeedHas(uint16 item);
+/* What Magirock crystal n gives. */
 bool TerraSeedRock(int n, uint16 *item);
 /* False if the seed leaves the portal's way out where it is. */
 bool TerraSeedPortal(int *tile_x, int *tile_y);
@@ -198,7 +226,9 @@ typedef struct TerraDock {
     bool north;
 } TerraDock;
 #define TERRA_MAX_DOCKS 40
+/* How many jetties the seed builds. */
 int TerraSeedDockCount(void);
+/* All of them, one behind the other. */
 const TerraDock *TerraSeedDocks(void);
 /* One of them is Greenland's, wherever older seeds have it. */
 bool TerraSeedGreenlandJetty(void);
@@ -208,7 +238,9 @@ typedef struct TerraWare {
     int item, price, limit;
 } TerraWare;
 #define TERRA_MAX_WARES 320
+/* How many "ware" lines there are. */
 int TerraSeedWareCount(void);
+/* The ith of them, from 0 on. */
 const TerraWare *TerraSeedWare(int i);
 
 /* Shop place n = 1 to TERRA_MAX_SHOPS - 1: the nth ware of all lists as they lie
@@ -220,19 +252,27 @@ typedef struct TerraShopPlace {
 } TerraShopPlace;
 /* NULL: that ware is no place of the seed. */
 const TerraShopPlace *TerraSeedShop(int n);
+/* How many places of the seed are wares. */
 int TerraSeedShopCount(void);
+/* "gone n": it is not for sale. */
 bool TerraSeedWareGone(int n);
+/* "rings free". */
 bool TerraSeedRingsFree(void);
 #define TERRA_MAX_TEXTS 64
+/* How many "text" lines there are. */
 int TerraSeedTextCount(void);
+/* The ith of them, from 0 on, and where it goes. i is not checked. */
 const char *TerraSeedText(int i, uint32_t *addr);
+/* What the COP at site gives. */
 bool TerraSeedGift(uint32 site, uint16 *item);
-/* Some script gives item. */
+/* How many "chest" lines there are. */
 int TerraSeedChestCount(void);
+/* How many gifts the seed changes. */
 int TerraSeedGiftCount(void);
 
 /* Shared item log (chest_log.txt): on with TERRA_CHEST_LOG or from the menu. */
 FILE *TerraItemLog(void);
+/* chest_log.txt: on goes on at its end. */
 void TerraItemLogSetEnabled(bool on);
 
 #endif

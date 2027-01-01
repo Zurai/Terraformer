@@ -51,6 +51,9 @@ static uint16 Text(const char *text)
     return (uint16)((CODE & 0xFFFF) + (unsigned)at);
 }
 
+/* Puts the script together in s_code: she offers the item for 5 gems, or says that she has
+ * nothing else (flag is set). The places of the original that it jumps back into are in the
+ * comments beside it. False: a text has no room. */
 static bool Build(uint16 item, int flag)
 {
     enum { BUYS = 24, NOTHING = 56, GETS = 64, TEXTS = 108, BASE = CODE & 0xFFFF };

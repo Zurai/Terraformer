@@ -922,6 +922,7 @@ static bool DrawArea(const std::string &area, int count, bool here)
     return changed;
 }
 
+/* The locations: how many are in reach, then area by area. */
 static bool DrawChecks(bool playing, const ImVec4 &panel)
 {
     bool changed = false;

@@ -39,7 +39,11 @@ bool TerraAreaGrown(const TerraAreaPicture &picture);
 
 /* Where the door at this exit leads now. */
 struct TerraRandoExit;
+/* exits: those of one map, as TerraAreaExits gives them; *i: the first entry of a door. -> the
+ * map it leads to by the flags of the running game, and *i is the entry that says so. A door that
+ * is shut: where it will lead. */
 int TerraAreaDoor(const std::vector<TerraRandoExit> &exits, size_t *i);
+/* TerraRandoExits with what the randomizer has changed in the ROM since. */
 std::vector<TerraRandoExit> TerraAreaExits(int map);
 
 #endif

@@ -12,6 +12,7 @@ extern "C" {
  * that it has more columns, up to 21:9. */
 enum { TERRA_WIDE_WIDTH = 342, TERRA_WIDE_MOST = 448 };     /* 256 at 4:3 */
 void TerraWideSetEnabled(bool on);
+/* The setting, or the dev switch TERRA_WIDE. */
 bool TerraWideEnabled(void);
 
 /* Host: the size of the next picture. */

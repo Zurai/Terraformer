@@ -98,6 +98,7 @@ extern "C" {
 #include "terra_story.h"
 #include "terra_revive.h"
 #include "terra_enemy.h"
+#include "terra_file.h"
 #include "terra_gear.h"
 #include "terra_msg.h"
 #include "terra_quest.h"
@@ -194,9 +195,10 @@ const char *PadKeyOrDash(int which)
     return TerraPadKey(which)[0] ? TerraPadKey(which) : "-";
 }
 
+/* randomizer.ini, all of it. Every setting has to be here and in LoadSettings. */
 void SaveSettings()
 {
-    FILE *f = std::fopen(kIniPath, "w");
+    FILE *f = TerraFileBegin(kIniPath, "w");
     if (!f)
         return;
     std::fprintf(f, "# Terraformer overlay settings, written by the game.\n"
@@ -258,7 +260,11 @@ void SaveSettings()
         PadKeyOrDash(TERRA_PADKEY_MENU), PadKeyOrDash(TERRA_PADKEY_STATES), PadKeyOrDash(TERRA_PADKEY_BUG));
     TerraKeySettingsWrite(f);
     TrackerSettingsWrite(f);
-    std::fclose(f);
+    static bool failed;
+    const bool was = failed;
+    failed = !TerraFileCommit(f, kIniPath);
+    if (failed && !was)             /* once, not with every click */
+        snes_osd_push("randomizer.ini cannot be written, the settings are not saved", 6000);
 }
 
 uint32_t ColorOf(const char *text)
@@ -266,6 +272,8 @@ uint32_t ColorOf(const char *text)
     return (uint32_t)std::strtoul(text, nullptr, 16) & 0xFFFFFFu;
 }
 
+/* Reads what SaveSettings wrote. Keys it does not know are left out and gone with the next
+ * SaveSettings. Called before the ROM is there, see TerraRandoSettingSet. */
 void LoadSettings()
 {
     TerraRandoDefaults(&s_settings.rando);
@@ -608,6 +616,7 @@ void StartBugReport();
 
 /* ── Randomizer: settings ──────────────────────────────────────────────── */
 
+/* Where new games begin. True if it was changed. */
 bool StartCombo(TerraRandoSettings *r)
 {
     static const struct { const char *id, *label; } kRandom[] = {
@@ -715,6 +724,8 @@ void CodeLine(const char *code)
                            good ? "Seed copied" : "The clipboard is not free, try again");
 }
 
+/* The settings for new seeds. Each has to be looked for with Shown() first, so that the search
+ * finds it, and the page saves once at its end. */
 void NewGamePage()
 {
     TerraRandoSettings *r = &s_settings.rando;
@@ -1028,11 +1039,17 @@ const char kForeignSeed[] = "seed.txt";
 void AdoptSeedFile()
 {
     std::string text;
+    bool read = false;
     if (FILE *f = std::fopen(kForeignSeed, "rb")) {
         char buf[4096];
         for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;)
             text.append(buf, n);
+        read = !std::ferror(f) && !text.empty();
         std::fclose(f);
+    }
+    if (!read) {        /* an empty seed would make the running game a vanilla one */
+        snes_osd_push("seed.txt cannot be read", 5000);
+        return;
     }
     uint32_t id = 0x811C9DC5u; /* FNV-1a of the file */
     for (unsigned char c : text)
@@ -1041,11 +1058,13 @@ void AdoptSeedFile()
     char path[64];
     TerraSeedPathOf(id, path, sizeof path);
     SDL_CreateDirectory(TERRA_SEED_DIR);
-    FILE *f = std::fopen(path, "wb");
-    if (!f)
+    FILE *f = TerraFileBegin(path, "wb");
+    if (f)
+        std::fwrite(text.data(), 1, text.size(), f);
+    if (!f || !TerraFileCommit(f, path)) {
+        snes_osd_push("The seed cannot be copied into seeds/", 5000);
         return;
-    std::fwrite(text.data(), 1, text.size(), f);
-    std::fclose(f);
+    }
     TerraNewGameAdopt(id);
 }
 
@@ -1941,22 +1960,13 @@ void SavePage()
     if (Action("Save editor", "Items, gems and story flags, with a log of flag changes."))
         s_editor_open = true;
     if (Action("Read the seed file again", "After it was edited.", TerraSeedActive())) {
+        TerraRunFlush();
         TerraSeedReload();
-        TerraStoryInit();
-        TerraTowerInit();
-        TerraReviveInit();
-        TerraStarInit();
-        TerraBridgeInit();
-        TerraPackInit();
-        TerraKingInit();
-        TerraFlowerInit();
-        TerraGraveInit();
-        TerraShopInit();
-        TerraGearInit();
-        TerraSkipInit();
-        TerraQuestInit();
-        TerraTownInit();
-        snes_osd_push("Seed file read again", 2500);
+        TerraNewGameApplySeed();
+        if (TerraSeedBadLines())
+            snes_osd_push("The seed file has lines that cannot be read, see logs/", 6000);
+        else
+            snes_osd_push("Seed file read again", 2500);
     }
 }
 
@@ -2074,6 +2084,7 @@ void DrawTabs()
     ImGui::SetItemTooltip("^, Insert or Escape");
 }
 
+/* The open menu: tabs, search, pages. */
 void DrawMenu()
 {
     const ImGuiViewport *vp = ImGui::GetMainViewport();
@@ -2507,6 +2518,7 @@ void CodePoll()
     SetOpen(false);
 }
 
+/* "Enter Seed": a code is typed or pasted, and its settings are shown before it starts. */
 void DrawCodeWindow()
 {
     const ImGuiViewport *vp = ImGui::GetMainViewport();
@@ -2680,6 +2692,8 @@ static int ForTracker(const SDL_Event &e)
     return ours && e.type != SDL_EVENT_MOUSE_MOTION;
 }
 
+/* The order counts: first whoever waits for a key (a name, a hotkey), then the keys that open
+ * something, then the open menu. */
 extern "C" int TerraUiHandleEvent(const SDL_Event *event)
 {
     SDL_Event e = *event;
@@ -2826,25 +2840,14 @@ extern "C" void TerraUiMachineReady(void)
         for (uint32_t bank = 0; bank < 0x40; bank++)
             std::memcpy(&rom[bank << 16], RomPtr(0xC00000u | bank << 16), 0x10000);
         rando_ready = TerraRandoInit(rom.data(), rom.size(), TerraMapsName);
+        TerraUiLoadSettings();      /* if the window has not had them read already */
+        if (rando_ready)
+            TerraRandoCheckStart(&s_settings.rando);
     }
     TerraSeedLoad();
     TerraStateLoad();
     TerraWorldInit();
-    TerraStoryInit();
-    TerraTowerInit();
-    TerraReviveInit();
-    TerraStarInit();
-    TerraBridgeInit();
-    TerraPackInit();
-    TerraKingInit();
-    TerraFlowerInit();
-    TerraGraveInit();
-    TerraShopInit();
-    TerraGearInit();
-    TerraSkipInit();
-    TerraQuestInit();
-    TerraTownInit();
-    TerraRunInit();
+    TerraNewGameApplySeed();
     TerraSignSetLevels(s_settings.area_levels);
     /* Dev switch TERRA_DEV_LOGS=1: map and flag logs on from the start, for
      * runs without the overlay (the COP tracer has TERRA_COP_TRACE). */
@@ -2853,7 +2856,6 @@ extern "C" void TerraUiMachineReady(void)
         TerraMapsLogSetEnabled(true);
         TerraFlagLogSetEnabled(true);
     }
-    TerraUiLoadSettings();
     TerraPadStart();
     TerraLookSet(s_settings.ark_look, s_settings.ark_colors);
     TerraLookSpearSet(s_settings.spear, s_settings.spear_color);
@@ -2906,6 +2908,7 @@ extern "C" void TerraUiShutdown(void)
 {
     /* GL objects go with the host's context; settings are saved on change. */
     s_open = false;
+    TerraRunFlush();
     TerraDiscordStop();
     MapTrackerClose();
     TrackerWindowsClose();

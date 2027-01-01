@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dump every chest from the per-map chest lists in a Terranigma (EU) ROM.
 
-Layout (see the vault note "Terranigma Truhen und Inventar"):
+Layout:
   pointer table $99:D859, one word per map (index = map * 2), each word a
   pointer into bank $99 to that map's chest list; $E105 is the shared empty
   list. A list is a run of entries ended by $FF:

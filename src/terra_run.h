@@ -29,7 +29,11 @@ typedef struct TerraRunStats {
 
 /* Another seed was chosen: reads its numbers, patches the credits. */
 void TerraRunInit(void);
-/* Writes what is not in the file yet. */
+/* A save state was loaded or the game was rewound: Ark's life, experience and room are not
+ * compared with those of a frame ago, or the jump would count as a hit, a death or a room. */
+void TerraRunStateLoaded(void);
+/* Writes what is not in the file yet. Call it before the seed or its folder changes and
+ * before the program ends, or the last seconds are lost. */
 void TerraRunFlush(void);
 /* A new game begins. */
 void TerraRunReset(void);
@@ -38,6 +42,7 @@ void TerraRunPoll(void);
 /* Paints the last screen over the frame that was just drawn. */
 void TerraRunDraw(void);
 
+/* The numbers of the running game, never NULL. */
 const TerraRunStats *TerraRunGet(void);
 /* Places of the seed that gave their item, and all of them. */
 void TerraRunChecks(int *done, int *all);

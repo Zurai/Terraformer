@@ -8,6 +8,7 @@
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
 #include "snes/ppu.h"
+#include "terra_file.h"
 #include "terra_maps.h"
 #include "terra_revive.h"
 #include "terra_rock.h"
@@ -100,13 +101,13 @@ static void Load(void)
 static void Save(void)
 {
     char path[64];
-    FILE *f = Path(path, sizeof path) ? fopen(path, "w") : NULL;
+    FILE *f = Path(path, sizeof path) ? TerraFileBegin(path, "w") : NULL;
     s_changed = false;
     if (!f)
         return;
     for (int i = 0; i < FIELDS; i++)
         fprintf(f, "%s %lu\n", kField[i], (unsigned long)*Field(i));
-    fclose(f);
+    TerraFileCommit(f, path);
 }
 
 /* ---- numbers ------------------------------------------------------------- */
@@ -359,6 +360,11 @@ void TerraRunInit(void)
     PatchCredits(TerraSeedActive());
     Load();
     s_changed = false;
+    s_fresh = true;
+}
+
+void TerraRunStateLoaded(void)
+{
     s_fresh = true;
 }
 

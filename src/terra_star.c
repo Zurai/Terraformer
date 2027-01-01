@@ -343,17 +343,17 @@ static void Count(void)
     const int n = TerraStarCount(), b = Bombs();
     if (n == stars + 1 && !TerraFlag(FLAG_STARS)) {
         snprintf(msg, sizeof msg, "Starstones: %d of %d", n, s_stars);
-        TerraMsgHint(msg, 5000);
+        TerraMsgHint(msg);
     }
     if (b == bombs + 1 && TerraSeedBombs() == 2) {
         snprintf(msg, sizeof msg, "Time Bombs: %d of %d", b, BOMBS);
-        TerraMsgHint(msg, 5000);
+        TerraMsgHint(msg);
     }
     stars = n;
     bombs = b;
     if (TerraSeedSkipDryvale() && n >= s_stars && !TerraFlag(FLAG_STARS)) {
         TerraSetFlag(FLAG_STARS, true);
-        TerraMsgHint("The stars know you: the last switch in the Labtower works now", 8000);
+        TerraMsgHint("The stars know you: the last switch in the Labtower works now");
     }
 }
 
@@ -373,7 +373,7 @@ void TerraStarPoll(void)
         const int n = HeldUp();
         if (prev != map || (n != last_n && n < s_stars)) {
             snprintf(msg, sizeof msg, "Equip a Starstone, hold it up (X) at a skull: %d of %d", n, s_stars);
-            TerraMsgHint(msg, 5000);
+            TerraMsgHint(msg);
         }
         last_n = n;
         if (n >= s_stars && n < STARS)
@@ -383,20 +383,20 @@ void TerraStarPoll(void)
     if (map == MAP_SWITCH && prev != map && !open) {
         snprintf(msg, sizeof msg, "The switch needs %d Starstones%s", s_stars,
                  TerraSeedSkipDryvale() ? "" : ", held up in Dryvale");
-        TerraMsgHint(msg, 5000);
+        TerraMsgHint(msg);
     } else if (map == MAP_SWITCH && prev != map && !TerraStarMayBoard()) {
         snprintf(msg, sizeof msg, "The switch needs %d Time Bombs, you have %d", BOMBS, Bombs());
-        TerraMsgHint(msg, 5000);
+        TerraMsgHint(msg);
     }
     if (map == MAP_DARK_GAIA && prev != map) {
         TerraSetFlag(FLAG_BOX_SHUT, false);
         TerraStoryPlaceAt(MAP_DARK_GAIA, 0x02, 120, 960);
-        TerraMsgHint("Dark Gaia waits: save now if you like, then walk up to him", 8000);
+        TerraMsgHint("Dark Gaia waits: save now if you like, then walk up to him");
     }
     /* From a save of an older version, or by a warp: the long way round. */
     if (map == MAP_CRYSTA && prev != map && TerraFlag(FLAG_BERUGA)) {
         TerraSetFlag(FLAG_BOX_SHUT, false);
         TerraStoryPlaceCrysta();    /* else a save would go on in the airship */
-        TerraMsgHint("The finale begins: go to the Elder's house", 6000);
+        TerraMsgHint("The finale begins: go to the Elder's house");
     }
 }

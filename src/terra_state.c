@@ -2,6 +2,7 @@
  * Terranigma — game state for the overlay's Save Editor (see terra_state.h).
  */
 
+#include "terra_file.h"
 #include "terra_pack.h"
 #include "terra_state.h"
 
@@ -152,10 +153,12 @@ int TerraInvMaxCount(int item)
 
 void TerraInvSlots(int item, int *used, int *total)
 {
+    *used = *total = 0;
+    if (item <= 0 || item >= TERRA_ITEM_COUNT)
+        return;
     int start, end;
     SlotRange(item, &start, &end);
     *total = (end - start) / 2;
-    *used = 0;
     for (int o = start; o < end; o += 2)
         *used += Slot(o)[0] != 0;
 }
@@ -257,8 +260,11 @@ void TerraSetFlag(int flag, bool on)
     uint8 *b = &g_ram[FLAG_BASE + (unsigned)(flag >> 3)];
     if (on) *b |= (uint8)(1 << (flag & 7));
     else *b &= (uint8)~(1 << (flag & 7));
-    /* the editor's own changes are not "found" changes */
-    s_flag_shadow[flag >> 3] = *b;
+    /* Our own changes are not "found" changes. Only this bit: the game may have changed
+     * another one of the byte since the last poll. */
+    const uint8 bit = (uint8)(1 << (flag & 7));
+    uint8 *shadow = &s_flag_shadow[flag >> 3];
+    *shadow = (uint8)((*shadow & ~bit) | (*b & bit));
 }
 
 typedef struct { char group[32], name[64]; } FlagName;
@@ -298,7 +304,7 @@ static void LoadFlagNames(void)
 
 static void SaveFlagNames(void)
 {
-    FILE *f = fopen(kFlagsPath, "w");
+    FILE *f = TerraFileBegin(kFlagsPath, "w");
     if (!f)
         return;
     fprintf(f, "# Terranigma story flags: <flag hex><TAB><group><TAB><name>. Edited in\n"
@@ -306,7 +312,7 @@ static void SaveFlagNames(void)
     for (int i = 0; i < TERRA_FLAG_COUNT; i++)
         if (s_flag_names[i].name[0])
             fprintf(f, "%03X\t%s\t%s\n", i, s_flag_names[i].group, s_flag_names[i].name);
-    fclose(f);
+    TerraFileCommit(f, kFlagsPath);
 }
 
 const char *TerraFlagName(int flag)

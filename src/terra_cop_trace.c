@@ -2,8 +2,8 @@
  * Terranigma — COP script tracer (reverse-engineering aid).
  *
  * Quintet's engine drives actors and events with `COP #nn` followed by
- * inline arguments. The COP vector lands at $80:8378 (see
- * vault note "Terranigma COP-Skriptsystem"). A mod_hook on that first
+ * inline arguments. The COP vector lands at $80:8378 (the
+ * commands: tools/re/cop_table.py). A mod_hook on that first
  * instruction (recomp/bank80.cfg) sees every script command before the
  * dispatcher runs, with the interrupt frame still on the stack:
  *

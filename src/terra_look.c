@@ -202,6 +202,8 @@ static bool IsSpear(const uint8 *p)
     return ours && full;
 }
 
+/* The spear's colors: in the ROM image for the next time the game loads them, and in the
+ * palette that is loaded now if the spear's are in it. */
 static void SpearPoll(void)
 {
     static int ready;           /* -1: another ROM */

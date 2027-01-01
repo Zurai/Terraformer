@@ -28,13 +28,17 @@ bool TerraPackMakeRoomForGift(uint16_t item);
 bool TerraPackKeep(uint16_t item);
 /* The potion that was set aside and of which nothing has been said, else NULL; and it has. */
 const char *TerraPackAside(void);
+/* The player knows of the potion that TerraPackAside gave. */
 void TerraPackTold(void);
 /* The potion that would go for this item, else NULL. */
 const char *TerraPackWould(uint16_t item);
 /* Behind "... obtained <item>!" of a gift (COP 1C) stands the text that closes the window, for
  * all of them $88:DEE1. Ours can say more. Seen from the COP 60 on that the gift is given with. */
 #define TERRA_PACK_TAIL 0x98E420u
+/* Patches the ends of the gifts' texts. After the seed is (re)loaded. */
 void TerraPackInit(void);
+/* A gift with the COP 60 at site is being given: its end says which potion was set aside, if
+ * one was. */
 void TerraPackGift(uint32_t site);
 /* Once per frame. */
 void TerraPackPoll(void);

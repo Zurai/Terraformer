@@ -8,6 +8,7 @@
 #include "mod_hook.h"
 #include "snes_osd.h"
 #include "terra_maps.h"
+#include "terra_maptracker.h"
 #include "terra_seed.h"
 #include "terra_select.h"
 #include "terra_shop.h"
@@ -77,13 +78,16 @@ static void WriteNumber(uint32 id)
 static void Announce(void)
 {
     char msg[160];
-    if (TerraSeedActive())
+    if (TerraSeedActive() && TerraSeedBadLines())
+        snprintf(msg, sizeof msg, "%s is damaged: %d lines cannot be read!", TerraSeedPath(), TerraSeedBadLines());
+    else if (TerraSeedActive())
         snprintf(msg, sizeof msg, "Randomizer, seed %s", TerraSeedName());
     else if (TerraSeedId())
         snprintf(msg, sizeof msg, "%s is missing: this game is not randomized!", TerraSeedPath());
     else
         snprintf(msg, sizeof msg, "Normal game");
-    snes_osd_push(msg, TerraSeedActive() || !TerraSeedId() ? 4000 : 12000);
+    const bool fine = TerraSeedActive() ? !TerraSeedBadLines() : !TerraSeedId();
+    snes_osd_push(msg, fine ? 4000 : 12000);
 }
 
 /* The buttons pressed since the last call, as the save screen's own $87:8D2F
@@ -96,14 +100,9 @@ static uint16 TakePresses(void)
     return (uint16)(low | high << 8);
 }
 
-void TerraNewGamePoll(void)
+void TerraNewGameApplySeed(void)
 {
-    uint32 id;
-    if (s_state != IDLE && TerraMapsCurrent() != MAP_SAVE_SCREEN)
-        s_state = IDLE;     /* a save state took the player elsewhere */
-    if (TerraSeedFixed() || !ReadNumber(&id) || id == TerraSeedId())
-        return;
-    TerraSeedSelect(id);
+    MapTrackerRomChanges();     /* its thread reads the ROM */
     TerraStoryInit();
     TerraTowerInit();
     TerraReviveInit();
@@ -119,6 +118,18 @@ void TerraNewGamePoll(void)
     TerraQuestInit();
     TerraTownInit();
     TerraRunInit();
+}
+
+void TerraNewGamePoll(void)
+{
+    uint32 id;
+    if (s_state != IDLE && TerraMapsCurrent() != MAP_SAVE_SCREEN)
+        s_state = IDLE;     /* a save state took the player elsewhere */
+    if (TerraSeedFixed() || !ReadNumber(&id) || id == TerraSeedId())
+        return;
+    TerraRunFlush();        /* still into the file of the seed before */
+    TerraSeedSelect(id);
+    TerraNewGameApplySeed();
     if (id)
         Announce();
 }

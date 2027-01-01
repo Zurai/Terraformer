@@ -100,7 +100,7 @@ def main():
         seen[area, name] = at
     for at, name in new.items():
         i = rows[at][0]
-        lines[i] = ROW.sub(lambda m: m[1] + quoted(name) + m[6], lines[i])
+        lines[i] = ROW.sub(lambda m, name=name: m[1] + quoted(name) + m[6], lines[i])
     if write and new:
         SOURCE.write_bytes(end.join(lines).encode("utf-8"))
     print(f"{len(new)} rows {'changed' if write else 'to change'}, {skipped} skipped"

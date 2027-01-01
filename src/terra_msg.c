@@ -6,16 +6,14 @@
 
 int g_terra_messages = TERRA_MSG_ITEMS;
 
-void TerraMsgItem(const char *text, int ms)
+void TerraMsgItem(const char *text)
 {
-    (void)ms;
     if (g_terra_messages >= TERRA_MSG_ITEMS)
         TerraBoxSay(text);
 }
 
-void TerraMsgHint(const char *text, int ms)
+void TerraMsgHint(const char *text)
 {
-    (void)ms;
     if (g_terra_messages >= TERRA_MSG_ALL)
         TerraBoxSay(text);
 }

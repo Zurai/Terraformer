@@ -378,7 +378,7 @@ static void PortalPoll(int map)
     if (got < 0 || !s_portal_patched)
         return;
     if (!got && map == MAP_CAVE && prev != MAP_CAVE)
-        TerraMsgHint("Closed: find the portal first", 5000);
+        TerraMsgHint("Closed: find the portal first");
     const bool open = got == 1 && PortalLandPresent();
     if (TerraFlag(PORTAL_FLAG) != open)
         TerraSetFlag(PORTAL_FLAG, open);
@@ -443,7 +443,7 @@ void TerraOurItemFromChest(uint16_t item)
 {
     /* Its name was in the chest's own text. */
     if ((item & 0xFFF8u) != TERRA_ITEM_CONTINENT && item != TERRA_ITEM_MAGIROCK)
-        TerraMsgHint(TerraOurItemMessage(item), 5000);
+        TerraMsgHint(TerraOurItemMessage(item));
     OurItemCollected(item);
 }
 
@@ -640,7 +640,7 @@ void TerraGiveItem(const char *from, uint16_t item)
         snprintf(msg, sizeof msg, "%s: unknown item $%04X", from, item);
     }
     if (!s_silent && !kept)
-        TerraMsgItem(msg, 5000);
+        TerraMsgItem(msg);
     FILE *log = TerraItemLog();
     if (log) {
         fprintf(log, "place %s item=%04X (%s)\n", from, item, msg);

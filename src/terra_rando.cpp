@@ -59,6 +59,7 @@
  */
 
 #include "terra_rando.h"
+#include "terra_file.h"
 #include "terra_places.h"
 #include "terra_scale.h"
 
@@ -1339,6 +1340,9 @@ int RegionAt(int tx, int ty)
     return 0;
 }
 
+/* Fills s_starts from the exits of the two world maps: for every entrance one start inside and
+ * one outside, where Ark can also leave again in a new game. tools/rando/starts.py is the same on
+ * its own. */
 void FindStarts()
 {
     std::map<int, Exit> way_out;
@@ -1461,6 +1465,15 @@ const Start *StartById(const std::string &id)
     return nullptr;
 }
 
+/* An id as FindStarts makes them: a map, with "o" before it the place outside. For settings
+ * that are read before the ROM is: there is nothing to look it up in yet. */
+bool LooksLikeStart(const std::string &id)
+{
+    const size_t digits = id.rfind('o', 0) == 0 ? 1 : 0;
+    return id.size() > digits && id.size() <= digits + 4 &&
+           std::all_of(id.begin() + (std::ptrdiff_t)digits, id.end(), [](unsigned char c) { return std::isdigit(c); });
+}
+
 std::string SettingsText(const TerraRandoSettings &s)
 {
     std::string out;
@@ -1518,6 +1531,9 @@ bool HasCoast(const Start &s, bool jetty, bool revivals, bool quest = false)
     return Reach(Outside(s), up, true, revivals, revivals, quest, revivals, revivals, jetty)[kCaveDoor] != 0;
 }
 
+/* What is settled before anything is shuffled: where the game begins, what Ark has, which
+ * continents are up. key: seed and settings (SeedKey), all chance comes from it. good: whether a
+ * start drawn by chance has enough to do. */
 Setup MakeSetup(const TerraRandoSettings &settings, const std::string &key,
                 const std::function<bool(const Start &)> &good)
 {
@@ -2462,6 +2478,8 @@ bool Fill(std::vector<Place> *places, Setup *setup, Map *map, const std::string 
 
 /* ---- output -------------------------------------------------------------- */
 
+/* The seed file. Every line has to be one that ReadSeedFile (terra_seed.c) understands; the
+ * format is in terra_seed.h. */
 std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &slots,
                      const Setup &su, const std::string &seed)
 {
@@ -2547,6 +2565,7 @@ std::string SeedText(const std::vector<Place> &places, const std::vector<Slot> &
     return out;
 }
 
+/* The spoiler log, for people only. */
 std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const std::string &seed)
 {
     std::string out = "Terraformer - spoiler log, seed " + seed + "\n\nSettings\n";
@@ -2639,11 +2658,11 @@ std::string SpoilerText(const std::vector<Place> &places, const Setup &su, const
 
 bool SaveText(const char *path, const std::string &text)
 {
-    FILE *f = std::fopen(path, "wb");
+    FILE *f = TerraFileBegin(path, "wb");
     if (!f)
         return false;
-    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    return std::fclose(f) == 0 && ok;
+    std::fwrite(text.data(), 1, text.size(), f);    /* TerraFileCommit sees if it failed */
+    return TerraFileCommit(f, path);
 }
 
 std::set<int> s_found;
@@ -2842,6 +2861,16 @@ extern "C" void TerraRandoDefaults(TerraRandoSettings *s)
     s->scale_enemies = TERRA_SCALE_DOWN;
 }
 
+extern "C" void TerraRandoCheckStart(TerraRandoSettings *s)
+{
+    const std::string v = s->start;
+    if (v == "off" || v == "underworld" || v == "all" || StartById(v))
+        return;
+    TerraRandoSettings standard;
+    TerraRandoDefaults(&standard);
+    std::snprintf(s->start, sizeof s->start, "%s", standard.start);
+}
+
 /* The wares of a shop go together. */
 static void Exclude(TerraRandoSettings *s, int place)
 {
@@ -2906,7 +2935,7 @@ extern "C" bool TerraRandoSettingSet(TerraRandoSettings *s, const char *name, co
         return true;
     }
     if (i == SET_START) {
-        if (v != "off" && v != "underworld" && v != "all" && !StartById(v))
+        if (v != "off" && v != "underworld" && v != "all" && (s_starts.empty() ? !LooksLikeStart(v) : !StartById(v)))
             return false;
         std::snprintf(s->start, sizeof s->start, "%s", value);
         return true;
@@ -3286,6 +3315,9 @@ static int SpotOf(const Place &p)
     return DoorSpot(false, door);
 }
 
+/* The places and the shops are those of every possible seed and made once. Each call translates
+ * what Ark has into the bits of Need, asks Travel where he gets on the overworld (kept while
+ * nothing of that has changed) and then asks every place. */
 extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, int max, bool *labtower)
 {
     *labtower = false;
@@ -3503,6 +3535,7 @@ extern "C" int TerraRandoChecks(const TerraRandoNow *now, TerraRandoCheck *out, 
  * -1, or where their script waits for Ark (COP 0C 7F and a box of tiles). */
 struct Actor { int script, map, x, y; };
 
+/* Reads the lists of objects of all maps, the format is in tools/re/script.py. */
 static std::vector<Actor> Actors()
 {
     std::vector<Actor> out;
@@ -3657,6 +3690,9 @@ extern "C" uint32_t TerraRandoSeedId(const TerraRandoSettings *settings, const c
     return id ? id : 1;
 }
 
+/* Settings and name -> key -> start (MakeSetup) -> places filled (Fill), again with another
+ * order if it did not work out -> prices, levels -> the two files. Every step draws from a random
+ * row of its own, named after what it is for, so a change in one does not move the others. */
 extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const char *seed,
                                    const char *seed_path, const char *spoiler_path, char *error,
                                    size_t error_size)
@@ -3732,9 +3768,13 @@ extern "C" bool TerraRandoGenerate(const TerraRandoSettings *settings, const cha
     Cheapen(&places, s);
     if (s.scale_enemies == TERRA_SCALE_SEED)
         SetLevels(&su, key, s.shuffle_revivals && Winnable(places, su, &map));
-    if ((seed_path && !SaveText(seed_path, SeedText(places, slots, su, seed))) ||
-        (spoiler_path && !SaveText(spoiler_path, SpoilerText(places, su, seed)))) {
-        std::snprintf(error, error_size, "cannot write %s", seed_path);
+    const char *failed = nullptr;
+    if (seed_path && !SaveText(seed_path, SeedText(places, slots, su, seed)))
+        failed = seed_path;
+    else if (spoiler_path && !SaveText(spoiler_path, SpoilerText(places, su, seed)))
+        failed = spoiler_path;
+    if (failed) {
+        std::snprintf(error, error_size, "cannot write %s", failed);
         return false;
     }
     return true;

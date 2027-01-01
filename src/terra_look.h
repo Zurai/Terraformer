@@ -40,6 +40,7 @@ void TerraLookPoll(void);
 /* A picture of Ark as he looks now, from the front, the sides and the back;
  * 0xAABBGGRR, 0 where he is not. false: there is none. */
 enum { TERRA_ARK_VIEWS = 4, TERRA_ARK_W = 18, TERRA_ARK_H = 35 };
+/* view: 0 to TERRA_ARK_VIEWS - 1. */
 bool TerraLookPicture(int view, uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W]);
 
 /* His attacks to the right, with his spear as it looks now: a thrust, many of them, out of a
@@ -47,6 +48,7 @@ bool TerraLookPicture(int view, uint32_t pixels[TERRA_ARK_H][TERRA_ARK_W]);
 enum { TERRA_MOVES = 5, TERRA_MOVE_W = 96, TERRA_MOVE_H = 76 };
 /* How long one takes, in frames of the game (50 a second). */
 int TerraLookMoveTicks(int move);
+/* move: 0 to TERRA_MOVES - 1, tick: frames since it began. Pixels as in TerraLookPicture. */
 bool TerraLookMove(int move, int tick, uint32_t pixels[TERRA_MOVE_H][TERRA_MOVE_W]);
 
 #ifdef __cplusplus

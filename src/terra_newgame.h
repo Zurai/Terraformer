@@ -33,10 +33,17 @@ extern "C" {
  * question by itself (automation; see terra_ui.cpp).
  */
 
+/* Arms the hooks below. Once, at the start. */
 void TerraNewGameInstall(void);
+
+/* Patches the ROM for the seed that is loaded now, or back to the vanilla game: calls the
+ * ...Init() of every module that does so. The one list of them, and their order counts
+ * (docs/architecture.md). After TerraSeedLoad, TerraSeedSelect and TerraSeedReload. */
+void TerraNewGameApplySeed(void);
 
 /* Once per frame: follows the number. */
 void TerraNewGamePoll(void);
+/* A save state was loaded, perhaps of a game with another seed. */
 void TerraNewGameStateLoaded(void);
 
 /* Draws the picture while "Select Game" is up, else returns false. */
@@ -51,7 +58,9 @@ void TerraNewGameAdopt(uint32 seed_id);
 
 /* mod_hooks in bank $87, see recomp/bankc7.cfg. */
 uint32 TerraNewGameIdle(CpuState *cpu, uint32 pc24);
+/* At $87:822F: a new game was chosen. Shows "Select Game" first. */
 uint32 TerraNewGameAsk(CpuState *cpu, uint32 pc24);
+/* At $87:8232: RAM is cleared or a save is loaded. Writes the number of the seed. */
 uint32 TerraNewGameReady(CpuState *cpu, uint32 pc24);
 
 #ifdef __cplusplus

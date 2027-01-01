@@ -2,7 +2,7 @@
 # Regenerate Terranigma using its verified project recipe.
 # recomp/generate.toml selects rom_identity.txt and any title hooks.
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 ENGINE=${SNESRECOMP_ROOT:-$ROOT/snesrecomp}
 [ -f "$ENGINE/tools/regen_project.sh" ] || {
   echo "snesrecomp is not initialized; run git submodule update --init --recursive" >&2

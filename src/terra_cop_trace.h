@@ -13,6 +13,7 @@ void TerraCopTraceInstall(void);
 
 /* Menu switch: start a fresh cop_trace.log ("new" mode) or stop tracing. */
 void TerraCopTraceSetEnabled(bool on);
+/* A log is being written. */
 bool TerraCopTraceEnabled(void);
 
 #endif

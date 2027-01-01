@@ -155,6 +155,8 @@ void Upload(GLuint *id, int w, int h, const uint32_t *px, GLint format = GL_RGBA
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+/* The picture of a world from its tiles, made again only if a tile or a continent has changed.
+ * What is under water is drawn pale. */
 void MakeTexture(int which)
 {
     const World &world = kWorld[which];
@@ -276,6 +278,7 @@ struct {
     int map;                        /* the first one of it, 0: none */
     int here;                       /* where Ark is, if no door leads there */
     bool ready;
+    bool stale;                     /* the ROM was patched anew since then */
     std::future<TerraAreaPicture> job;
     TerraAreaPicture picture;
     std::vector<GLuint> ids;        /* one a room, 0: not on the card yet */
@@ -292,13 +295,13 @@ void DropRoom()
             drop(1, &id);
     s_room.ids.clear();
     s_room.picture = {};
-    s_room.ready = false;
+    s_room.ready = s_room.stale = false;
     s_room.map = 0;
 }
 
 void MakeRoom(int map, bool alone)
 {
-    if (s_room.map != map || s_room.here != s_here_too || (s_room.ready && TerraAreaGrown(s_room.picture))) {
+    if (s_room.stale || s_room.map != map || s_room.here != s_here_too || (s_room.ready && TerraAreaGrown(s_room.picture))) {
         DropRoom();
         s_room.map = map;
         s_room.here = s_here_too;
@@ -908,6 +911,9 @@ void Bar(bool playing)
     }
 }
 
+/* The map itself, or the area the player went into: mouse (drag, wheel, double click), picture,
+ * boxes, Ark. The wheel keeps what is under the mouse where it is; turned far enough it goes into
+ * an area or out of it. */
 void Canvas()
 {
     const bool inside = s_area >= 0;
@@ -1221,8 +1227,15 @@ static TerraWindow s_map = {"Terraformer - Map tracker", "map", g_tracker.map_wi
 static void Forget(void)
 {
     for (Texture &texture : s_texture)
-        texture.id = 0;
+        texture.id = texture.around = 0;
     Switch(-1, 0);
+}
+
+extern "C" void MapTrackerRomChanges(void)
+{
+    if (s_room.job.valid())
+        s_room.job.wait();
+    s_room.stale = true;            /* MakeRoom drops it, where the window's GL context is current */
 }
 
 void MapTrackerClose(void)

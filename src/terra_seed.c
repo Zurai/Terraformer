@@ -12,6 +12,7 @@
 
 #define TERRA_CHEST_FLAGS 0x1000u   /* chest flags are 12-bit */
 #define TERRA_MAX_GIFTS   512
+#define ITEM_MOST         0xFFFFu   /* items are 16-bit */
 
 static uint16 s_chest_item[TERRA_CHEST_FLAGS];
 static uint8 s_chest_has[TERRA_CHEST_FLAGS];
@@ -61,6 +62,7 @@ static char s_text[TERRA_MAX_TEXTS][1000];
 static int s_text_count;
 
 static bool s_loaded;
+static int s_bad_lines;
 static bool s_fixed;             /* TERRA_SEED: one file for every game */
 static bool s_active;            /* a seed file is loaded */
 static uint32 s_id;              /* TerraSeedSelect */
@@ -77,6 +79,13 @@ static bool Keyword(char **p, const char *kw)
         return false;
     *p += n;
     return true;
+}
+
+/* A line that cannot be read is left out, and the player gets to know (TerraSeedBadLines). */
+static void BadLine(int lineno, const char *what)
+{
+    s_bad_lines++;
+    fprintf(stderr, "terra: %s:%d: %s\n", s_path, lineno, what);
 }
 
 static void ReadSeedFile(void)
@@ -106,6 +115,7 @@ static void ReadSeedFile(void)
     s_text_count = 0;
     memset(s_excluded, 0, sizeof s_excluded);
     s_name[0] = s_code[0] = 0;
+    s_bad_lines = 0;
 
     const char *path = s_path;
     s_active = false;
@@ -135,7 +145,7 @@ static void ReadSeedFile(void)
             char *rest;
             a = (unsigned)strtoul(p, &rest, 16);
             if (rest == p || a < 0x800000u || a > 0xFFFFFFu || s_text_count >= TERRA_MAX_TEXTS) {
-                fprintf(stderr, "terra: %s:%d: bad text line\n", path, lineno);
+                BadLine(lineno, "bad text line");
                 continue;
             }
             while (*rest == ' ' || *rest == '\t')
@@ -149,8 +159,8 @@ static void ReadSeedFile(void)
         if (hash)
             *hash = 0;
         if (Keyword(&p, "chest")) {
-            if (sscanf(p, "%x %x", &a, &b) != 2 || a >= TERRA_CHEST_FLAGS) {
-                fprintf(stderr, "terra: %s:%d: bad chest line\n", path, lineno);
+            if (sscanf(p, "%x %x", &a, &b) != 2 || a >= TERRA_CHEST_FLAGS || b > ITEM_MOST) {
+                BadLine(lineno, "bad chest line");
                 continue;
             }
             if (!s_chest_has[a])
@@ -158,23 +168,23 @@ static void ReadSeedFile(void)
             s_chest_has[a] = 1;
             s_chest_item[a] = (uint16)b;
         } else if (Keyword(&p, "gift")) {
-            if (sscanf(p, "%x %x", &a, &b) != 2 || s_gift_count >= TERRA_MAX_GIFTS) {
-                fprintf(stderr, "terra: %s:%d: bad gift line\n", path, lineno);
+            if (sscanf(p, "%x %x", &a, &b) != 2 || s_gift_count >= TERRA_MAX_GIFTS || b > ITEM_MOST) {
+                BadLine(lineno, "bad gift line");
                 continue;
             }
             s_gift_site[s_gift_count] = a | 0xC00000u;
             s_gift_item[s_gift_count] = (uint16)b;
             s_gift_count++;
         } else if (Keyword(&p, "tower")) {
-            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > TERRA_TOWERS) {
-                fprintf(stderr, "terra: %s:%d: bad tower line\n", path, lineno);
+            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > TERRA_TOWERS || b > ITEM_MOST) {
+                BadLine(lineno, "bad tower line");
                 continue;
             }
             s_tower_has[a] = 1;
             s_tower_item[a] = (uint16)b;
         } else if (Keyword(&p, "event")) {
-            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > TERRA_EVENTS) {
-                fprintf(stderr, "terra: %s:%d: bad event line\n", path, lineno);
+            if (sscanf(p, "%x %x", &a, &b) != 2 || a < 1 || a > TERRA_EVENTS || b > ITEM_MOST) {
+                BadLine(lineno, "bad event line");
                 continue;
             }
             s_event_has[a] = 1;
@@ -184,7 +194,7 @@ static void ReadSeedFile(void)
             const TerraPlaceName *place =
                 sscanf(p, " %c %x", &kind, &a) == 2 ? TerraPlaceNameOf(kind, (int)a) : NULL;
             if (!place) {
-                fprintf(stderr, "terra: %s:%d: bad exclude line\n", path, lineno);
+                BadLine(lineno, "bad exclude line");
                 continue;
             }
             const int head = TerraPlaceHead((int)(place - kPlaceName));
@@ -192,7 +202,7 @@ static void ReadSeedFile(void)
                 s_excluded[i] = true;
         } else if (Keyword(&p, "gate")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || b < 1 || b > 5 || s_gate_count >= TERRA_MAX_GATES) {
-                fprintf(stderr, "terra: %s:%d: bad gate line\n", path, lineno);
+                BadLine(lineno, "bad gate line");
                 continue;
             }
             if (a == 83)        /* Safarium in older seeds: its shops are there without the animals */
@@ -207,18 +217,18 @@ static void ReadSeedFile(void)
             else if (strcmp(what, "full") == 0)
                 s_towns = TERRA_TOWNS_FULL;
             else
-                fprintf(stderr, "terra: %s:%d: unknown town line\n", path, lineno);
+                BadLine(lineno, "unknown town line");
         } else if (Keyword(&p, "world")) {
             s_world = atoi(p);
         } else if (Keyword(&p, "stars")) {
             if (sscanf(p, "%x", &a) != 1 || a < 1 || a > 5) {
-                fprintf(stderr, "terra: %s:%d: bad stars line\n", path, lineno);
+                BadLine(lineno, "bad stars line");
                 continue;
             }
             s_stars = (int)a;
         } else if (Keyword(&p, "bombs")) {
             if (sscanf(p, "%x", &a) != 1 || a < 1 || a > 2) {
-                fprintf(stderr, "terra: %s:%d: bad bombs line\n", path, lineno);
+                BadLine(lineno, "bad bombs line");
                 continue;
             }
             s_bombs = (int)a;
@@ -238,12 +248,12 @@ static void ReadSeedFile(void)
             else if (strcmp(what, "airfields") == 0)
                 s_airfields_wait = true;
             else
-                fprintf(stderr, "terra: %s:%d: unknown skip\n", path, lineno);
+                BadLine(lineno, "unknown skip");
         } else if (Keyword(&p, "start")) {
             unsigned v[8];
             if (sscanf(p, "%x %x %x %x %x %x %x %x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5],
                        &v[6], &v[7]) != 8 || v[0] < 2 || v[0] > 0x7FFF || v[5] < 2 || v[5] > 3) {
-                fprintf(stderr, "terra: %s:%d: bad start line\n", path, lineno);
+                BadLine(lineno, "bad start line");
                 continue;
             }
             s_start = (TerraStart){(int)v[0], (int)v[1], (int)v[2], (int)v[3], (int)v[4],
@@ -251,21 +261,21 @@ static void ReadSeedFile(void)
             s_has_start = true;
         } else if (Keyword(&p, "scale")) {
             if (sscanf(p, "%x", &a) != 1 || a > 3) {
-                fprintf(stderr, "terra: %s:%d: bad scale line\n", path, lineno);
+                BadLine(lineno, "bad scale line");
                 continue;
             }
             s_scale = (int)a;
         } else if (Keyword(&p, "level")) {
             unsigned from, to;
             if (sscanf(p, "%x %x %x", &a, &from, &to) != 3 || a >= TERRA_LEVEL_AREAS || !from || from > to || to > 50) {
-                fprintf(stderr, "terra: %s:%d: bad level line\n", path, lineno);
+                BadLine(lineno, "bad level line");
                 continue;
             }
             s_level[a].from = (int)from;
             s_level[a].to = (int)to;
         } else if (Keyword(&p, "have")) {
-            if (sscanf(p, "%x", &a) != 1 || s_have_count >= TERRA_MAX_HAVE) {
-                fprintf(stderr, "terra: %s:%d: bad have line\n", path, lineno);
+            if (sscanf(p, "%x", &a) != 1 || a > ITEM_MOST || s_have_count >= TERRA_MAX_HAVE) {
+                BadLine(lineno, "bad have line");
                 continue;
             }
             s_have[s_have_count++] = (uint16)a;
@@ -275,8 +285,8 @@ static void ReadSeedFile(void)
             s_rocks_break = !strcmp(what, "all") ? TERRA_ROCKS_ALL
                           : !strcmp(what, "strong") ? TERRA_ROCKS_STRONG : TERRA_ROCKS_VANILLA;
         } else if (Keyword(&p, "rock")) {
-            if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF) {
-                fprintf(stderr, "terra: %s:%d: bad rock line\n", path, lineno);
+            if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF || b > ITEM_MOST) {
+                BadLine(lineno, "bad rock line");
                 continue;
             }
             s_rock_has[a] = 1;
@@ -285,15 +295,15 @@ static void ReadSeedFile(void)
             unsigned price, limit;
             if (sscanf(p, "%x %x %x %x", &a, &b, &price, &limit) != 4 || price > 0x9999 ||
                 limit > 0xFF || s_ware_count >= TERRA_MAX_WARES) {
-                fprintf(stderr, "terra: %s:%d: bad ware line\n", path, lineno);
+                BadLine(lineno, "bad ware line");
                 continue;
             }
             s_ware[s_ware_count++] = (TerraWare){a, (int)b, (int)price, (int)limit};
         } else if (Keyword(&p, "shop")) {
             unsigned price, rocks;
-            if (sscanf(p, "%x %x %x %x", &a, &b, &price, &rocks) != 4 || !a || a >= TERRA_MAX_SHOPS ||
+            if (sscanf(p, "%x %x %x %x", &a, &b, &price, &rocks) != 4 || !a || a >= TERRA_MAX_SHOPS || b > ITEM_MOST ||
                 price > 0x9999 || rocks > 9) {
-                fprintf(stderr, "terra: %s:%d: bad shop line\n", path, lineno);
+                BadLine(lineno, "bad shop line");
                 continue;
             }
             s_shop_count += !s_shop_has[a];
@@ -301,7 +311,7 @@ static void ReadSeedFile(void)
             s_shop[a] = (TerraShopPlace){(uint16)b, (int)price, (int)rocks};
         } else if (Keyword(&p, "gone")) {
             if (sscanf(p, "%x", &a) != 1 || !a || a >= TERRA_MAX_SHOPS) {
-                fprintf(stderr, "terra: %s:%d: bad gone line\n", path, lineno);
+                BadLine(lineno, "bad gone line");
                 continue;
             }
             s_gone[a] = 1;
@@ -311,7 +321,7 @@ static void ReadSeedFile(void)
             s_rings_free = strcmp(what, "free") == 0;
         } else if (Keyword(&p, "portal")) {
             if (sscanf(p, "%x %x", &a, &b) != 2 || a > 0xFF || b > 0xFE) {
-                fprintf(stderr, "terra: %s:%d: bad portal line\n", path, lineno);
+                BadLine(lineno, "bad portal line");
                 continue;
             }
             s_portal_x = (int)a;
@@ -321,7 +331,7 @@ static void ReadSeedFile(void)
             unsigned north;
             if (sscanf(p, "%x %x %x", &a, &b, &north) != 3 || a > 0xFF || b < 1 || b > 0xFE ||
                 north > 1 || s_dock_count >= TERRA_MAX_DOCKS) {
-                fprintf(stderr, "terra: %s:%d: bad dock line\n", path, lineno);
+                BadLine(lineno, "bad dock line");
                 continue;
             }
             s_dock[s_dock_count++] = (TerraDock){(int)a, (int)b, north != 0};
@@ -386,6 +396,11 @@ bool TerraSeedSelect(uint32 id)
 uint32 TerraSeedId(void)
 {
     return s_id;
+}
+
+int TerraSeedBadLines(void)
+{
+    return s_bad_lines;
 }
 
 bool TerraSeedActive(void)

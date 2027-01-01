@@ -18,7 +18,9 @@
 extern "C" {
 #endif
 
+/* Arms the hook in the pause. Once, at the start. */
 void TerraPauseInstall(void);
+/* The setting "Save and quit". */
 void TerraPauseSetEnabled(bool on);
 /* No title screen: Ark plays on at the start. */
 void TerraPauseSetStay(bool on);

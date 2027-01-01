@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <string.h>
 
+#include "terra_file.h"
 #include "terra_gear.h"
 #include "terra_maps.h"
 #include "terra_revive.h"
@@ -79,7 +80,7 @@ void TerraCheckSkip(int i, bool skip)
         s_skip[s_check[i].name - kPlaceName] = skip;
     else
         s_skip_ware[s_check[i].ware] = skip;
-    FILE *f = Path(path, sizeof path) ? fopen(path, "w") : NULL;
+    FILE *f = Path(path, sizeof path) ? TerraFileBegin(path, "w") : NULL;
     if (!f)
         return;
     for (int k = 0; k < kPlaceNames; k++)
@@ -88,7 +89,7 @@ void TerraCheckSkip(int i, bool skip)
     for (unsigned k = 0; k < sizeof s_skip_ware; k++)
         if (s_skip_ware[k])
             fprintf(f, "w %X\n", k);
-    fclose(f);
+    TerraFileCommit(f, path);
 }
 
 /* ---- now ----------------------------------------------------------------- */

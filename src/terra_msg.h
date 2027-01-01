@@ -14,8 +14,10 @@ extern "C" {
 enum { TERRA_MSG_NONE, TERRA_MSG_ITEMS, TERRA_MSG_ALL, TERRA_MSG_MODES };
 extern int g_terra_messages;
 
-void TerraMsgItem(const char *text, int ms);
-void TerraMsgHint(const char *text, int ms);
+/* Something Ark got that no text box of the game names. */
+void TerraMsgItem(const char *text);
+/* Why something does not work, or what is still missing. */
+void TerraMsgHint(const char *text);
 
 #ifdef __cplusplus
 }

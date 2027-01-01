@@ -49,7 +49,7 @@ def parse(path):
     """-> (runs, {section: [item, ...]}, [error, ...])"""
     runs, section, items, errors = None, None, {}, []
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        def bad(what):
+        def bad(what, number=number):
             errors.append(f"{path.relative_to(ROOT).as_posix()}:{number}: {what}")
         if not line.strip():
             continue

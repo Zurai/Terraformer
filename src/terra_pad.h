@@ -39,14 +39,19 @@ unsigned TerraPadChanges(void);
 /* What is bound, as in config.ini ("DpadUp", "Lb", "" = nothing), and what the
  * pad in use calls it ("Cross"). */
 const char *TerraPadBinding(int button);
+/* token: as TerraPadBinding gives it. */
 const char *TerraPadLabel(const char *token);
+/* Binds it and writes config.ini. The button that had it gets what this one had. */
 void TerraPadBind(int button, const char *token);
+/* All twelve as in a new installation. */
 void TerraPadDefaults(void);
+/* Held right now, on the pad in use. */
 bool TerraPadIsDown(const char *token);
 
 /* Buttons with a job of the program: they open the overlay, the save state
  * menu and the bug report. "" = none. With Select held they stay the game's. */
 enum { TERRA_PADKEY_MENU, TERRA_PADKEY_STATES, TERRA_PADKEY_BUG, TERRA_PADKEYS };
+/* which: TERRA_PADKEY_...; never NULL. */
 const char *TerraPadKey(int which);
 void TerraPadSetKey(int which, const char *token);   /* who had it gets the old one */
 bool TerraPadKeyPressed(int which);                  /* since the last call */
@@ -58,6 +63,7 @@ const char *TerraPadCaptured(void);
 
 /* How far a stick moves before it counts, in percent. */
 int TerraPadDeadzone(void);
+/* For the host as well, in config.ini. */
 void TerraPadSetDeadzone(int percent);
 
 #ifdef __cplusplus

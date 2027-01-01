@@ -68,6 +68,7 @@ void TerraStoryInit(void);
 void TerraStoryGiftTexts(void);
 /* Once per frame, after TerraMapsPoll. */
 void TerraStoryPoll(void);
+/* Arms the hook below. Once, at the start. */
 void TerraStoryInstall(void);
 /* Text box of the next chest that gives gems: "Ark obtained <name>!".
  * NULL: the vanilla text with the number of gems. */
